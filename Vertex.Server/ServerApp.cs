@@ -1,6 +1,5 @@
 ﻿using System.Reflection;
 using System.Security.Cryptography.X509Certificates;
-using Amazon;
 using Grpc.AspNetCore.Web;
 using Amazon.Runtime;
 using Amazon.S3;
@@ -69,12 +68,15 @@ namespace Vertex.Server
                 // failed call surfaces to the client as Unavailable (see ExceptionInterceptor).
                 AmazonS3Config s3Config = new()
                 {
-                    RegionEndpoint = RegionEndpoint.GetBySystemName(region),
                     Timeout = TimeSpan.FromSeconds(30),
-                    MaxErrorRetry = 3
+                    MaxErrorRetry = 3,
+                    ServiceURL = serviceUrl,
+                    // Setting ServiceURL clears RegionEndpoint, and without a region the SDK searches app config, the
+                    // environment and ~/.aws for one on every call (six caught exceptions per S3 request). Sign with
+                    // the configured region instead.
+                    AuthenticationRegion = region,
+                    ForcePathStyle = true
                 };
-                s3Config.ServiceURL = serviceUrl;
-                s3Config.ForcePathStyle = true;
 
                 AWSCredentials? credentials = settings.Storage.AccessKey is null ? null : new BasicAWSCredentials(settings.Storage.AccessKey, settings.Storage.SecretKey);
                 return credentials is null ? new AmazonS3Client(s3Config) : new AmazonS3Client(credentials, s3Config);
@@ -90,6 +92,9 @@ namespace Vertex.Server
                 // per-stream throughput is bounded by window size / round-trip time.
                 options.Limits.Http2.InitialStreamWindowSize = FileTransferLimits.StreamWindowSize;
                 options.Limits.Http2.InitialConnectionWindowSize = FileTransferLimits.ConnectionWindowSize;
+                // Kestrel allows 100 concurrent streams per connection by default, fewer than one client's parallel
+                // transfers and event subscriptions.
+                options.Limits.Http2.MaxStreamsPerConnection = 1000;
                 // Prometheus scrapes plain HTTP/1.1 on its own port, which isn't put behind the public proxy.
                 if (settings.MetricsPort is int metricsPort) options.ListenAnyIP(metricsPort, listenOptions => listenOptions.Protocols = HttpProtocols.Http1);
 
