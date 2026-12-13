@@ -88,16 +88,14 @@ namespace Vertex.Server
             builder.Services.AddSingleton<FilesRepository>();
             builder.WebHost.ConfigureKestrel(options =>
             {
+                // Prometheus scrapes plain HTTP/1.1 on its own port, which isn't put behind the public proxy.
+                if (settings.MetricsPort is int metricsPort) options.ListenAnyIP(metricsPort, listenOptions => listenOptions.Protocols = HttpProtocols.Http1);
+
                 // Larger HTTP/2 flow-control windows let a single upload stream fill high-latency links;
                 // per-stream throughput is bounded by window size / round-trip time.
                 options.Limits.Http2.InitialStreamWindowSize = FileTransferLimits.StreamWindowSize;
                 options.Limits.Http2.InitialConnectionWindowSize = FileTransferLimits.ConnectionWindowSize;
-                // Kestrel allows 100 concurrent streams per connection by default, fewer than one client's parallel
-                // transfers and event subscriptions.
                 options.Limits.Http2.MaxStreamsPerConnection = 1000;
-                // Prometheus scrapes plain HTTP/1.1 on its own port, which isn't put behind the public proxy.
-                if (settings.MetricsPort is int metricsPort) options.ListenAnyIP(metricsPort, listenOptions => listenOptions.Protocols = HttpProtocols.Http1);
-
                 options.ListenAnyIP(settings.HttpPort, listenOptions =>
                 {
                     if (settings.UseTls)
