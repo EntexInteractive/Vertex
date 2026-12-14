@@ -7,6 +7,7 @@ using EntexInteractive.Extensions.Diagnostics;
 using EntexInteractive.Extensions.Globalization;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Http.Features;
 using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.AspNetCore.Server.Kestrel.Core;
 using Microsoft.Extensions.Caching.Hybrid;
@@ -39,6 +40,11 @@ namespace Vertex.Server
     /// </summary>
     public static class ServerApp
     {
+        /// <summary>
+        /// Room for gRPC's message framing (5 bytes per message) on top of the largest message, in a gRPC request body.
+        /// </summary>
+        private const int GrpcFramingAllowance = 64 * 1024;
+
         /// <summary>
         /// Configures and starts the server application, including hosting, middleware, API endpoints, gRPC services, static file handling, and runtime integrations.
         /// </summary>
@@ -288,6 +294,22 @@ namespace Vertex.Server
 
             // Middleware
             app.UseForwardedHeaders();
+
+            // Kestrel refuses request bodies over 30 MB, and the gRPC-Web path doesn't lift that, so a submit of more
+            // than ~120,000 files (one message listing every file) failed with "Unknown: Exception was thrown by handler"
+            // before the service ran. gRPC already limits each message (MaximumSubmitMessageSize for Submit,
+            // MaximumMessageSize for the rest), so let gRPC calls through up to the largest of those; REST keeps the
+            // default.
+            app.Use((context, next) =>
+            {
+                if (context.Request.ContentType?.StartsWith("application/grpc", StringComparison.OrdinalIgnoreCase) == true &&
+                    context.Features.Get<IHttpMaxRequestBodySizeFeature>() is { IsReadOnly: false } bodySize)
+                {
+                    bodySize.MaxRequestBodySize = FileTransferLimits.MaximumSubmitMessageSize + GrpcFramingAllowance;
+                }
+
+                return next(context);
+            });
 
             // Serve only the generated React files, even when development static assets are registered.
             using PhysicalFileProvider reactFiles = new Microsoft.Extensions.FileProviders.PhysicalFileProvider(app.Environment.WebRootPath);
