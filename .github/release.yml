@@ -5,7 +5,7 @@ changelog:
       - github-actions[bot]
   categories:
     - title: Breaking changes
-      labels: [ breaking ]
+      labels: [ critical ]
     - title: New features
       labels: [ enhancement, feature ]
     - title: Fixes
