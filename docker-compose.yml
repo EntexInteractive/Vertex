@@ -27,6 +27,11 @@ services:
     environment:
       VX_HTTP_PORT: "8080"
       VX_METRICS_PORT: "9464"
+      # HTTPS: PEM certificate and key files mounted into the container. Several, separated by ';' and paired in
+      # order, give each address its own certificate, e.g. a Cloudflare Origin one for the tunnel's hostname and a
+      # private-CA one for clients connecting by LAN IP:
+      # VX_TLS_CERT: /etc/vertex/ssl/origin-cert.pem;/etc/vertex/ssl/lan-cert.pem
+      # VX_TLS_KEY: /etc/vertex/ssl/origin-key.pem;/etc/vertex/ssl/lan-key.pem
       VX_POSTGRES_CONNECTION: Host=postgres;Port=5432;Database=vertex;Username=vertex;Password=${VX_POSTGRES_PASSWORD:-vertex}
       VX_REDIS_CONNECTION: redis:6379
       VX_S3_ENDPOINT: http://rustfs:9000

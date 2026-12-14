@@ -86,6 +86,15 @@ namespace Vertex.Server
             builder.Services.AddSingleton<IContentStore, S3ContentStore>();
             builder.Services.AddSingleton<TransferBudget>();
             builder.Services.AddSingleton<FilesRepository>();
+
+            // Loaded up front so a bad certificate or key stops the server with a clear message, not at the first handshake.
+            TlsCertificateSelector? certificates = settings.UseTls ? TlsCertificateSelector.Load(settings.TlsCertificates) : null;
+            if (certificates is not null)
+            {
+                foreach ((X509Certificate2 certificate, IReadOnlyList<string> names) in certificates.Certificates)
+                    Log.Information("TLS certificate {Subject} for {Names}, valid until {Expires:yyyy-MM-dd}", certificate.Subject, string.Join(", ", names), certificate.NotAfter);
+            }
+
             builder.WebHost.ConfigureKestrel(options =>
             {
                 // Prometheus scrapes plain HTTP/1.1 on its own port, which isn't put behind the public proxy.
@@ -98,12 +107,14 @@ namespace Vertex.Server
                 options.Limits.Http2.MaxStreamsPerConnection = 1000;
                 options.ListenAnyIP(settings.HttpPort, listenOptions =>
                 {
-                    if (settings.UseTls)
+                    if (certificates is not null)
                     {
                         // With TLS, ALPN picks HTTP/1.1 or HTTP/2 per connection, so proxies that reach the origin
-                        // over HTTP/1.1 (Cloudflare's default) work alongside gRPC over HTTP/2.
+                        // over HTTP/1.1 (Cloudflare's default) work alongside gRPC over HTTP/2. Each connection gets
+                        // the certificate for the name it asked for, e.g. the Cloudflare Origin certificate for the
+                        // tunnel and a private-CA one for clients on the LAN that connect by IP address.
                         listenOptions.Protocols = HttpProtocols.Http1AndHttp2;
-                        listenOptions.UseHttps(LoadCertificate(settings.TlsCertificatePath!, settings.TlsKeyPath!));
+                        listenOptions.UseHttps(https => https.ServerCertificateSelector = (_, hostName) => certificates.Select(hostName));
                     }
                     else
                     {
@@ -307,17 +318,6 @@ namespace Vertex.Server
                 
             app.MapControllers();
             await app.RunAsync();
-        }
-
-        /// <summary>
-        /// Loads a PEM certificate and key, e.g. a Cloudflare Origin CA certificate.
-        /// </summary>
-        private static X509Certificate2 LoadCertificate(string certificatePath, string keyPath)
-        {
-            // A key loaded from PEM is ephemeral, which Windows' TLS stack can't use; round-tripping through PKCS#12
-            // gives it a persisted key. Harmless on Linux.
-            using X509Certificate2 pem = X509Certificate2.CreateFromPemFile(certificatePath, keyPath);
-            return X509CertificateLoader.LoadPkcs12(pem.Export(X509ContentType.Pkcs12), null);
         }
     }
 }
