@@ -4,8 +4,8 @@ changelog:
     authors:
       - github-actions[bot]
   categories:
-    - title: Breaking changes
-      labels: [ critical ]
+    - title: Breaking
+      labels: [ breaking ]
     - title: New features
       labels: [ enhancement, feature ]
     - title: Fixes
