@@ -34,16 +34,19 @@ namespace Vertex.Server
         public required int HttpPort { get; init; }
 
         /// <summary>
-        /// PEM certificate and private key files. When set, the port uses TLS and serves both HTTP/1.1 and HTTP/2
-        /// (negotiated with ALPN), which proxies such as Cloudflare need. When unset, the port serves clear-text
-        /// HTTP/2 only, for local development and traffic inside a cluster.
+        /// PEM certificate and private key files, one pair per certificate. When set, the port uses TLS and serves
+        /// both HTTP/1.1 and HTTP/2 (negotiated with ALPN), which proxies such as Cloudflare need. When unset, the port
+        /// serves clear-text HTTP/2 only, for local development and traffic inside a cluster.
         /// </summary>
-        public string? TlsCertificatePath { get; init; }
+        /// <remarks>
+        /// <c>VX_TLS_CERT</c> and <c>VX_TLS_KEY</c> take several paths separated by <c>;</c>, paired in order, so one
+        /// port can answer under several names with different certificates: for example a Cloudflare Origin
+        /// certificate for the tunnel and a private-CA certificate for the server's LAN address. Each connection gets
+        /// the certificate for the name it asked for (see <see cref="TlsCertificateSelector"/>).
+        /// </remarks>
+        public IReadOnlyList<TlsCertificateFiles> TlsCertificates { get; init; } = [];
 
-        /// <inheritdoc cref="TlsCertificatePath"/>
-        public string? TlsKeyPath { get; init; }
-
-        public bool UseTls => TlsCertificatePath is not null;
+        public bool UseTls => TlsCertificates.Count > 0;
 
         /// <summary>Npgsql connection string. Required.</summary>
         public required string PostgresConnectionString { get; init; }
@@ -98,16 +101,25 @@ namespace Vertex.Server
             if (accessKey is null != secretKey is null)
                 errors.Add($"{S3AccessKeyVariable} and {S3SecretKeyVariable} must either both be set or both be unset.");
 
-            string? tlsCertificate = Read(TlsCertificateVariable);
-            string? tlsKey = Read(TlsKeyVariable);
-            if (tlsCertificate is null != tlsKey is null)
-                errors.Add($"{TlsCertificateVariable} and {TlsKeyVariable} must either both be set or both be unset.");
+            string[] tlsCertificates = SplitPaths(Read(TlsCertificateVariable));
+            string[] tlsKeys = SplitPaths(Read(TlsKeyVariable));
+            List<TlsCertificateFiles> tls = new();
+            if (tlsCertificates.Length != tlsKeys.Length)
+            {
+                errors.Add(tlsCertificates.Length == 0 || tlsKeys.Length == 0
+                    ? $"{TlsCertificateVariable} and {TlsKeyVariable} must either both be set or both be unset."
+                    : $"{TlsCertificateVariable} lists {tlsCertificates.Length} certificate(s) but {TlsKeyVariable} lists {tlsKeys.Length} key(s). " +
+                      "Give one key per certificate, in the same order, separated by ';'.");
+            }
 
-            if (tlsCertificate is not null && !File.Exists(tlsCertificate))
-                errors.Add($"{TlsCertificateVariable} points to '{tlsCertificate}', which does not exist.");
+            foreach (string path in tlsCertificates.Where(p => !File.Exists(p)))
+                errors.Add($"{TlsCertificateVariable} points to '{path}', which does not exist.");
 
-            if (tlsKey is not null && !File.Exists(tlsKey))
-                errors.Add($"{TlsKeyVariable} points to '{tlsKey}', which does not exist.");
+            foreach (string path in tlsKeys.Where(p => !File.Exists(p)))
+                errors.Add($"{TlsKeyVariable} points to '{path}', which does not exist.");
+
+            if (tlsCertificates.Length == tlsKeys.Length)
+                tls.AddRange(tlsCertificates.Zip(tlsKeys, (certificate, key) => new TlsCertificateFiles(certificate, key)));
 
             string? adminPassword = Environment.GetEnvironmentVariable(AdminPasswordVariable);
             if (string.IsNullOrEmpty(adminPassword)) adminPassword = null;
@@ -138,8 +150,7 @@ namespace Vertex.Server
             return new ServerSettings
             {
                 HttpPort = port,
-                TlsCertificatePath = tlsCertificate,
-                TlsKeyPath = tlsKey,
+                TlsCertificates = tls,
                 PostgresConnectionString = postgres!,
                 RedisConnectionString = Read(RedisVariable) ?? "redis:6379",
                 AdminPassword = adminPassword,
@@ -173,6 +184,14 @@ namespace Vertex.Server
         }
 
         /// <summary>
+        /// A ';'-separated list of file paths (a path may contain spaces, so they don't separate).
+        /// </summary>
+        private static string[] SplitPaths(string? value)
+        {
+            return value is null ? [] : value.Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        }
+
+        /// <summary>
         /// Returns the variable's value, treating unset and blank the same.
         /// </summary>
         private static string? Read(string name)
@@ -181,6 +200,11 @@ namespace Vertex.Server
             return string.IsNullOrWhiteSpace(value) ? null : value.Trim();
         }
     }
+
+    /// <summary>
+    /// One TLS certificate: its PEM certificate file (the chain may follow it) and its PEM private key file.
+    /// </summary>
+    public sealed record TlsCertificateFiles(string CertificatePath, string KeyPath);
 
     public sealed class StorageSettings
     {

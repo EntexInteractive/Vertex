@@ -61,19 +61,19 @@ namespace Vertex.Cli.Net
 
             // Server information
             AnsiConsole.WriteLine($"Server address: {settings.ServerAddress}");
-            AnsiConsole.WriteLine($"Server latency: {(info != null ? $"{sw.ElapsedMilliseconds}ms" : "Unavailable")}");
 
             if (info != null)
             {
+                AnsiConsole.WriteLine($"Server version: {info.Version} {(serverBuild?.ToLocalTime().ToString("(MM/dd/yyyy)") ?? "")}");
                 AnsiConsole.WriteLine($"Server date: {info.Date.ToLocalTime():MM/dd/yyyy HH:mm:ss zzz}");
                 AnsiConsole.WriteLine($"Server uptime: {info.Uptime:g}");
-                AnsiConsole.WriteLine($"Server version: {info.Version} {(serverBuild?.ToLocalTime().ToString("(MM/dd/yyyy)") ?? "")}");
             }
             else
             {
                 AnsiConsole.MarkupLine($"[red]Server status: Offline ({serverError ?? "Unknown error"})[/]");
             }
 
+            AnsiConsole.WriteLine($"Server latency: {(info != null ? $"{sw.ElapsedMilliseconds}ms" : "Unavailable")}");
             return 0;
         }
 
