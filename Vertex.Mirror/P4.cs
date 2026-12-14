@@ -33,10 +33,31 @@ namespace Vertex.Mirror
             {
                 return await _tool.RunAsync(null, ct, args);
             }
-            catch (ToolFailedException ex) when (harmless.Any(h => ex.Output.Contains(h, StringComparison.OrdinalIgnoreCase)) && !ex.Output.Contains("error", StringComparison.OrdinalIgnoreCase))
+            catch (ToolFailedException ex) when (IsHarmless(ex, harmless))
             {
                 return string.Empty;
             }
+        }
+
+        /// <summary>
+        /// Runs p4, handing each output line to <paramref name="onLine"/> as it's printed (e.g. one per synced file).
+        /// Failures matching <paramref name="harmless"/> count as success, as in <see cref="RunAsync"/>.
+        /// </summary>
+        public async Task RunStreamingAsync(Action<string> onLine, CancellationToken ct, string[] harmless, params string[] args)
+        {
+            try
+            {
+                await _tool.RunStreamingAsync(null, onLine, ct, args);
+            }
+            catch (ToolFailedException ex) when (IsHarmless(ex, harmless))
+            {
+                // Nothing to do, e.g. "file(s) up-to-date".
+            }
+        }
+
+        private static bool IsHarmless(ToolFailedException ex, string[] harmless)
+        {
+            return harmless.Any(h => ex.Output.Contains(h, StringComparison.OrdinalIgnoreCase)) && !ex.Output.Contains("error", StringComparison.OrdinalIgnoreCase);
         }
 
         /// <summary>

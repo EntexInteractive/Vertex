@@ -30,7 +30,10 @@ copies in `--work` (default: a temp folder, deleted at the end), and write `<com
   cycles do nothing. After each submit it syncs the revision into a second folder like `vx sync` and checks the file
   set, sizes and SHA-256 of every downloaded file against the source's copy; on the first cycle, when it catches up
   and every `--full-check-every` cycles (default 100) it also compares the whole listing and re-downloads everything.
-  One CSV row per cycle (`pull-<run>.csv`), mismatched files kept as `.vertex`/`.source` pairs in
+  Each cycle prints one console line when it ends; any step still running after 10 seconds (p4 sync, listing,
+  hashing, upload, submit, sync back, verify, full check) also prints a progress line every 10 seconds with counts,
+  rate and time left (`Progress.cs`), and the first p4 sync asks `p4 sync -N` for its size first. One CSV row per
+  cycle (`pull-<run>.csv`), mismatched files kept as `.vertex`/`.source` pairs in
   `pull-<run>-evidence/`. Problems are counted and the run keeps going; failures to reach the source (offline) are
   logged, not counted. The branch is the mirror: the project and branch are created when missing, and anything on the
   branch that isn't in the source is deleted by the first revision, so give it its own project.
@@ -52,6 +55,7 @@ copies in `--work` (default: a temp folder, deleted at the end), and write `<com
   what's in the repository or Vertex.
 - `VertexConnection.cs` (login, project and branch), `ExternalTool.cs` (runs git/p4 without a shell, never prompts),
   `P4.cs` (p4 for one client: harmless-warning handling, `-x` file lists, `-ztag` parsing),
-  `MirrorLog.cs` (log file, `Format`, `PhaseStats` for the end-of-run table), `WorkFolder.cs`.
+  `MirrorLog.cs` (log file, `Format`, `PhaseStats` for the end-of-run table), `Progress.cs` (status lines for slow
+  steps), `WorkFolder.cs`.
 
 Build: `dotnet build Vertex.Mirror/Vertex.Mirror.csproj -c Release` (Release treats warnings as errors).

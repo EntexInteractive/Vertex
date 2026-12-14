@@ -3,6 +3,7 @@
 using System.Diagnostics;
 using System.Globalization;
 using System.Security.Cryptography;
+using Vertex.Core.Net;
 using Vertex.Core.Net.Interfaces;
 using Vertex.Core.Storage;
 using Vertex.Server;
@@ -239,10 +240,13 @@ namespace Vertex.Mirror.Pull
                 try
                 {
                     phase.Restart();
+                    TransferProgress transfer = new();
+                    using Progress progress = new($"{_source.Current.Label}: uploading new content", unit: "files", transfer: transfer);
                     ChunkedFile[] distinct = content.DistinctBy(c => c.FileId).ToArray();
                     HashSet<string> missing = await _vertex.Files.FindMissingFilesAsync(distinct.Select(c => c.FileId), ct);
                     ChunkedFile[] toSend = distinct.Where(c => missing.Contains(c.FileId)).ToArray();
-                    if (toSend.Length > 0) uploadedBytes = (await _vertex.Files.UploadAsync(toSend, ct: ct)).RawBytesUploaded;
+                    progress.SetTotal(toSend.Length);
+                    if (toSend.Length > 0) uploadedBytes = (await _vertex.Files.UploadAsync(toSend, _ => progress.Add(1), ct, transfer)).RawBytesUploaded;
                     upload = phase.Elapsed;
                     _uploadTimer.Record(upload);
                 }
@@ -258,7 +262,8 @@ namespace Vertex.Mirror.Pull
                     try
                     {
                         phase.Restart();
-                        revision = await _vertex.Revisions.SubmitAsync(_vertex.ProjectId, _vertex.BranchId, _workspaceId, Host, message, changes, ct);
+                        using (new Progress($"{_source.Current.Label}: submitting {changes.Count:N0} file change(s)"))
+                            revision = await _vertex.Revisions.SubmitAsync(_vertex.ProjectId, _vertex.BranchId, _workspaceId, Host, message, changes, ct);
                         submit = phase.Elapsed;
                         _submitTimer.Record(submit);
                         _revisionsSubmitted++;
@@ -323,10 +328,17 @@ namespace Vertex.Mirror.Pull
             EnumerationOptions deep = new() { AttributesToSkip = FileAttributes.ReparsePoint, RecurseSubdirectories = true };
             string root = _source.Root;
             List<string> paths = Directory.EnumerateFiles(root, "*", top).ToList();
-            foreach (string directory in Directory.EnumerateDirectories(root, "*", top))
+            using (Progress listing = new($"{_source.Current.Label}: listing files"))
             {
-                if (_source.SkipFolder is not null && string.Equals(Path.GetFileName(directory), _source.SkipFolder, StringComparison.OrdinalIgnoreCase)) continue;
-                paths.AddRange(Directory.EnumerateFiles(directory, "*", deep));
+                foreach (string directory in Directory.EnumerateDirectories(root, "*", top))
+                {
+                    if (_source.SkipFolder is not null && string.Equals(Path.GetFileName(directory), _source.SkipFolder, StringComparison.OrdinalIgnoreCase)) continue;
+                    foreach (string path in Directory.EnumerateFiles(directory, "*", deep))
+                    {
+                        paths.Add(path);
+                        listing.Add(1);
+                    }
+                }
             }
 
             Dictionary<string, LocalFile> local = new(StringComparer.Ordinal);
@@ -345,8 +357,11 @@ namespace Vertex.Mirror.Pull
                 else changed.Add((full, relative, info));
             }
 
-            foreach (LocalFile file in changed.AsParallel().WithCancellation(ct).Select(c => Hash(c.Full, c.Relative, c.Info)).ToArray())
-                local[file.Relative] = file;
+            using (Progress hashing = new($"{_source.Current.Label}: hashing changed files", changed.Count, totalBytes: changed.Sum(c => c.Info.Length)))
+            {
+                foreach (LocalFile file in changed.AsParallel().WithCancellation(ct).Select(c => Hash(c.Full, c.Relative, c.Info, hashing)).ToArray())
+                    local[file.Relative] = file;
+            }
             _local = local;
 
             // Vertex compares paths ignoring case; a source with two spellings of one path keeps the first.
@@ -360,11 +375,13 @@ namespace Vertex.Mirror.Pull
             return byKey;
         }
 
-        private static LocalFile Hash(string full, string relative, FileInfo info)
+        private static LocalFile Hash(string full, string relative, FileInfo info, Progress progress)
         {
             long size = info.Length;
             long ticks = info.LastWriteTimeUtc.Ticks;
-            return new LocalFile(full, relative, size, ticks, ContentChunker.ChunkFile(full), Sha256(full));
+            LocalFile file = new(full, relative, size, ticks, ContentChunker.ChunkFile(full), Sha256(full));
+            progress.Add(1, size);
+            return file;
         }
 
         /// <summary>
@@ -405,11 +422,14 @@ namespace Vertex.Mirror.Pull
             }
 
             int failed = 0;
+            TransferProgress transfer = new();
+            using Progress progress = new($"{_source.Current.Label}: syncing #{delta.HeadRevision} back from Vertex", downloads.Count, transfer: transfer);
             await Parallel.ForEachAsync(downloads, new ParallelOptions { MaxDegreeOfParallelism = DownloadParallelism, CancellationToken = ct }, async (download, token) =>
             {
                 try
                 {
-                    await _vertex.Files.DownloadAsync(download.FileId, SyncPath(download.Relative), token);
+                    await _vertex.Files.DownloadAsync(download.FileId, SyncPath(download.Relative), token, transfer);
+                    progress.Add(1);
                 }
                 catch (Exception ex) when (!token.IsCancellationRequested)
                 {
@@ -451,11 +471,13 @@ namespace Vertex.Mirror.Pull
                 if (!_expected.ContainsKey(key)) Problem($"'{Path.GetRelativePath(_sync, full)}' is in the synced folder but not in the source (a delete didn't sync).");
             }
 
-            IEnumerable<string> keys = everything ? _expected.Keys : downloaded.Select(RepositoryPath.ToKey).Where(_expected.ContainsKey);
-            foreach (string key in keys.Distinct())
+            List<string> keys = (everything ? _expected.Keys : downloaded.Select(RepositoryPath.ToKey).Where(_expected.ContainsKey)).Distinct().ToList();
+            using Progress progress = new($"{_source.Current.Label}: verifying synced files", keys.Count, totalBytes: keys.Sum(k => _expected[k].Size));
+            foreach (string key in keys)
             {
-                if (!synced.TryGetValue(key, out string? full)) continue;
                 LocalFile file = _expected[key];
+                progress.Add(1, file.Size);
+                if (!synced.TryGetValue(key, out string? full)) continue;
                 _filesVerified++;
                 if (!string.Equals(Sha256(full), file.Sha256, StringComparison.Ordinal))
                     Problem($"'{file.Relative}' synced with different content (SHA-256 mismatch).", full, file);
@@ -471,7 +493,8 @@ namespace Vertex.Mirror.Pull
             HeadChanges all;
             try
             {
-                all = await _vertex.Revisions.GetHeadChangesAsync(_vertex.ProjectId, _vertex.BranchId, 0, ct);
+                using (new Progress($"{_source.Current.Label}: full check, listing the branch"))
+                    all = await _vertex.Revisions.GetHeadChangesAsync(_vertex.ProjectId, _vertex.BranchId, 0, ct);
             }
             catch (Exception ex) when (!ct.IsCancellationRequested)
             {
@@ -497,6 +520,9 @@ namespace Vertex.Mirror.Pull
             string fresh = Path.Combine(_work, "fresh");
             WorkFolder.DeleteTree(fresh);
             Directory.CreateDirectory(fresh);
+            TransferProgress transfer = new();
+            using Progress progress = new($"{_source.Current.Label}: full check, downloading every file again", _expected.Count,
+                totalBytes: _expected.Values.Sum(f => f.Size), transfer: transfer);
             try
             {
                 await Parallel.ForEachAsync(_expected.Values, new ParallelOptions { MaxDegreeOfParallelism = DownloadParallelism, CancellationToken = ct }, async (file, token) =>
@@ -504,7 +530,8 @@ namespace Vertex.Mirror.Pull
                     string target = Path.Combine(fresh, file.Relative.Replace('/', Path.DirectorySeparatorChar));
                     try
                     {
-                        await _vertex.Files.DownloadAsync(file.Chunked.FileId, target, token);
+                        await _vertex.Files.DownloadAsync(file.Chunked.FileId, target, token, transfer);
+                        progress.Add(1);
                     }
                     catch (Exception ex) when (!token.IsCancellationRequested)
                     {
@@ -534,7 +561,9 @@ namespace Vertex.Mirror.Pull
         {
             try
             {
-                HeadChanges all = await _vertex.Revisions.GetHeadChangesAsync(_vertex.ProjectId, _vertex.BranchId, 0, ct);
+                HeadChanges all;
+                using (new Progress($"reading {_vertex.Describe}'s files"))
+                    all = await _vertex.Revisions.GetHeadChangesAsync(_vertex.ProjectId, _vertex.BranchId, 0, ct);
                 _submitted = all.Files.Where(f => f.FileId is not null)
                     .ToDictionary(f => RepositoryPath.ToKey(f.Path), f => new SubmittedFile(f.Path, f.FileId!), StringComparer.Ordinal);
                 _lastRevision = Math.Max(_lastRevision, all.HeadRevision);

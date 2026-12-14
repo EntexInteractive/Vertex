@@ -2,6 +2,7 @@
 
 using System.Globalization;
 using System.Text;
+using System.Text.RegularExpressions;
 
 namespace Vertex.Mirror.Pull
 {
@@ -75,7 +76,7 @@ namespace Vertex.Mirror.Pull
                 _index = 0;
             }
 
-            await SyncAsync(ct);
+            await SyncAsync(true, ct);
         }
 
         /// <summary>
@@ -128,22 +129,64 @@ namespace Vertex.Mirror.Pull
             }
 
             _index++;
-            await SyncAsync(ct);
+            await SyncAsync(false, ct);
             return true;
         }
 
-        private async Task SyncAsync(CancellationToken ct)
+        /// <summary>
+        /// Syncs the client to the current changelist, counting files as p4 writes them. The first sync of a run
+        /// (the whole tree, which can take hours) first asks the server how much it is, for a total and time left.
+        /// </summary>
+        private async Task SyncAsync(bool first, CancellationToken ct)
         {
             long change = _changes[_index];
-            await _p4.RunAsync(ct, Quiet, "sync", "-q", $"{_path}@{change}");
-
+            string target = $"{_path}@{change}";
             string text = change.ToString(CultureInfo.InvariantCulture);
+            long files = 0, bytes = 0;
+            if (first)
+            {
+                (files, bytes) = await EstimateSyncAsync(target, ct);
+                string size = files > 0 ? $": {files:N0} file(s), {Format.Bytes(bytes)}" : string.Empty;
+                AnsiConsole.MarkupLine($"[grey]Syncing {Markup.Escape(target)} from Perforce{Markup.Escape(size)}...[/]");
+            }
+
+            // p4 prints a line per file, not bytes, so the progress counts files (the start line has the bytes).
+            using (Progress progress = new($"p4 sync of change {text}", files))
+                await _p4.RunStreamingAsync(_ => progress.Add(1), ct, Quiet, "sync", target);
+
+            if (first) AnsiConsole.MarkupLine($"[grey]Synced {Markup.Escape(target)}.[/]");
             Dictionary<string, string> fields = P4.ParseTagged(await _p4.RunAsync(ct, [], "-ztag", "changes", "-l", "-s", "submitted", "-m", "1", $"{_path}@{text},@{text}"));
             long seconds = fields.TryGetValue("time", out string? time) && long.TryParse(time, NumberStyles.None, CultureInfo.InvariantCulture, out long at) ? at : 0;
             string user = fields.GetValueOrDefault("user", "unknown");
             string client = fields.GetValueOrDefault("client", string.Empty);
             _current = new SourceChange(text, $"change {text}", fields.GetValueOrDefault("desc", string.Empty), client.Length == 0 ? user : $"{user}@{client}",
                 DateTimeOffset.FromUnixTimeSeconds(seconds));
+        }
+
+        /// <summary>
+        /// Files and bytes a sync to <paramref name="target"/> would transfer, from <c>p4 sync -N</c> ("Server network
+        /// estimates: files added/updated/deleted=1/2/3, bytes added/updated=4/5"), or zeros when p4 doesn't say.
+        /// </summary>
+        private async Task<(long Files, long Bytes)> EstimateSyncAsync(string target, CancellationToken ct)
+        {
+            string output;
+            try
+            {
+                output = await _p4.RunAsync(ct, Quiet, "sync", "-N", target);
+            }
+            catch (ToolFailedException)
+            {
+                return (0, 0); // Only for progress: the sync itself reports any real problem.
+            }
+
+            Match files = Regex.Match(output, @"files added/updated/deleted=(\d+)/(\d+)/(\d+)");
+            Match bytes = Regex.Match(output, @"bytes added/updated=(\d+)/(\d+)");
+            return (files.Success ? Sum(files) : 0, bytes.Success ? Sum(bytes) : 0);
+
+            static long Sum(Match match)
+            {
+                return match.Groups.Values.Skip(1).Sum(g => long.Parse(g.Value, CultureInfo.InvariantCulture));
+            }
         }
 
         public async ValueTask DisposeAsync()

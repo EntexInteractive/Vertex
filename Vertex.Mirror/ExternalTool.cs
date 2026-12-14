@@ -38,7 +38,16 @@ namespace Vertex.Mirror
         /// </summary>
         public Task<string> RunAsync(string? workingDirectory, IReadOnlyDictionary<string, string>? environment, CancellationToken ct, params string[] args)
         {
-            return RunCoreAsync(workingDirectory, environment, null, ct, args);
+            return RunCoreAsync(workingDirectory, environment, null, null, ct, args);
+        }
+
+        /// <summary>
+        /// Runs the tool, handing each line of its standard output to <paramref name="onLine"/> as it's printed (for
+        /// progress) instead of collecting it. Returns nothing: the output went to <paramref name="onLine"/>.
+        /// </summary>
+        public Task<string> RunStreamingAsync(string? workingDirectory, Action<string> onLine, CancellationToken ct, params string[] args)
+        {
+            return RunCoreAsync(workingDirectory, null, null, onLine, ct, args);
         }
 
         /// <summary>
@@ -46,10 +55,11 @@ namespace Vertex.Mirror
         /// </summary>
         public Task<string> RunWithInputAsync(string? workingDirectory, string input, CancellationToken ct, params string[] args)
         {
-            return RunCoreAsync(workingDirectory, null, input, ct, args);
+            return RunCoreAsync(workingDirectory, null, input, null, ct, args);
         }
 
-        private async Task<string> RunCoreAsync(string? workingDirectory, IReadOnlyDictionary<string, string>? environment, string? input, CancellationToken ct, string[] args)
+        private async Task<string> RunCoreAsync(string? workingDirectory, IReadOnlyDictionary<string, string>? environment, string? input, Action<string>? onLine,
+            CancellationToken ct, string[] args)
         {
             ProcessStartInfo info = new(_executable)
             {
@@ -81,7 +91,7 @@ namespace Vertex.Mirror
                 // Write the input, if any, then close stdin so a tool that wants to prompt fails instead of hanging.
                 if (input is not null) await process.StandardInput.WriteAsync(input.AsMemory(), ct);
                 process.StandardInput.Close();
-                Task<string> output = process.StandardOutput.ReadToEndAsync(ct);
+                Task<string> output = onLine is null ? process.StandardOutput.ReadToEndAsync(ct) : StreamLinesAsync(process.StandardOutput, onLine, ct);
                 Task<string> error = process.StandardError.ReadToEndAsync(ct);
                 try
                 {
@@ -112,6 +122,13 @@ namespace Vertex.Mirror
 
                 return text.Trim();
             }
+        }
+
+        private static async Task<string> StreamLinesAsync(StreamReader reader, Action<string> onLine, CancellationToken ct)
+        {
+            while (await reader.ReadLineAsync(ct) is string line)
+                onLine(line);
+            return string.Empty;
         }
     }
 
