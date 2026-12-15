@@ -4,7 +4,7 @@
 #   docker compose up -d postgres redis rustfs rustfs-init
 #                                     only the dependencies, to run the server from your IDE (see README)
 #   docker compose --profile mirror up -d --build
-#                                     also the git/Perforce mirror (set VX_MIRROR_* in .env first; see docs/tools/mirroring.md)
+#                                     also the git/Perforce mirror (fill in mirror/config.yml; see docs/tools/mirroring.md)
 #   docker compose down               stop; add -v to also delete all data
 #
 # Credentials default to development values. Override them in a .env file next to this one (it is git-ignored);
@@ -51,8 +51,10 @@ services:
       rustfs-init:
         condition: service_completed_successfully
 
-  # Keeps a Vertex branch and a git repository (and/or a Perforce depot path) in step. Only started with
-  # --profile mirror. Make its token with 'vx service create vertex-mirror' and put the settings in .env.
+  # Keeps Vertex branches and git repositories (and/or Perforce depot paths) in step. Only started with
+  # --profile mirror. Its root folder is ./mirror next to this file (git-ignored): the first start writes a starter
+  # mirror/config.yml to fill in (use server: http://vertex:8080), and keys go next to it. Changes to it are picked up
+  # while it runs. On Linux, give the folder to the container's user first: sudo chown -R 1654:1654 mirror
   mirror:
     profiles: [ "mirror" ]
     build:
@@ -60,23 +62,8 @@ services:
       dockerfile: Vertex.Mirror/Dockerfile
     image: vertex-mirror:local
     restart: unless-stopped
-    environment:
-      VX_MIRROR_SERVER: http://vertex:8080
-      VX_MIRROR_TOKEN: ${VX_MIRROR_TOKEN:-}
-      VX_MIRROR_PROJECT: ${VX_MIRROR_PROJECT:-}
-      VX_MIRROR_BRANCH: ${VX_MIRROR_BRANCH:-main}
-      VX_MIRROR_GIT_URL: ${VX_MIRROR_GIT_URL:-}
-      VX_MIRROR_GIT_TOKEN: ${VX_MIRROR_GIT_TOKEN:-}
-      VX_MIRROR_GITHUB_APP_ID: ${VX_MIRROR_GITHUB_APP_ID:-}
-      VX_MIRROR_GITHUB_APP_KEY: ${VX_MIRROR_GITHUB_APP_ID:+/run/secrets/vertex-mirror/github-app.pem}
-      VX_MIRROR_P4_PATH: ${VX_MIRROR_P4_PATH:-}
-      VX_MIRROR_P4_PORT: ${VX_MIRROR_P4_PORT:-}
-      VX_MIRROR_P4_USER: ${VX_MIRROR_P4_USER:-}
-      VX_MIRROR_P4_PASSWORD: ${VX_MIRROR_P4_PASSWORD:-}
     volumes:
-      - mirror-data:/var/lib/vertex-mirror
-      # The GitHub App's private key goes in mirror-secrets/github-app.pem next to this file (git-ignored).
-      - ./mirror-secrets:/run/secrets/vertex-mirror:ro
+      - ./mirror:/var/lib/vertex-mirror
     depends_on:
       - vertex
 
@@ -150,4 +137,3 @@ services:
 volumes:
   postgres-data:
   rustfs-data:
-  mirror-data:

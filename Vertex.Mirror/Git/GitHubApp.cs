@@ -41,8 +41,8 @@ namespace Vertex.Mirror.Git
             }
             catch (Exception ex) when (ex is ArgumentException or CryptographicException)
             {
-                throw new MirrorSetupException($"{MirrorSettings.GitHubAppKeyVariable} ('{keyPath}') isn't a private key in PEM format: {ex.Message}. " +
-                                               "Generate one on the GitHub App's settings page and point the variable at the downloaded .pem file.");
+                throw new MirrorSetupException($"github.app_key ('{keyPath}') isn't a private key in PEM format: {ex.Message}. " +
+                                               $"Generate one on the GitHub App's settings page and point app_key in {MirrorConfig.FileName} at the downloaded .pem file.");
             }
 
             _http = new HttpClient { BaseAddress = new Uri(apiBase + "/"), Timeout = TimeSpan.FromSeconds(60) };
@@ -106,7 +106,7 @@ namespace Vertex.Mirror.Git
                     catch (GitHubException ex) when (ex.Status is HttpStatusCode.NotFound or HttpStatusCode.Unauthorized)
                     {
                         throw new MirrorSetupException($"GitHub App {_appId} isn't installed on {_repository.Owner}/{_repository.Name} ({ex.Message}). Install it from the App's " +
-                                                       $"page (Install App), with access to that repository, and check {MirrorSettings.GitHubAppIdVariable} and {MirrorSettings.GitHubAppKeyVariable}.");
+                                                       $"page (Install App), with access to that repository, and check github.app_id and github.app_key in {MirrorConfig.FileName}.");
                     }
                 }
 

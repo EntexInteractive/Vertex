@@ -1,0 +1,43 @@
+# VertexMirror configuration. See docs/tools/mirroring.md for every setting.
+#
+# The mirror reads this file from its root folder: /var/lib/vertex-mirror on Linux and in Docker,
+# %ProgramData%\VertexMirror on Windows, or the folder given with --root or VX_MIRROR_ROOT. Paths here are relative to
+# that folder. ${NAME} is replaced by the environment variable NAME, for secrets kept outside the file. Changes are
+# picked up while the mirror runs: no restart needed.
+
+# The Vertex side, shared by every mirror below (each can override it).
+# Make the token with:  vx service create vertex-mirror
+# and give it access:   vx access grant vertex-mirror write --project MyGame
+server: https://vertex.example.com
+token: vxt_...
+#poll: 1m          # how often git, Perforce and GitHub are checked; Vertex revisions arrive as events
+#verify: 6h        # how often every file is compared with Vertex
+
+# A GitHub App the mirror pushes, comments and lands pull requests as. Used by every mirror whose git url is on GitHub.
+#github:
+#  app_id: 123456
+#  app_key: keys/github-app.pem
+#  land_label: "vertex: land"
+
+# Vertex users to git authors, for the commits made from their revisions. Others show their Vertex display name.
+#authors:
+#  jane: Jane Doe <jane@studio.com>
+
+mirrors:
+  - project: MyGame
+    #branch: main
+    git:
+      url: https://github.com/studio/my-game.git
+      #branch: main                     # default: the Vertex branch's name
+      #committer: Jane Doe <jane@studio.com>
+      #signing_key: keys/signing        # SSH key registered as a signing key on the committer's GitHub account
+      # Hosts other than GitHub: an HTTPS token, or leave it out and use an SSH key with an ssh:// or git@ url.
+      #token: ${GIT_TOKEN}
+      #username: x-access-token
+
+    # And/or a Perforce depot path:
+    #p4:
+    #  path: //depot/my-game/...
+    #  port: ssl:perforce.example.com:1666
+    #  user: vertex-mirror
+    #  password: ${P4_PASSWORD}

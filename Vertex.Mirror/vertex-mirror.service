@@ -4,8 +4,8 @@
 #   sudo systemctl enable --now vertex-mirror
 #   journalctl -u vertex-mirror -f
 #
-# Settings go in /etc/vertex-mirror/mirror.env (VX_MIRROR_SERVER, VX_MIRROR_TOKEN, ...): readable only by root and
-# the mirror's user, because it holds the service token.
+# Settings go in /var/lib/vertex-mirror/config.yml (the first start writes a starter to fill in; changes are picked
+# up while it runs). Keep it readable only by the mirror's user, because it holds the service token.
 
 [Unit]
 Description=Vertex mirror (git / Perforce)
@@ -15,8 +15,7 @@ After=network-online.target
 [Service]
 Type=notify
 User=vertex-mirror
-EnvironmentFile=/etc/vertex-mirror/mirror.env
-Environment=VX_MIRROR_WORK=/var/lib/vertex-mirror
+Environment=VX_MIRROR_ROOT=/var/lib/vertex-mirror
 StateDirectory=vertex-mirror
 ExecStart=/opt/vertex-mirror/VertexMirror
 Restart=on-failure

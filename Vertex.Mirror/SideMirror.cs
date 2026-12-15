@@ -41,7 +41,7 @@ namespace Vertex.Mirror
     /// on the side.</item>
     /// <item>Outbound: every Vertex revision the side doesn't have becomes a commit or changelist, oldest first.</item>
     /// <item>Pull requests (GitHub) labelled to land go into Vertex as one revision each, all or nothing.</item>
-    /// <item>Every <c>VX_MIRROR_VERIFY</c>, the whole side is compared with Vertex, and differences are put right.</item>
+    /// <item>Every <c>verify</c> (config.yml), the whole side is compared with Vertex, and differences are put right.</item>
     /// </list>
     /// </summary>
     /// <remarks>
@@ -58,6 +58,7 @@ namespace Vertex.Mirror
         private readonly Scanner _scanner;
         private readonly TimeSpan _verifyEvery;
         private readonly string _authorDomain;
+        private readonly IReadOnlyDictionary<string, (string Name, string Email)> _authors;
         private readonly HashSet<string> _reported = new(StringComparer.Ordinal);
 
         /// <summary>Every Vertex revision up to this one is on the side, or came from it. -1: not known yet (read trailers).</summary>
@@ -71,8 +72,9 @@ namespace Vertex.Mirror
 
         private DateTime _nextVerify = DateTime.UtcNow;
 
-        public SideMirror(IMirrorSide side, VertexBranch vertex, string cachePath, TimeSpan verifyEvery, ILogger logger)
+        public SideMirror(IMirrorSide side, VertexBranch vertex, string cachePath, TimeSpan verifyEvery, IReadOnlyDictionary<string, (string Name, string Email)> authors, ILogger logger)
         {
+            _authors = authors;
             _side = side;
             _vertex = vertex;
             _logger = logger;
@@ -162,7 +164,7 @@ namespace Vertex.Mirror
             (string Change, long Revision)? last = await _side.FindLastFromVertexAsync(ct);
             if (last is { } found && found.Revision > head)
                 throw new MirrorSetupException($"{_side.Describe} says it has Vertex revision #{found.Revision}, but {_vertex.Describe} only goes up to #{head}: " +
-                                               $"it's a mirror of another branch or server. Point the mirror at the right {MirrorSettings.ProjectVariable}/{MirrorSettings.BranchVariable}, or at an empty repository.");
+                                               $"it's a mirror of another branch or server. Point the mirror at the right project and branch in {MirrorConfig.FileName}, or at an empty repository.");
 
             if (last is null && line.Count > 0)
             {
@@ -346,8 +348,10 @@ namespace Vertex.Mirror
                 List<RevisionChange> changes = all.Where(c => Accepts(c.Path, revision.Number)).ToList();
                 await WriteAsync(changes, $"#{revision.Number}", ct);
 
-                string name = revision.DisplayName ?? revision.Username;
-                string email = $"{revision.Username}@{_authorDomain}";
+                // The author: the one config.yml gives for the submitter, else their Vertex name at the server's host.
+                (string name, string email) = _authors.TryGetValue(revision.Username, out (string Name, string Email) mapped)
+                    ? mapped
+                    : (revision.DisplayName ?? revision.Username, $"{revision.Username}@{_authorDomain}");
                 string? mergeParent = null;
                 (int Number, string Head)? pull = Trailer.FindPullRequest(revision.Message);
                 if (pull is { } pr)

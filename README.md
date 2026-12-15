@@ -104,13 +104,13 @@ The full documentation is in [`docs/`](docs/README.md):
 
 ### Mirroring to and from git or Perforce
 
-`Vertex.Mirror` builds `VertexMirror`, a service that keeps a Vertex branch in step with a git repository and/or a
-Perforce depot path in both directions. Revisions reach git within seconds, GitHub pull requests are landed through a
+`Vertex.Mirror` builds `VertexMirror`, a service that keeps Vertex branches in step with git repositories and/or
+Perforce depot paths in both directions, as many as its `config.yml` lists. Revisions reach git within seconds, GitHub pull requests are landed through a
 label, and an empty branch first imports the repository's history. It runs in Docker, as a systemd unit or as a
 Windows Service, logs in with a `vx service` account and, on GitHub, pushes as its own GitHub App.
 
 ```sh
-docker compose --profile mirror up -d --build   # with VX_MIRROR_* set in .env
+docker compose --profile mirror up -d --build   # then fill in mirror/config.yml
 ```
 
 See [Mirroring to and from git or Perforce](docs/tools/mirroring.md).

@@ -136,7 +136,7 @@ namespace Vertex.Cli.Users
     {
         public static void Print(ServiceTokenResponse response)
         {
-            AnsiConsole.MarkupLine("Its token, shown only this once. Keep it secret, e.g. in the service's environment as VX_MIRROR_TOKEN:");
+            AnsiConsole.MarkupLine("Its token, shown only this once. Keep it secret, e.g. as the token in the mirror's config.yml:");
             AnsiConsole.WriteLine();
             AnsiConsole.WriteLine("  " + response.Token);
             AnsiConsole.WriteLine();

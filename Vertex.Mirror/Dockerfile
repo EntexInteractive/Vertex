@@ -21,7 +21,8 @@ RUN apt-get update \
     && git config --system --add safe.directory "*" \
     && mkdir -p /var/lib/vertex-mirror && chown $APP_UID /var/lib/vertex-mirror
 USER $APP_UID
-ENV VX_MIRROR_WORK=/var/lib/vertex-mirror
+# The root folder: config.yml, keys and the mirrors' work folders.
+ENV VX_MIRROR_ROOT=/var/lib/vertex-mirror
 VOLUME /var/lib/vertex-mirror
 WORKDIR /app
 

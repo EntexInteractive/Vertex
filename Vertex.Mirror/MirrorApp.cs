@@ -9,27 +9,21 @@ using Serilog.Events;
 namespace Vertex.Mirror
 {
     /// <summary>
-    /// VertexMirror: keeps a Vertex branch and a git repository and/or Perforce depot path in step, both ways. Runs
-    /// in a container, as a systemd unit or as a Windows Service; configured with <c>VX_MIRROR_*</c> variables (see
-    /// <see cref="MirrorSettings"/> and docs/tools/mirroring.md).
+    /// VertexMirror: keeps Vertex branches and git repositories and/or Perforce depot paths in step, both ways. Runs in
+    /// a container, as a systemd unit or as a Windows Service; configured by <c>config.yml</c> in its root folder (see
+    /// <see cref="MirrorConfig"/> and docs/tools/mirroring.md).
     /// </summary>
     internal static class MirrorApp
     {
         private const string ServiceName = "VertexMirror";
 
+        /// <summary>Log lines; {Mirror} is the mirror's name ("MyGame/main: "), set by <see cref="MirrorRunner"/>.</summary>
+        private const string OutputTemplate = "[{Timestamp:HH:mm:ss} {Level:u3}] {Mirror}{Message:lj}{NewLine}{Exception}";
+
         private static async Task<int> Main(string[] args)
         {
-            MirrorSettings settings;
-            try
-            {
-                settings = MirrorSettings.Load();
-            }
-            catch (InvalidOperationException ex)
-            {
-                // Nothing to retry until the configuration changes: say what's wrong and exit.
-                await Console.Error.WriteLineAsync(ex.Message);
-                return 2;
-            }
+            // Configuration problems are reported by MirrorHost, which waits for config.yml to be fixed instead of exiting.
+            MirrorRoot root = new(MirrorConfig.FindRoot(args));
 
             LoggerConfiguration logging = new LoggerConfiguration()
                 .MinimumLevel.Information()
@@ -37,11 +31,12 @@ namespace Vertex.Mirror
                 .MinimumLevel.Override("Microsoft.Hosting.Lifetime", LogEventLevel.Information)
                 .MinimumLevel.Override("System.Net.Http", LogEventLevel.Warning)
                 .MinimumLevel.Override("Grpc", LogEventLevel.Warning)
-                .WriteTo.Console(outputTemplate: "[{Timestamp:HH:mm:ss} {Level:u3}] {Message:lj}{NewLine}{Exception}");
+                .Enrich.FromLogContext()
+                .WriteTo.Console(outputTemplate: OutputTemplate);
 
-            // A Windows Service has no console to read: keep a log file in the work folder too (Serilog makes the folder).
+            // A Windows Service has no console to read: keep a log file in the root folder too (Serilog makes the folder).
             if (WindowsServiceHelpers.IsWindowsService())
-                logging.WriteTo.File(Path.Combine(settings.Work, "logs", "mirror-.log"), rollingInterval: RollingInterval.Day, retainedFileCountLimit: 14);
+                logging.WriteTo.File(Path.Combine(root.Path, "logs", "mirror-.log"), outputTemplate: OutputTemplate, rollingInterval: RollingInterval.Day, retainedFileCountLimit: 14);
             Log.Logger = logging.CreateLogger();
 
             try
@@ -50,8 +45,8 @@ namespace Vertex.Mirror
                 builder.Services.AddWindowsService(options => options.ServiceName = ServiceName);
                 builder.Services.AddSystemd();
                 builder.Services.AddSerilog();
-                builder.Services.AddSingleton(settings);
-                builder.Services.AddHostedService<MirrorWorker>();
+                builder.Services.AddSingleton(root);
+                builder.Services.AddHostedService<MirrorHost>();
                 await builder.Build().RunAsync();
                 return 0;
             }

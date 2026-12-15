@@ -110,8 +110,8 @@ namespace Vertex.Mirror.Perforce
             }
             catch (ToolFailedException ex)
             {
-                throw new MirrorSetupException($"Couldn't set up the Perforce workspace {_p4.Client}: {ex.Message}. Check {MirrorSettings.P4PortVariable}, " +
-                                               $"{MirrorSettings.P4UserVariable} and {MirrorSettings.P4PasswordVariable}.");
+                throw new MirrorSetupException($"Couldn't set up the Perforce workspace {_p4.Client}: {ex.Message}. Check p4.port, " +
+                                               $"p4.user and p4.password in {MirrorConfig.FileName}.");
             }
 
             _opened = true;

@@ -1,11 +1,12 @@
 # Mirroring to git and Perforce
 
-VertexMirror keeps one Vertex branch in step with a git repository and/or a Perforce depot path, in both directions.
-It runs as a service next to the server: in a container, as a systemd unit or as a Windows Service.
+VertexMirror keeps Vertex branches in step with git repositories and/or Perforce depot paths, in both directions. One
+mirror process handles every project listed in its `config.yml`. It runs as a service next to the server: in a
+container, as a systemd unit or as a Windows Service.
 
 - **Vertex to git/Perforce.** Every revision becomes one commit (or changelist) within seconds. The server pushes new
   revisions to the mirror as events, so nothing polls Vertex. Commits are authored by the revision's submitter at its
-  time and carry a `Vertex-Revision: N` trailer.
+  time (with the git identity from [`authors`](#authors), when given) and carry a `Vertex-Revision: N` trailer.
 - **git/Perforce to Vertex.** Vertex is the source of truth. On GitHub, contributors' pull requests are *landed* by the
   mirror, and nobody pushes to the mirrored branch directly (see [Pull requests](#pull-requests-on-github)).
   Anything that does land on the mirrored branch or depot path (a direct push, a Perforce submit) becomes one Vertex
@@ -29,7 +30,7 @@ vx service create vertex-mirror
 vx access grant vertex-mirror write --project MyGame
 ```
 
-The first command prints the token once. Keep it for `VX_MIRROR_TOKEN`. See [`vx service`](#vx-service)
+The first command prints the token once. Keep it for `token` in the [config](#settings). See [`vx service`](#vx-service)
 for listing, rotating and revoking tokens.
 
 The project must exist (`vx init --project MyGame` in an empty folder). The branch is created if it's missing and
@@ -66,103 +67,169 @@ as a person's account.
    (comments and labels), **Metadata** read-only.
 3. Create it, note the **App ID**, and under *Private keys* generate a key. That downloads a `.pem` file.
 4. *Install App* on the repository to mirror.
-5. Protect the mirrored branch so only the App can write to it: *Settings → Branches* (or *Rules*), restrict pushes
-   to the App. Contributors then work through pull requests, which the mirror lands. This is what keeps Vertex the
-   single source of truth.
+5. Protect the mirrored branch so only the App can write to it. With a ruleset (*Settings → Rules*), add the App to
+   its bypass list with mode **Always**: the mirror pushes directly, and lands pull requests as merge commits, so
+   "Require linear history" and "Require a pull request" must not apply to it. Contributors then work through pull
+   requests, which the mirror lands. This is what keeps Vertex the single source of truth.
 6. Create the land label in the repository (default `vertex: land`).
 
-Set `VX_MIRROR_GITHUB_APP_ID` to the App ID and `VX_MIRROR_GITHUB_APP_KEY` to the path of the `.pem` file.
+Put the `.pem` file in the mirror's root folder (for example `keys/github-app.pem`) and set `github.app_id` and
+`github.app_key` in `config.yml`. One App serves every mirror whose repository is on GitHub.
 
 **Other git hosts** (GitLab, Gitea, Bitbucket, a bare repository): use a dedicated account's or project's access token
-with `VX_MIRROR_GIT_TOKEN` (and `VX_MIRROR_GIT_USERNAME` if the host needs a specific one; GitLab uses `oauth2`), or
-an SSH key and an `ssh://`/`git@` address. Set `VX_MIRROR_GIT_COMMITTER` to the identity commits should show.
+with `git.token` (and `git.username` if the host needs a specific one; GitLab uses `oauth2`), or an SSH key and an
+`ssh://`/`git@` address. Set `git.committer` to the identity commits should show.
 
 **Perforce**: a dedicated Perforce user with write access to the depot path. The mirror makes and owns a client
 workspace named `vx-mirror-<project>-<branch>`; don't use it for anything else.
 
 ### 3. Run the mirror
 
-**Docker Compose** (next to the server in [docker-compose.yml](../../docker-compose.yml)): put the settings in `.env`,
-the GitHub App key in `mirror-secrets/github-app.pem` (both git-ignored), then:
+Everything the mirror needs lives in one **root folder**: `config.yml`, keys, and a work folder per mirror (clones,
+the Perforce workspace and file caches, kept across restarts so a restart doesn't clone again). The root is
+`/var/lib/vertex-mirror` on Linux and in the Docker image, `%ProgramData%\VertexMirror` on Windows, or the folder
+given with `--root <folder>` (or the `VX_MIRROR_ROOT` environment variable). One mirror process per root.
+
+On first start the mirror writes a commented starter `config.yml` there and waits. Fill it in (see
+[Settings](#settings)) and save: the mirror starts within a few seconds. Later changes are picked up the same way,
+without a restart. A broken edit is reported in the log, and the running mirrors keep going with the settings they
+have.
+
+**Docker Compose** (next to the server in [docker-compose.yml](../../docker-compose.yml)): the root is `./mirror` next
+to the compose file (git-ignored). Use `server: http://vertex:8080` in its `config.yml`.
 
 ```sh
-docker compose --profile mirror up -d --build
+docker compose --profile mirror up -d --build    # writes mirror/config.yml to fill in
 docker compose logs -f mirror
 ```
 
-**Docker** on its own:
+**Docker** on its own, with the root in a host folder:
 
 ```sh
 docker build -f Vertex.Mirror/Dockerfile -t vertex-mirror .
-docker run -d --name vertex-mirror --restart unless-stopped \
-  -e VX_MIRROR_SERVER=https://vertex.example.com -e VX_MIRROR_TOKEN=vxt_... -e VX_MIRROR_PROJECT=MyGame \
-  -e VX_MIRROR_GIT_URL=https://github.com/studio/my-game.git \
-  -e VX_MIRROR_GITHUB_APP_ID=123456 -e VX_MIRROR_GITHUB_APP_KEY=/secrets/github-app.pem \
-  -v /srv/vertex-mirror/github-app.pem:/secrets/github-app.pem:ro -v vertex-mirror:/var/lib/vertex-mirror \
-  vertex-mirror
+sudo mkdir -p /srv/vertex-mirror && sudo chown -R 1654:1654 /srv/vertex-mirror
+docker run -d --name vertex-mirror --restart unless-stopped -v /srv/vertex-mirror:/var/lib/vertex-mirror vertex-mirror
 ```
 
-The image runs as a non-root user (uid 1654). Keep the work folder in a named volume as above; if you bind-mount a
-host folder instead, give it to that user first (`sudo chown -R 1654:1654 /srv/vertex-mirror/work`).
+The image runs as a non-root user (uid 1654), so a bind-mounted root must belong to that user, as above. A named
+volume works without that, but then `config.yml` is edited inside the volume.
 
-The image includes git. The Perforce command-line client is proprietary, so it isn't in the image: build with
-`--build-arg P4=1` (installs it from Perforce's package repository), or mount a `p4` binary at `/usr/local/bin/p4`.
+The image includes git and OpenSSH (for [signed commits](#signed-commits)). The Perforce command-line client is
+proprietary, so it isn't in the image: build with `--build-arg P4=1` (installs it from Perforce's package repository),
+or mount a `p4` binary at `/usr/local/bin/p4`.
 
-**systemd**: publish (`dotnet publish Vertex.Mirror -c Release -r linux-x64 -o /opt/vertex-mirror`), put the settings
-in `/etc/vertex-mirror/mirror.env` (readable only by root and the mirror's user), and install
-[vertex-mirror.service](../../Vertex.Mirror/vertex-mirror.service):
+**systemd**: publish (`dotnet publish Vertex.Mirror -c Release -r linux-x64 -o /opt/vertex-mirror`) and install
+[vertex-mirror.service](../../Vertex.Mirror/vertex-mirror.service). The root is `/var/lib/vertex-mirror`; keep
+`config.yml` readable only by the mirror's user, because it holds the service token.
 
 ```sh
 sudo useradd --system --home /var/lib/vertex-mirror vertex-mirror
 sudo cp Vertex.Mirror/vertex-mirror.service /etc/systemd/system/
-sudo systemctl enable --now vertex-mirror
+sudo systemctl enable --now vertex-mirror        # writes /var/lib/vertex-mirror/config.yml to fill in
 journalctl -u vertex-mirror -f
 ```
 
 **Windows Service**: publish (`dotnet publish Vertex.Mirror -c Release -r win-x64 -o "C:\Program Files\VertexMirror"`),
-copy `mirror.env.example` to `mirror.env` in that folder and fill it in, then from an elevated prompt:
+then from an elevated prompt:
 
 ```bat
 sc.exe create VertexMirror binPath= "C:\Program Files\VertexMirror\VertexMirror.exe" start= delayed-auto
 sc.exe start VertexMirror
 ```
 
-The service logs to `%ProgramData%\VertexMirror\logs`. git (and p4, for Perforce) must be installed for the
-account the service runs as.
+The root is `%ProgramData%\VertexMirror`: fill in `config.yml` there. The service logs to its `logs` folder. git
+(and p4, for Perforce) must be installed for the account the service runs as.
 
-Running `VertexMirror` from a terminal works too, with the settings in the environment or in `mirror.env`.
+Running `VertexMirror --root <folder>` from a terminal works too.
 
 ## Settings
 
-Settings come from `VX_MIRROR_*` environment variables, or from a `mirror.env` file next to the executable (one
-`NAME=value` per line). A variable set in the environment wins over the file. A missing or invalid setting stops the
-mirror at start with a message naming it.
+`config.yml` in the root folder. Settings at the top are shared by every mirror; a mirror can override `server`,
+`token`, `poll`, `verify`, `github` and `authors` (its authors are added to the shared ones). Paths are relative to
+the root folder. `${NAME}` in a value is replaced by the environment variable `NAME`, for secrets kept outside the file
+(a variable that isn't set is an error). Unknown keys are errors, reported with their line, so a typo never goes
+unnoticed.
 
-| Variable                      | Default                                          | Description                                                                                  |
-|-------------------------------|--------------------------------------------------|----------------------------------------------------------------------------------------------|
-| `VX_MIRROR_SERVER`            | required                                         | The Vertex server, e.g. `https://vertex.example.com`. No default, so nothing is written to a server by accident. |
-| `VX_MIRROR_TOKEN`             | required                                         | The service account's token (`vx service create`).                                          |
-| `VX_MIRROR_PROJECT`           | required                                         | The Vertex project.                                                                          |
-| `VX_MIRROR_BRANCH`            | `main`                                           | The Vertex branch.                                                                           |
-| `VX_MIRROR_WORK`              | `/var/lib/vertex-mirror`, `%ProgramData%\VertexMirror` | The clone, the Perforce workspace and file caches. Keep it across restarts so a restart doesn't clone again. One mirror per folder. |
-| `VX_MIRROR_POLL`              | `1m`                                             | How often git, Perforce and GitHub are checked. Vertex revisions arrive as events instead.   |
-| `VX_MIRROR_VERIFY`            | `6h`                                             | How often every file on each side is compared with Vertex (see [Checks](#checks)).           |
-| `VX_MIRROR_GIT_URL`           |                                                  | The git repository (https, ssh, or a path).                                                  |
-| `VX_MIRROR_GIT_BRANCH`        | the Vertex branch's name                         | The git branch.                                                                              |
-| `VX_MIRROR_GITHUB_APP_ID`     |                                                  | The GitHub App's ID. With the key, git logs in as the App and pull requests can be landed.   |
-| `VX_MIRROR_GITHUB_APP_KEY`    |                                                  | Path to the GitHub App's private key (`.pem`).                                               |
-| `VX_MIRROR_GITHUB_LAND_LABEL` | `vertex: land`                                   | The label that lands a pull request.                                                         |
-| `VX_MIRROR_GITHUB_API`        | `https://api.github.com`                         | The API address, for GitHub Enterprise Server (`https://github.example.com/api/v3`).         |
-| `VX_MIRROR_GIT_TOKEN`         |                                                  | An HTTPS access token for other git hosts (instead of the GitHub App).                       |
-| `VX_MIRROR_GIT_USERNAME`      | `x-access-token`                                 | The user name sent with `VX_MIRROR_GIT_TOKEN`.                                               |
-| `VX_MIRROR_GIT_COMMITTER`     | the App's bot, else `Vertex <vertex@<server host>>` | The committer of mirrored commits, as `Name <email>`.                                     |
-| `VX_MIRROR_P4_PATH`           |                                                  | The Perforce depot path, e.g. `//depot/my-game/...`.                                        |
-| `VX_MIRROR_P4_PORT`           | p4's own setting                                 | The Perforce server (P4PORT). An `ssl:` server is trusted on first use.                      |
-| `VX_MIRROR_P4_USER`           | p4's own setting                                 | The Perforce user.                                                                           |
-| `VX_MIRROR_P4_PASSWORD`       |                                                  | Its password; the mirror logs in with it at start (tickets are kept in the work folder).     |
+```yaml
+server: https://vertex.example.com
+token: ${VERTEX_MIRROR_TOKEN}
+github:
+  app_id: 123456
+  app_key: keys/github-app.pem
+authors:
+  jane: Jane Doe <12345+jane@users.noreply.github.com>
+mirrors:
+  - project: MyGame
+    git:
+      url: https://github.com/studio/my-game.git
+      committer: Jane Doe <12345+jane@users.noreply.github.com>
+      signing_key: keys/signing
+  - project: Tools
+    branch: dev
+    p4:
+      path: //depot/tools/...
+      port: ssl:perforce.example.com:1666
+      user: vertex-mirror
+      password: ${P4_PASSWORD}
+```
 
-At least one of `VX_MIRROR_GIT_URL` and `VX_MIRROR_P4_PATH` is required. With both, each is mirrored with Vertex
-independently, so a change from either one reaches the other through Vertex.
+| Key                 | Default                                             | Description                                                                         |
+|---------------------|-----------------------------------------------------|-------------------------------------------------------------------------------------|
+| `server`            | required                                            | The Vertex server, e.g. `https://vertex.example.com`. No default, so nothing is written to a server by accident. |
+| `token`             | required                                            | The service account's token (`vx service create`).                                 |
+| `poll`              | `1m`                                                | How often git, Perforce and GitHub are checked. Vertex revisions arrive as events instead. |
+| `verify`            | `6h`                                                | How often every file on each side is compared with Vertex (see [Checks](#checks)).  |
+| `github.app_id`     |                                                     | The GitHub App's ID. With the key, git logs in as the App and pull requests can be landed. |
+| `github.app_key`    |                                                     | Path to the GitHub App's private key (`.pem`).                                      |
+| `github.land_label` | `vertex: land`                                      | The label that lands a pull request.                                                |
+| `github.api`        | `https://api.github.com`                            | The API address, for GitHub Enterprise Server (`https://github.example.com/api/v3`). |
+| `authors`           |                                                     | Vertex usernames to git authors, `username: Name <email>` (see [Authors](#authors)). |
+| `mirrors`           | required                                            | The mirrors. Each has the keys below, and `git`, `p4` or both.                      |
+| `project`           | required                                            | The Vertex project.                                                                 |
+| `branch`            | `main`                                              | The Vertex branch.                                                                  |
+| `git.url`           |                                                     | The git repository (https, ssh, or a path).                                         |
+| `git.branch`        | the Vertex branch's name                            | The git branch.                                                                     |
+| `git.token`         |                                                     | An HTTPS access token for other git hosts. A mirror with a token doesn't use the GitHub App. |
+| `git.username`      | `x-access-token`                                    | The user name sent with `git.token`.                                                |
+| `git.committer`     | the App's bot, else `Vertex <vertex@<server host>>` | The committer of mirrored commits, as `Name <email>`.                               |
+| `git.signing_key`   |                                                     | An SSH private key that signs the mirror's commits; needs `git.committer` (see [Signed commits](#signed-commits)). |
+| `p4.path`           |                                                     | The Perforce depot path, e.g. `//depot/my-game/...`.                               |
+| `p4.port`           | p4's own setting                                    | The Perforce server (P4PORT). An `ssl:` server is trusted on first use.             |
+| `p4.user`           | p4's own setting                                    | The Perforce user.                                                                  |
+| `p4.password`       |                                                     | Its password; the mirror logs in with it at start (tickets are kept in the work folder). |
+
+With both `git` and `p4`, each is mirrored with Vertex independently, so a change from either one reaches the other
+through Vertex. Two mirrors of the same Vertex branch, or into the same git branch or depot path, are refused.
+
+### Authors
+
+A commit made from a Vertex revision is authored by the revision's submitter. Vertex doesn't know people's git
+identities, so by default that's their Vertex display name and `<username>@<server host>`, which GitHub doesn't link
+to anyone's account. List people under `authors` to use their git identity instead, with an email their GitHub
+account has (the `users.noreply.github.com` address on *Settings → Emails* works):
+
+```yaml
+authors:
+  jane: Jane Doe <12345+jane@users.noreply.github.com>
+```
+
+Commits already mirrored keep the author they have: the mirror only adds to history. Pull requests landed through
+GitHub keep their contributor as the author either way.
+
+### Signed commits
+
+GitHub marks a commit **Verified** when it's signed with a key on the committer's account. The App's bot can't have
+signing keys, so to sign, the mirror commits as an account that can: yours, or a machine user's.
+
+1. In the root folder: `ssh-keygen -t ed25519 -N "" -C vertex-mirror -f keys/signing`. The key must have no
+   passphrase and be readable only by the mirror's user (`chmod 600 keys/signing`).
+2. On that GitHub account, *Settings → SSH and GPG keys → New SSH key*, key type **Signing key**, and paste
+   `keys/signing.pub`.
+3. In the mirror's `git:` section, set `committer` to that account's name and one of its emails, and
+   `signing_key: keys/signing`.
+
+The GitHub App still pushes and lands pull requests; only the commits' committer and signature change. A key the
+mirror can't use (a passphrase, open permissions) is reported in the log with the fix.
 
 ## How the two directions meet
 
@@ -183,7 +250,7 @@ This works like Perforce's Git Fusion: only Vertex writes the mirrored branch, a
 
 1. A contributor opens a pull request against the mirrored branch.
 2. A maintainer reviews it and adds the land label (`vertex: land`).
-3. Within a minute (`VX_MIRROR_POLL`), the mirror submits the pull request's changes to Vertex as one revision, made
+3. Within a minute (`poll`), the mirror submits the pull request's changes to Vertex as one revision, made
    against the files where the pull request's branch started. It's all or nothing:
    - Files changed in Vertex since then, or locked in Vertex, refuse the whole pull request. The mirror comments with
      the files and why, and removes the label. The contributor updates the branch (`git pull --rebase origin main`)
@@ -210,7 +277,7 @@ branch (to import) or an empty repository (to export Vertex's history).
 
 ## Checks
 
-After an import, and then every `VX_MIRROR_VERIFY` while nothing else is happening, the mirror compares every file on
+After an import, and then every `verify` while nothing else is happening, the mirror compares every file on
 each side with Vertex (paths and content ids; the files' hashes are cached, so only changed files are read). Any
 difference is logged as a warning, and Vertex's version is committed to that side. Paths one side can't hold are
 skipped and logged once: git's `.git` folder, names with `...` in Perforce, and paths Vertex can't hold.
@@ -222,8 +289,8 @@ How the Vertex project moves from GitHub into Vertex, with GitHub kept as its pu
 1. On the Vertex server: `vx service create vertex-mirror`, then `vx init --project Vertex` in an empty folder and
    `vx access grant vertex-mirror write --project Vertex`.
 2. Create the "Vertex" GitHub App, install it on the repository, and save its key (see above).
-3. Start the mirror with `VX_MIRROR_PROJECT=Vertex`, `VX_MIRROR_GIT_URL=https://github.com/<owner>/Vertex.git` and the
-   App's settings. It imports the repository's history into Vertex.
+3. Add a mirror with `project: Vertex` and `git: { url: https://github.com/<owner>/Vertex.git }` to the mirror's
+   `config.yml`, with the App's settings. It imports the repository's history into Vertex.
 4. Protect `main` on GitHub so only the App can push.
 5. Work in Vertex. Every `vx submit` shows up on GitHub within seconds, and contributors' pull requests land through
    the label.

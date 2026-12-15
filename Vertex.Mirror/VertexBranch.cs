@@ -113,7 +113,7 @@ namespace Vertex.Mirror
         {
             using ServerInterface serverApi = new(Server, token);
             ServerResult<InfoResponse> info = await serverApi.GetInfoAsync(ct);
-            if (!info.IsSuccessStatusCode) throw new MirrorSetupException($"Can't reach {Server}: {info.Exception?.Message}. Check {MirrorSettings.ServerVariable}.");
+            if (!info.IsSuccessStatusCode) throw new MirrorSetupException($"Can't reach {Server}: {info.Exception?.Message}. Check 'server' in {MirrorConfig.FileName}.");
 
             using AuthInterface auth = new(Server, token);
             try
@@ -123,11 +123,11 @@ namespace Vertex.Mirror
                 Username = me.Data.Username;
                 if (!me.Data.IsService)
                     _logger.LogWarning("{Server} knows the token as {User}, a person's login. Use a service account instead, so the mirror doesn't depend on " +
-                                       "someone's login: 'vx service create vertex-mirror', then set {Variable}.", Server, Username, MirrorSettings.TokenVariable);
+                                       "someone's login: 'vx service create vertex-mirror', then put its token in {Config}.", Server, Username, MirrorConfig.FileName);
             }
             catch (NotLoggedInException)
             {
-                throw new MirrorSetupException($"{Server} doesn't accept {MirrorSettings.TokenVariable}: it's wrong, or was revoked. " +
+                throw new MirrorSetupException($"{Server} doesn't accept the 'token' in {MirrorConfig.FileName}: it's wrong, or was revoked. " +
                                                $"Make a new one with 'vx service token <service account>' (or 'vx service create vertex-mirror' for a new account).");
             }
 
@@ -150,7 +150,7 @@ namespace Vertex.Mirror
             ServerResult<VBranch> created = await branches.CreateBranchAsync(ProjectId, BranchName, cancellationToken: ct);
             if (!created.IsSuccessStatusCode || created.Data is null)
                 throw new MirrorSetupException($"Project {ProjectName} has no branch '{BranchName}', and {Username} can't create it ({created.Exception?.Message}). " +
-                                               $"Create it, give the mirror manage access with 'vx access grant {Username} manage --project {ProjectName}', or set {MirrorSettings.BranchVariable}.");
+                                               $"Create it, give the mirror manage access with 'vx access grant {Username} manage --project {ProjectName}', or change 'branch' in {MirrorConfig.FileName}.");
             BranchId = created.Data.Id;
             _logger.LogInformation("Created branch {Branch} in {Project}.", BranchName, ProjectName);
         }

@@ -1,7 +1,6 @@
 // Copyright 2026 Entex Interactive
 
 using System.Threading.Channels;
-using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Vertex.Mirror.Git;
 using Vertex.Mirror.Perforce;
@@ -10,12 +9,12 @@ using Vertex.Server;
 namespace Vertex.Mirror
 {
     /// <summary>
-    /// The service: connects to Vertex with the service token, then runs a cycle for each side whenever there may be
+    /// One mirror: connects to Vertex with the service token, then runs a cycle for each side whenever there may be
     /// something to do. New Vertex revisions arrive as events (pushed by the server, so a submit reaches git within
-    /// seconds); git, Perforce and GitHub are checked every <c>VX_MIRROR_POLL</c>. Cycles never overlap, and wake-ups
-    /// that arrive during one are merged into a single next cycle.
+    /// seconds); git, Perforce and GitHub are checked every <c>poll</c>. Cycles never overlap, and wake-ups that arrive
+    /// during one are merged into a single next cycle. <see cref="MirrorHost"/> runs one per mirror in config.yml.
     /// </summary>
-    public sealed class MirrorWorker : BackgroundService
+    public sealed class MirrorRunner
     {
         /// <summary>How long to wait after a problem only a person can fix before trying again.</summary>
         private static readonly TimeSpan SetupRetry = TimeSpan.FromMinutes(5);
@@ -23,27 +22,28 @@ namespace Vertex.Mirror
         private static readonly TimeSpan MaximumBackoff = TimeSpan.FromMinutes(10);
 
         private readonly MirrorSettings _settings;
-        private readonly ILogger<MirrorWorker> _logger;
+        private readonly ILogger _logger;
         private readonly Channel<bool> _wake = Channel.CreateBounded<bool>(new BoundedChannelOptions(1) { FullMode = BoundedChannelFullMode.DropWrite });
 
-        public MirrorWorker(MirrorSettings settings, ILogger<MirrorWorker> logger)
+        public MirrorRunner(MirrorSettings settings, ILogger logger)
         {
             _settings = settings;
             _logger = logger;
         }
 
-        protected override async Task ExecuteAsync(CancellationToken stoppingToken)
+        /// <summary>
+        /// Mirrors until <paramref name="stoppingToken"/> is cancelled. Problems are logged and retried, never thrown.
+        /// </summary>
+        public async Task RunAsync(CancellationToken stoppingToken)
         {
-            FileStream? folderLock = await LockWorkFolderAsync(stoppingToken);
-            if (folderLock is null) return;
-
-            await using (folderLock)
+            // The mirror's name on every log line, so several mirrors in one log can be told apart.
+            using (_logger.BeginScope(new Dictionary<string, object> { ["Mirror"] = _settings.Name + ": " }))
             {
                 while (!stoppingToken.IsCancellationRequested)
                 {
                     try
                     {
-                        await RunAsync(stoppingToken);
+                        await MirrorAsync(stoppingToken);
                     }
                     catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
                     {
@@ -56,9 +56,9 @@ namespace Vertex.Mirror
                     }
                     catch (Exception ex) when (VertexBranch.IsAccessProblem(ex))
                     {
-                        _logger.LogError("{Server} refused the mirror's login ({Error}). Check {Variable} is a current service token " +
+                        _logger.LogError("{Server} refused the mirror's login ({Error}). Check that 'token' in {Config} is a current service token " +
                                          "('vx service list') and that the account can write to {Project}. Trying again in {Wait}.",
-                            _settings.Server, VertexBranch.DescribeError(ex), MirrorSettings.TokenVariable, _settings.Project, Format.Duration(SetupRetry));
+                            _settings.Server, VertexBranch.DescribeError(ex), MirrorConfig.FileName, _settings.Project, Format.Duration(SetupRetry));
                         await DelayAsync(SetupRetry, stoppingToken);
                     }
                     catch (Exception ex)
@@ -70,53 +70,14 @@ namespace Vertex.Mirror
             }
         }
 
-        /// <summary>
-        /// Takes the work folder for this mirror: two mirrors in one folder would undo each other's working copies. A
-        /// folder the mirror can't write to (a bind mount owned by root, say) is reported with the fix and tried again
-        /// until it works, so fixing the permissions is enough to get going.
-        /// </summary>
-        /// <returns>The lock, or null when stopping.</returns>
-        private async Task<FileStream?> LockWorkFolderAsync(CancellationToken ct)
-        {
-            while (!ct.IsCancellationRequested)
-            {
-                try
-                {
-                    Directory.CreateDirectory(_settings.Work);
-                    return new FileStream(Path.Combine(_settings.Work, ".lock"), FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
-                }
-                catch (UnauthorizedAccessException)
-                {
-                    _logger.LogError("The mirror (running as '{User}') can't write to its work folder {Work}. Give that user the folder " +
-                                     "(in the Docker image it's uid 1654: 'sudo chown -R 1654:1654 <host folder>' for a bind mount), use a named volume, " +
-                                     "or set {Variable} to a folder it can write. Trying again in {Wait}.",
-                        Environment.UserName, _settings.Work, MirrorSettings.WorkVariable, Format.Duration(SetupRetry));
-                }
-                catch (IOException ex) when (Directory.Exists(_settings.Work))
-                {
-                    _logger.LogError("Another mirror is using {Work} ({Error}). Give each mirror its own {Variable}. Trying again in {Wait}.",
-                        _settings.Work, ex.Message, MirrorSettings.WorkVariable, Format.Duration(SetupRetry));
-                }
-                catch (IOException ex)
-                {
-                    _logger.LogError("Can't create the work folder {Work} ({Error}). Set {Variable} to a folder the mirror can write. Trying again in {Wait}.",
-                        _settings.Work, ex.Message, MirrorSettings.WorkVariable, Format.Duration(SetupRetry));
-                }
-
-                await DelayAsync(SetupRetry, ct);
-            }
-
-            return null;
-        }
-
-        private async Task RunAsync(CancellationToken ct)
+        private async Task MirrorAsync(CancellationToken ct)
         {
             using VertexBranch vertex = await VertexBranch.ConnectAsync(_settings, _logger, ct);
             List<SideMirror> sides = new();
             List<IDisposable> owned = new();
             try
             {
-                string work = Path.Combine(_settings.Work, Folder(vertex.ProjectName, vertex.BranchName));
+                string work = _settings.Work;
                 Directory.CreateDirectory(work);
                 if (_settings.Git is GitSettings git)
                 {
@@ -134,7 +95,7 @@ namespace Vertex.Mirror
                     }
 
                     GitSide side = new(git, Path.Combine(work, "git"), credentials, vertex.Server);
-                    SideMirror mirror = new(side, vertex, Path.Combine(work, "git.scan.json"), _settings.Verify, _logger);
+                    SideMirror mirror = new(side, vertex, Path.Combine(work, "git.scan.json"), _settings.Verify, _settings.Authors, _logger);
                     if (app is not null) mirror.PullRequests = new PullRequestLander(app, side, git, vertex, Path.Combine(work, "pull-request"), _logger);
                     sides.Add(mirror);
                 }
@@ -142,7 +103,7 @@ namespace Vertex.Mirror
                 if (_settings.Perforce is PerforceSettings perforce)
                 {
                     PerforceSide side = new(perforce, Path.Combine(work, "p4"), work, vertex.ProjectName, vertex.BranchName);
-                    sides.Add(new SideMirror(side, vertex, Path.Combine(work, "p4.scan.json"), _settings.Verify, _logger));
+                    sides.Add(new SideMirror(side, vertex, Path.Combine(work, "p4.scan.json"), _settings.Verify, _settings.Authors, _logger));
                 }
 
                 _logger.LogInformation("Mirroring {Vertex} on {Server} (as {User}) with {Sides}. Checking every {Poll}; new Vertex revisions go out as they land.",
@@ -259,11 +220,6 @@ namespace Vertex.Mirror
         private static string Describe(Exception ex)
         {
             return ex is ToolFailedException tool ? tool.Message : VertexBranch.DescribeError(ex);
-        }
-
-        private static string Folder(string project, string branch)
-        {
-            return new string($"{project}-{branch}".Select(c => char.IsAsciiLetterOrDigit(c) || c is '-' or '_' or '.' ? c : '_').ToArray());
         }
 
         private static async Task DelayAsync(TimeSpan wait, CancellationToken ct)

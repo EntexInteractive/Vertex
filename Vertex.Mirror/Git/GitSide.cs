@@ -12,6 +12,8 @@ namespace Vertex.Mirror.Git
     /// </summary>
     public sealed class GitSide : IMirrorSide
     {
+        private static readonly ExternalTool SshKeygen = new("ssh-keygen", "Install OpenSSH (the openssh-client package, or Git for Windows) so that commits can be signed.");
+
         private readonly GitSettings _settings;
         private readonly IGitCredentials? _credentials;
         private readonly string _fallbackEmailDomain;
@@ -19,6 +21,7 @@ namespace Vertex.Mirror.Git
         private bool _branchExists;
         private bool _unpublished;
         private bool _remoteChecked;
+        private string[]? _signing;
 
         public GitSide(GitSettings settings, string root, IGitCredentials? credentials, string server)
         {
@@ -52,8 +55,8 @@ namespace Vertex.Mirror.Git
                 catch (ToolFailedException ex)
                 {
                     WorkFolder.DeleteTree(Root);
-                    throw new MirrorSetupException($"Couldn't clone {_settings.Url}: {ex.Message.TrimEnd().TrimEnd('.')}. Check {MirrorSettings.GitUrlVariable} and that the mirror can log in to it " +
-                                                   $"(the GitHub App installed on the repository, {MirrorSettings.GitTokenVariable}, or an SSH key).");
+                    throw new MirrorSetupException($"Couldn't clone {_settings.Url}: {ex.Message.TrimEnd().TrimEnd('.')}. Check git.url in {MirrorConfig.FileName} and that the mirror can log in to it " +
+                                                   "(the GitHub App installed on the repository, git.token, or an SSH key).");
                 }
 
                 GitTool.DisableConversions(Root);
@@ -163,14 +166,14 @@ namespace Vertex.Mirror.Git
                 // A landed pull request: the Vertex revision's files, with the pull request's head as second parent, so
                 // GitHub shows it as merged and the contributor's commits stay in history.
                 string tree = await RunAsync(Root, ct, "write-tree");
-                sha = await GitTool.Tool.RunAsync(Root, environment, ct, "commit-tree", tree, "-p", "HEAD", "-p", commit.MergeParent, "-F", messageFile);
+                sha = await GitTool.Tool.RunAsync(Root, environment, ct, [.. await SigningAsync(ct), "commit-tree", tree, "-p", "HEAD", "-p", commit.MergeParent, "-F", messageFile]);
                 await RunAsync(Root, ct, "update-ref", "-m", "vertex-mirror", $"refs/heads/{_settings.Branch}", sha);
             }
             else
             {
                 // --allow-empty: every revision becomes a commit, even one that only touched files git can't hold, so the
                 // history lines up one to one. --no-verify: hooks belong to people's clones, not to a mirror.
-                await GitTool.Tool.RunAsync(Root, environment, ct, "commit", "--quiet", "--allow-empty", "--no-verify", "--cleanup=verbatim", "--file", messageFile);
+                await GitTool.Tool.RunAsync(Root, environment, ct, [.. await SigningAsync(ct), "commit", "--quiet", "--allow-empty", "--no-verify", "--cleanup=verbatim", "--file", messageFile]);
                 sha = await RunAsync(Root, ct, "rev-parse", "HEAD");
             }
 
@@ -228,6 +231,29 @@ namespace Vertex.Mirror.Git
                 File.Delete(list);
                 File.Delete(index);
             }
+        }
+
+        /// <summary>
+        /// git options that sign a commit with <see cref="GitSettings.SigningKey"/> (SSH signing), or none. The key is
+        /// checked once, so a key ssh-keygen can't use (wrong permissions, a passphrase) is reported with the fix
+        /// instead of failing every commit.
+        /// </summary>
+        private async Task<string[]> SigningAsync(CancellationToken ct)
+        {
+            if (_signing is not null) return _signing;
+            if (_settings.SigningKey is not string key) return _signing = [];
+
+            try
+            {
+                await SshKeygen.RunAsync(null, ct, "-y", "-P", string.Empty, "-f", key);
+            }
+            catch (ToolFailedException ex)
+            {
+                throw new MirrorSetupException($"Can't sign commits with git.signing_key '{key}': {ex.Message.TrimEnd().TrimEnd('.')}. The key needs no passphrase " +
+                                               $"and must be readable only by the mirror's user (chmod 600 '{key}').");
+            }
+
+            return _signing = ["-c", "gpg.format=ssh", "-c", $"user.signingKey={key}", "-c", "commit.gpgSign=true"];
         }
 
         private async Task<IReadOnlyDictionary<string, string>> EnvironmentAsync(CancellationToken ct)
