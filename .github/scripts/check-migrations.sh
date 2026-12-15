@@ -35,7 +35,7 @@ cleanup() { docker rm -f "$pg" "$old" > /dev/null 2>&1 || true; docker network r
 trap cleanup EXIT
 
 connection() { echo "Host=127.0.0.1;Port=55432;Database=$1;Username=vertex;Password=vertex"; }
-psql_in() { local db="$1"; shift; docker exec -i -e PGOPTIONS="-c client_min_messages=warning" "$pg" psql -U vertex -d "$db" -X -q -v ON_ERROR_STOP=1 "$@"; }
+psql_in() { local db="$1"; shift; docker exec -i -e PGOPTIONS="-c client_min_messages=warning" "$pg" psql -h 127.0.0.1 -U vertex -d "$db" -X -q -v ON_ERROR_STOP=1 "$@"; }
 snapshot() { psql_in "$1" -At < "$here/schema-snapshot.sql" > "$2"; }
 
 echo "::group::Released migrations are unchanged since $tag"
@@ -55,7 +55,8 @@ echo "::group::Start PostgreSQL"
 docker network create "$net" > /dev/null
 docker run -d --name "$pg" --network "$net" -e POSTGRES_USER=vertex -e POSTGRES_PASSWORD=vertex -e POSTGRES_DB=postgres -p 127.0.0.1:55432:5432 postgres:18-alpine > /dev/null
 for _ in $(seq 1 60); do
-  docker exec "$pg" pg_isready -U vertex -d postgres > /dev/null 2>&1 && break
+  # Over TCP: while initializing, the image runs a temporary server on the socket only, then restarts.
+  docker exec "$pg" pg_isready -h 127.0.0.1 -U vertex -d postgres > /dev/null 2>&1 && break
   sleep 1
 done
 psql_in postgres -c "CREATE DATABASE upgraded" -c "CREATE DATABASE fresh"
