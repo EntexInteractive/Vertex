@@ -31,7 +31,6 @@ namespace Vertex.Mirror
                 return 2;
             }
 
-            Directory.CreateDirectory(settings.Work);
             LoggerConfiguration logging = new LoggerConfiguration()
                 .MinimumLevel.Information()
                 .MinimumLevel.Override("Microsoft", LogEventLevel.Warning)
@@ -40,7 +39,7 @@ namespace Vertex.Mirror
                 .MinimumLevel.Override("Grpc", LogEventLevel.Warning)
                 .WriteTo.Console(outputTemplate: "[{Timestamp:HH:mm:ss} {Level:u3}] {Message:lj}{NewLine}{Exception}");
 
-            // A Windows Service has no console to read: keep a log file in the work folder too.
+            // A Windows Service has no console to read: keep a log file in the work folder too (Serilog makes the folder).
             if (WindowsServiceHelpers.IsWindowsService())
                 logging.WriteTo.File(Path.Combine(settings.Work, "logs", "mirror-.log"), rollingInterval: RollingInterval.Day, retainedFileCountLimit: 14);
             Log.Logger = logging.CreateLogger();

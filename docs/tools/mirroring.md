@@ -102,6 +102,9 @@ docker run -d --name vertex-mirror --restart unless-stopped \
   vertex-mirror
 ```
 
+The image runs as a non-root user (uid 1654). Keep the work folder in a named volume as above; if you bind-mount a
+host folder instead, give it to that user first (`sudo chown -R 1654:1654 /srv/vertex-mirror/work`).
+
 The image includes git. The Perforce command-line client is proprietary, so it isn't in the image: build with
 `--build-arg P4=1` (installs it from Perforce's package repository), or mount a `p4` binary at `/usr/local/bin/p4`.
 

@@ -34,18 +34,8 @@ namespace Vertex.Mirror
 
         protected override async Task ExecuteAsync(CancellationToken stoppingToken)
         {
-            // Two mirrors in one work folder would undo each other's working copies.
-            Directory.CreateDirectory(_settings.Work);
-            FileStream folderLock;
-            try
-            {
-                folderLock = new FileStream(Path.Combine(_settings.Work, ".lock"), FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
-            }
-            catch (IOException)
-            {
-                _logger.LogCritical("Another mirror is using {Work}. Give each mirror its own {Variable}.", _settings.Work, MirrorSettings.WorkVariable);
-                throw;
-            }
+            FileStream? folderLock = await LockWorkFolderAsync(stoppingToken);
+            if (folderLock is null) return;
 
             await using (folderLock)
             {
@@ -78,6 +68,45 @@ namespace Vertex.Mirror
                     }
                 }
             }
+        }
+
+        /// <summary>
+        /// Takes the work folder for this mirror: two mirrors in one folder would undo each other's working copies. A
+        /// folder the mirror can't write to (a bind mount owned by root, say) is reported with the fix and tried again
+        /// until it works, so fixing the permissions is enough to get going.
+        /// </summary>
+        /// <returns>The lock, or null when stopping.</returns>
+        private async Task<FileStream?> LockWorkFolderAsync(CancellationToken ct)
+        {
+            while (!ct.IsCancellationRequested)
+            {
+                try
+                {
+                    Directory.CreateDirectory(_settings.Work);
+                    return new FileStream(Path.Combine(_settings.Work, ".lock"), FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
+                }
+                catch (UnauthorizedAccessException)
+                {
+                    _logger.LogError("The mirror (running as '{User}') can't write to its work folder {Work}. Give that user the folder " +
+                                     "(in the Docker image it's uid 1654: 'sudo chown -R 1654:1654 <host folder>' for a bind mount), use a named volume, " +
+                                     "or set {Variable} to a folder it can write. Trying again in {Wait}.",
+                        Environment.UserName, _settings.Work, MirrorSettings.WorkVariable, Format.Duration(SetupRetry));
+                }
+                catch (IOException ex) when (Directory.Exists(_settings.Work))
+                {
+                    _logger.LogError("Another mirror is using {Work} ({Error}). Give each mirror its own {Variable}. Trying again in {Wait}.",
+                        _settings.Work, ex.Message, MirrorSettings.WorkVariable, Format.Duration(SetupRetry));
+                }
+                catch (IOException ex)
+                {
+                    _logger.LogError("Can't create the work folder {Work} ({Error}). Set {Variable} to a folder the mirror can write. Trying again in {Wait}.",
+                        _settings.Work, ex.Message, MirrorSettings.WorkVariable, Format.Duration(SetupRetry));
+                }
+
+                await DelayAsync(SetupRetry, ct);
+            }
+
+            return null;
         }
 
         private async Task RunAsync(CancellationToken ct)

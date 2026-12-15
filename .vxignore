@@ -1,0 +1,168 @@
+# Visual Studio & Windows
+
+# User-specific files
+*.bat
+*.rsuser
+*.suo
+*.user
+*.userosscache
+*.sln.docstates
+*.lnk
+*.userprefs
+mono_crash.*
+
+# Build results
+[Bb]uilds*/
+[Dd]ebug*/
+[Rr]elease*/
+bld/
+[Bb]in/
+[Oo]bj/
+[Pp]ackages/
+[Ll]og*/
+x64/
+x86/
+[Aa][Rr][Mm]*/
+[Aa][Rr][Mm]64/
+
+# VS caches / temporary files
+.vs/
+*.ncb
+*.opendb
+*.opensdf
+*.sdf
+*.VC.db
+*.VC.VC.opendb
+*.psess
+*.vsp
+*.vspx
+*.sap
+$tf/
+*.gpState
+*.dotCover
+.axoCover/*
+!*.axoCover/settings.json
+_NCrunch_*
+nCrunchTemp_*
+*.mm.*
+*.sass-cache/
+[Ee]xpress/
+publish/
+*.pdb
+*.ipdb
+*.obj
+*.iobj
+*.pch
+*.rsp
+*.tlb
+*.tli
+*.tlh
+*.tmp
+*.tmp_proj
+*.log
+*.vspscc
+*.vssscc
+*.build
+
+# Visual Studio Code
+.vscode/*
+!.vscode/settings.json
+!.vscode/tasks.json
+!.vscode/launch.json
+!.vscode/extensions.json
+*.code-workspace
+.history/
+.localhistory/
+.vshistory/
+
+# JetBrains Rider
+.idea/
+*.sln.iml
+
+# Local database / backup
+*.mdf
+*.ldf
+*.ndf
+healthchecksdb
+MigrationBackup/
+
+# Others
+.DS_Store
+~$*
+*~
+
+# Node.js / JavaScript
+
+# Dependencies
+node_modules/
+jspm_packages/
+.pnp/
+.pnp.js
+.yarn/*
+!.yarn/patches
+!.yarn/plugins
+!.yarn/releases
+!.yarn/sdks
+!.yarn/versions
+
+# Build outputs
+build/
+dist/
+out/
+.next/
+.nuxt/
+.serverless/
+.cache/
+.parcel-cache/
+.web_modules/
+.vite/
+.svelte-kit/
+**/.vitepress/dist
+**/.vitepress/cache
+**/wwwroot/
+wwwroot/
+.docusaurus/
+
+# TypeScript
+*.tsbuildinfo
+
+# Logs
+logs/
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+
+# Env files
+.env
+.env.*
+!.env.example
+server.yml
+
+# Coverage
+coverage/
+.nyc_output/
+lcov-report/
+
+# Package outputs
+*.tgz
+.yarn-integrity
+
+# Electron temporary
+pids/
+*.pid
+*.seed
+*.pid.lock
+
+# Optional
+.cache
+.parcel-cache
+launchSettings.json
+
+# vx-bench reports
+bench-results/
+
+# The mirror's GitHub App private key for docker compose (docs/tools/mirroring.md).
+mirror-secrets/
+*.pem
+mirror.env
