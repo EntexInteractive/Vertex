@@ -4,7 +4,7 @@ changelog:
     authors:
       - github-actions[bot]
   categories:
-    - title: Breaking changes
+    - title: Breaking
       labels: [ breaking ]
     - title: New features
       labels: [ enhancement, feature ]

@@ -27,6 +27,11 @@ services:
     environment:
       VX_HTTP_PORT: "8080"
       VX_METRICS_PORT: "9464"
+      # HTTPS: PEM certificate and key files mounted into the container. Several, separated by ';' and paired in
+      # order, give each address its own certificate, e.g. a Cloudflare Origin one for the tunnel's hostname and a
+      # private-CA one for clients connecting by LAN IP:
+      # VX_TLS_CERT: /etc/vertex/ssl/origin-cert.pem;/etc/vertex/ssl/lan-cert.pem
+      # VX_TLS_KEY: /etc/vertex/ssl/origin-key.pem;/etc/vertex/ssl/lan-key.pem
       VX_POSTGRES_CONNECTION: Host=postgres;Port=5432;Database=vertex;Username=vertex;Password=${VX_POSTGRES_PASSWORD:-vertex}
       VX_REDIS_CONNECTION: redis:6379
       VX_S3_ENDPOINT: http://rustfs:9000
@@ -77,7 +82,7 @@ services:
       retries: 20
 
   rustfs:
-    image: rustfs/rustfs:1.0.6
+    image: rustfs/rustfs:1.0.7
     restart: unless-stopped
     ports:
       - "127.0.0.1:9000:9000"   # S3 API
@@ -92,7 +97,7 @@ services:
 
   # Creates the bucket the server stores chunks in, then exits. Safe to rerun.
   rustfs-init:
-    image: amazon/aws-cli:2.41.2
+    image: amazon/aws-cli:2.43.7
     depends_on:
       - rustfs
     environment:

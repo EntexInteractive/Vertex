@@ -1,6 +1,5 @@
 ﻿using System.Reflection;
 using System.Security.Cryptography.X509Certificates;
-using Amazon;
 using Grpc.AspNetCore.Web;
 using Amazon.Runtime;
 using Amazon.S3;
@@ -8,6 +7,7 @@ using EntexInteractive.Extensions.Diagnostics;
 using EntexInteractive.Extensions.Globalization;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Http.Features;
 using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.AspNetCore.Server.Kestrel.Core;
 using Microsoft.Extensions.Caching.Hybrid;
@@ -41,6 +41,11 @@ namespace Vertex.Server
     public static class ServerApp
     {
         /// <summary>
+        /// Room for gRPC's message framing (5 bytes per message) on top of the largest message, in a gRPC request body.
+        /// </summary>
+        private const int GrpcFramingAllowance = 64 * 1024;
+
+        /// <summary>
         /// Configures and starts the server application, including hosting, middleware, API endpoints, gRPC services, static file handling, and runtime integrations.
         /// </summary>
         /// <param name="args">Command-line arguments provided to the application at startup.</param>
@@ -69,12 +74,15 @@ namespace Vertex.Server
                 // failed call surfaces to the client as Unavailable (see ExceptionInterceptor).
                 AmazonS3Config s3Config = new()
                 {
-                    RegionEndpoint = RegionEndpoint.GetBySystemName(region),
                     Timeout = TimeSpan.FromSeconds(30),
-                    MaxErrorRetry = 3
+                    MaxErrorRetry = 3,
+                    ServiceURL = serviceUrl,
+                    // Setting ServiceURL clears RegionEndpoint, and without a region the SDK searches app config, the
+                    // environment and ~/.aws for one on every call (six caught exceptions per S3 request). Sign with
+                    // the configured region instead.
+                    AuthenticationRegion = region,
+                    ForcePathStyle = true
                 };
-                s3Config.ServiceURL = serviceUrl;
-                s3Config.ForcePathStyle = true;
 
                 AWSCredentials? credentials = settings.Storage.AccessKey is null ? null : new BasicAWSCredentials(settings.Storage.AccessKey, settings.Storage.SecretKey);
                 return credentials is null ? new AmazonS3Client(s3Config) : new AmazonS3Client(credentials, s3Config);
@@ -84,23 +92,35 @@ namespace Vertex.Server
             builder.Services.AddSingleton<IContentStore, S3ContentStore>();
             builder.Services.AddSingleton<TransferBudget>();
             builder.Services.AddSingleton<FilesRepository>();
+
+            // Loaded up front so a bad certificate or key stops the server with a clear message, not at the first handshake.
+            TlsCertificateSelector? certificates = settings.UseTls ? TlsCertificateSelector.Load(settings.TlsCertificates) : null;
+            if (certificates is not null)
+            {
+                foreach ((X509Certificate2 certificate, IReadOnlyList<string> names) in certificates.Certificates)
+                    Log.Information("TLS certificate {Subject} for {Names}, valid until {Expires:yyyy-MM-dd}", certificate.Subject, string.Join(", ", names), certificate.NotAfter);
+            }
+
             builder.WebHost.ConfigureKestrel(options =>
             {
+                // Prometheus scrapes plain HTTP/1.1 on its own port, which isn't put behind the public proxy.
+                if (settings.MetricsPort is int metricsPort) options.ListenAnyIP(metricsPort, listenOptions => listenOptions.Protocols = HttpProtocols.Http1);
+
                 // Larger HTTP/2 flow-control windows let a single upload stream fill high-latency links;
                 // per-stream throughput is bounded by window size / round-trip time.
                 options.Limits.Http2.InitialStreamWindowSize = FileTransferLimits.StreamWindowSize;
                 options.Limits.Http2.InitialConnectionWindowSize = FileTransferLimits.ConnectionWindowSize;
-                // Prometheus scrapes plain HTTP/1.1 on its own port, which isn't put behind the public proxy.
-                if (settings.MetricsPort is int metricsPort) options.ListenAnyIP(metricsPort, listenOptions => listenOptions.Protocols = HttpProtocols.Http1);
-
+                options.Limits.Http2.MaxStreamsPerConnection = 1000;
                 options.ListenAnyIP(settings.HttpPort, listenOptions =>
                 {
-                    if (settings.UseTls)
+                    if (certificates is not null)
                     {
                         // With TLS, ALPN picks HTTP/1.1 or HTTP/2 per connection, so proxies that reach the origin
-                        // over HTTP/1.1 (Cloudflare's default) work alongside gRPC over HTTP/2.
+                        // over HTTP/1.1 (Cloudflare's default) work alongside gRPC over HTTP/2. Each connection gets
+                        // the certificate for the name it asked for, e.g. the Cloudflare Origin certificate for the
+                        // tunnel and a private-CA one for clients on the LAN that connect by IP address.
                         listenOptions.Protocols = HttpProtocols.Http1AndHttp2;
-                        listenOptions.UseHttps(LoadCertificate(settings.TlsCertificatePath!, settings.TlsKeyPath!));
+                        listenOptions.UseHttps(https => https.ServerCertificateSelector = (_, hostName) => certificates.Select(hostName));
                     }
                     else
                     {
@@ -277,6 +297,22 @@ namespace Vertex.Server
             // Middleware
             app.UseForwardedHeaders();
 
+            // Kestrel refuses request bodies over 30 MB, and the gRPC-Web path doesn't lift that, so a submit of more
+            // than ~120,000 files (one message listing every file) failed with "Unknown: Exception was thrown by handler"
+            // before the service ran. gRPC already limits each message (MaximumSubmitMessageSize for Submit,
+            // MaximumMessageSize for the rest), so let gRPC calls through up to the largest of those; REST keeps the
+            // default.
+            app.Use((context, next) =>
+            {
+                if (context.Request.ContentType?.StartsWith("application/grpc", StringComparison.OrdinalIgnoreCase) == true &&
+                    context.Features.Get<IHttpMaxRequestBodySizeFeature>() is { IsReadOnly: false } bodySize)
+                {
+                    bodySize.MaxRequestBodySize = FileTransferLimits.MaximumSubmitMessageSize + GrpcFramingAllowance;
+                }
+
+                return next(context);
+            });
+
             // Serve only the generated React files, even when development static assets are registered.
             using PhysicalFileProvider reactFiles = new Microsoft.Extensions.FileProviders.PhysicalFileProvider(app.Environment.WebRootPath);
             app.UseDefaultFiles(new DefaultFilesOptions { FileProvider = reactFiles });
@@ -306,17 +342,6 @@ namespace Vertex.Server
                 
             app.MapControllers();
             await app.RunAsync();
-        }
-
-        /// <summary>
-        /// Loads a PEM certificate and key, e.g. a Cloudflare Origin CA certificate.
-        /// </summary>
-        private static X509Certificate2 LoadCertificate(string certificatePath, string keyPath)
-        {
-            // A key loaded from PEM is ephemeral, which Windows' TLS stack can't use; round-tripping through PKCS#12
-            // gives it a persisted key. Harmless on Linux.
-            using X509Certificate2 pem = X509Certificate2.CreateFromPemFile(certificatePath, keyPath);
-            return X509CertificateLoader.LoadPkcs12(pem.Export(X509ContentType.Pkcs12), null);
         }
     }
 }

@@ -7,6 +7,12 @@ project-wide rules.
   gRPC-Web, static files for the web UI, and controllers. Start here.
 - `ServerSettings.cs` is the only place that reads configuration (`VX_*` environment variables). It validates every
   setting at startup and reports all errors at once. Add new settings here and document them in `docs/server/configuration.md`.
+- TLS: `VX_TLS_CERT` and `VX_TLS_KEY` are PEM files, or several separated by `;` and paired in order.
+  `TlsCertificateSelector` gives each connection the certificate for the name it asked for (SNI): the first one
+  whose DNS names cover it, the first one made out to an IP address when the client connected by IP (no SNI), else
+  the first. That lets one port serve a Cloudflare Origin certificate to the tunnel (which verifies it) and a
+  private-CA certificate to LAN clients at `https://<lan-ip>:<port>`. Keep the LAN certificate to IP addresses only,
+  so it never answers for the tunnel's hostname. Certificates load at startup, and the log lists each one's names.
 - Feature folders (`Projects/`, `Branches/`, `Files/`, `History/`, `Events/`, `Server/`) each pair a controller or
   gRPC service with a Dapper repository.
 - `Telemetry/VertexMetrics.cs`: Vertex's own OpenTelemetry metrics. With `VX_METRICS_PORT` set, `ServerApp` exports
