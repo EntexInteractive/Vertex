@@ -81,6 +81,7 @@ cd path/to/your/project
 vx init              # creates a project named after the folder and makes this folder its workspace
 vx status            # lists files changed since the last submit or sync
 vx submit -m "First" # submits every change as one revision (#1)
+vx fetch             # lists what others submitted, without downloading anything
 vx sync              # gets what others submitted
 ```
 

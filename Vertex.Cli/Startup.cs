@@ -53,6 +53,8 @@ namespace Vertex.Cli
             config.AddCommand<SyncCommand>("sync").WithDescription("Gets the latest (or a given) revision of the branch, keeping local changes.")
                 .WithExample("sync")
                 .WithExample("sync", "-r", "120");
+            config.AddCommand<FetchCommand>("fetch").WithDescription("Shows revisions submitted since your last sync and refreshes file locks, without changing any files.")
+                .WithExample("fetch");
             config.AddCommand<CheckoutCommand>("checkout").WithDescription("Switches the workspace to another branch, downloading only the files that differ.")
                 .WithExample("checkout", "feature-x");
             config.AddCommand<LocksCommand>("locks").WithDescription("Lists who has which files locked on this branch.");
