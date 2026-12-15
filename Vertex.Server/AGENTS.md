@@ -47,8 +47,10 @@ project-wide rules.
 - Upstreams (`Branches/UpstreamsRepository`, `UpstreamLinks`, `branches.upstreams`): a branch can take its files from
   a branch of another project (a studio engine for a game). It is never a parent (parent chains compare revision
   numbers, which differ per project): taking the upstream in is an ordinary merge revision on the downstream.
-  `MergesRepository.MergeAsync` with a `sourceProjectId` runs `MergeLinkedAsync`: the base is the upstream at the
-  highest `revisions.merges.upstream_revision` between the two (none before the first merge), a merge into the
+  `MergesRepository.MergeAsync` with a `sourceProjectId` runs `MergeLinkedAsync`: the base of a pull is the
+  downstream's latest agreement (`revisions.merges.upstream_revision`) with any branch of the upstream's project, so
+  after `vx upstream set` moves it from UE5/main to UE5/release the old upstream as last taken in is the base and
+  only files both sides changed conflict (none before the first merge), a merge into the
   upstream only compares the paths it owns (`ScopeSql`/`InScope`) and is refused as `Behind` unless the downstream
   has taken in the upstream's head, and every merge between them records `upstream_revision`/`downstream_revision`
   even when it changes no files. Branch creation and merges within a project carry those agreements over

@@ -44,6 +44,12 @@ namespace Vertex.Server.History
 
     public class RevisionsRepository
     {
+        /// <summary>
+        /// Seconds a batch that writes a revision may take. The pool's default (30 s) is too short for an engine-sized
+        /// revision: 255,000 changes take about 18 s to insert on a fast machine, and longer on a small server.
+        /// </summary>
+        internal const int WriteTimeout = 300;
+
         private readonly PostgresDatabase _database;
         private readonly CacheContext _cache;
 
@@ -156,7 +162,7 @@ namespace Vertex.Server.History
             if (applied.Count == 0) return new SubmitOutcome(null, [], []);
 
             long eventSeq = 0;
-            await using (NpgsqlBatch write = new(connection, transaction))
+            await using (NpgsqlBatch write = new(connection, transaction) { Timeout = WriteTimeout })
             {
                 AddRevisionCommands(write, projectId, branchId, number, userId, message, applied);
 

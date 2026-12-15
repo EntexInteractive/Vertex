@@ -82,8 +82,9 @@ namespace Vertex.Server.History
     /// <para>
     /// A branch and its upstream (a branch of another project, <c>branches.upstreams</c>) merge the same way, with three
     /// differences. The base is the upstream's state the downstream last took in (<c>revisions.merges.upstream_revision</c>,
-    /// read from the upstream's own history), or nothing before the first merge, so the first one copies the upstream's
-    /// files and flags files both have with different content. A merge into the upstream only sends the paths the
+    /// read from the upstream's own history), or, after 'vx upstream set' moved the downstream to another branch of the
+    /// same project, the old upstream as last taken in. Before any merge it is nothing, so the first one copies the
+    /// upstream's files and flags files both have with different content. A merge into the upstream only sends the paths the
     /// upstream owns, so the downstream's own files never go up, and only from a downstream that has taken in the
     /// upstream's latest, so every difference left is the downstream's own change. And every merge between them records
     /// the revisions it leaves in step, even when it changed no files, so "behind" is always exact.
@@ -142,11 +143,22 @@ namespace Vertex.Server.History
         /// heads, the latest merge between them and the upstream revision the downstream last took in. No row when
         /// neither is the other's upstream.
         /// </summary>
+        /// <remarks>
+        /// TakenBranch and TakenRevision: for a pull, the base. That is the downstream's latest agreement with any branch
+        /// of the upstream's project: usually the upstream itself, but after 'vx upstream set' moved the downstream
+        /// (say from UE5/main to UE5/release) the branch it took in last, until the new upstream has an agreement of its own.
+        /// </remarks>
         private const string LinkSql =
             "SELECT (u.branch_id = t.id) AS Pull, u.paths AS Paths, " + HeadsSql + ", " +
             "(SELECT MAX(x.id) FROM revisions.merges x WHERE " + Between + ") AS LastMergeId, " +
-            "(SELECT MAX(x.upstream_revision) FROM revisions.merges x WHERE " + Between + ") AS Agreed " +
+            "(SELECT MAX(x.upstream_revision) FROM revisions.merges x WHERE " + Between + ") AS Agreed, " +
+            "p.branch_id AS TakenBranch, p.revision AS TakenRevision " +
             "FROM branches.branches s JOIN branches.branches t ON t.id = @Target AND t.project_id = @TargetProject " +
+            "LEFT JOIN LATERAL (SELECT o.id AS branch_id, x.upstream_revision AS revision FROM revisions.merges x " +
+            "  JOIN branches.branches o ON o.id = CASE WHEN x.target_branch_id = t.id THEN x.source_branch_id ELSE x.target_branch_id END " +
+            "  WHERE (x.target_branch_id = t.id OR x.source_branch_id = t.id) AND x.upstream_revision IS NOT NULL " +
+            "  AND o.project_id = s.project_id " +
+            "  ORDER BY x.id DESC LIMIT 1) p ON TRUE " +
             "JOIN branches.upstreams u ON (u.branch_id = t.id AND u.upstream_id = s.id) OR (u.branch_id = s.id AND u.upstream_id = t.id) " +
             "WHERE s.id = @Source AND s.project_id = @SourceProject;";
 
@@ -314,9 +326,13 @@ namespace Vertex.Server.History
                 IReadOnlyList<MergeFileRow> files;
                 if (link.Pull)
                 {
-                    // The upstream as the downstream last took it in, from the upstream's own history; nothing before
-                    // the first merge, so it copies every file the downstream doesn't have.
-                    files = await ReadFilesAsync(connection, sourceId, targetId, link.Agreed is null ? Guid.Empty : sourceId, link.Agreed ?? 0, null, false, cancellationToken);
+                    // The upstream project's state the downstream last took in, from that project's history: the
+                    // upstream as of the last merge, or, after 'vx upstream set' switched branches, the old upstream.
+                    // Then only files both sides changed since conflict. Before any merge, nothing: it copies every
+                    // file the downstream doesn't have and flags the ones both have with different content.
+                    files = link is { TakenBranch: Guid taken, TakenRevision: long revision }
+                        ? await ReadFilesAsync(connection, sourceId, targetId, taken, revision, null, false, cancellationToken)
+                        : await ReadFilesAsync(connection, sourceId, targetId, Guid.Empty, 0, null, false, cancellationToken);
                 }
                 else
                 {
@@ -447,7 +463,7 @@ namespace Vertex.Server.History
             }
 
             long eventSeq = 0;
-            await using (NpgsqlBatch write = new(connection, transaction))
+            await using (NpgsqlBatch write = new(connection, transaction) { Timeout = RevisionsRepository.WriteTimeout })
             {
                 if (number is long revision)
                 {
@@ -536,6 +552,8 @@ namespace Vertex.Server.History
             public long TargetHead { get; set; }
             public long? LastMergeId { get; set; }
             public long? Agreed { get; set; }
+            public Guid? TakenBranch { get; set; }
+            public long? TakenRevision { get; set; }
         }
 
         /// <param name="SourceProjectId">The source's project, for the events.</param>
