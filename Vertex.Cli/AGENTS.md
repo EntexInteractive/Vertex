@@ -11,6 +11,10 @@ The `vx` command line client, built on Spectre.Console.Cli. See the root AGENTS.
 - `Files/WorkspaceSync.cs` is the sync both `vx sync` (`-r` for any revision) and `vx checkout` run: one listing from
   `GetHeadChanges`, downloads only files whose content id differs from the index, and when the listing is full
   (`HeadChanges.Full`: a first sync, an older revision, or a new branch) removes tracked files that aren't in it.
+  `vx sync -c` (`--clean`) first discards local changes so the workspace matches the branch exactly: new files are
+  deleted (`WorkspaceSync.DeleteFile`, which also removes emptied folders), the rest restored with
+  `RevertCommand.RestoreAsync`, then it rescans and syncs; the sync's lock reconcile releases their locks. Ignored
+  files are never touched.
   `checkout` refuses while there are local changes, forgets the old branch's locks (`WorkspaceLocks.ForgetBranch`),
   switches `.vx/config` first and then syncs from revision 0, so an interrupted checkout is finished by `vx sync`.
   The interactive session restarts its `WorkspaceMonitor` when a command changed the branch.

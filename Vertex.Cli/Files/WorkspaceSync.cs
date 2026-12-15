@@ -31,8 +31,11 @@ namespace Vertex.Cli.Files
         /// Syncs from the index's synced revision to <paramref name="revision"/> (0 for the latest).
         /// </summary>
         /// <param name="status">A scan of the workspace made just before, so local edits are known.</param>
+        /// <param name="rewritten">Files the caller wrote before the sync (e.g. <c>vx sync -c</c> restoring them), whose
+        /// read-only flag is checked against everyone's locks along with the downloaded ones.</param>
         /// <exception cref="InvalidOperationException">The server is too old to sync to an older revision.</exception>
-        public static async Task<SyncOutcome> RunAsync(LinkedWorkspace linked, WorkspaceIndex index, WorkspaceStatus status, WorkspaceSettings settings, long revision, CancellationToken cancellationToken)
+        public static async Task<SyncOutcome> RunAsync(LinkedWorkspace linked, WorkspaceIndex index, WorkspaceStatus status, WorkspaceSettings settings, long revision,
+            CancellationToken cancellationToken, IEnumerable<string>? rewritten = null)
         {
             VWorkspace workspace = linked.Workspace;
             int parallel = Math.Max(1, settings.MaxConcurrency);
@@ -151,22 +154,27 @@ namespace Vertex.Cli.Files
             // Replacing a file drops its read-only flag, so check the files just written against everyone's locks.
             using LockInterface lockClient = new(settings.ServerAddress, settings.Token);
             LockReport locks = await LockOutput.Open(linked, index, lockClient, settings)
-                .ReconcileAsync(status.Changes, downloaded.Select(d => d.Path), cancellationToken);
+                .ReconcileAsync(status.Changes, downloaded.Select(d => d.Path).Concat(rewritten ?? []), cancellationToken);
 
             return new SyncOutcome(head, downloaded.Count, deletes.Count, conflicts, bytes, locks);
         }
 
         private static string Delete(VWorkspace workspace, IndexEntry entry)
         {
-            string fullPath = workspace.ToFullPath(entry.Path);
-            if (File.Exists(fullPath))
-            {
-                FileSystemUtility.MakeWritable(fullPath);
-                File.Delete(fullPath);
-                RemoveEmptyFolders(workspace, Path.GetDirectoryName(fullPath));
-            }
-
+            DeleteFile(workspace, entry.Path);
             return entry.Path;
+        }
+
+        /// <summary>
+        /// Deletes a workspace file, read-only or not, and the folders it leaves empty.
+        /// </summary>
+        public static void DeleteFile(VWorkspace workspace, string path)
+        {
+            string fullPath = workspace.ToFullPath(path);
+            if (!File.Exists(fullPath)) return;
+            FileSystemUtility.MakeWritable(fullPath);
+            File.Delete(fullPath);
+            RemoveEmptyFolders(workspace, Path.GetDirectoryName(fullPath));
         }
 
         /// <summary>

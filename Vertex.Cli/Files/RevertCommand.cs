@@ -45,6 +45,40 @@ namespace Vertex.Cli.Files
                 return 0;
             }
 
+            IReadOnlyList<string> restored = await RestoreAsync(workspace, index, status, restore, settings, cancellationToken);
+
+            // Reverted files are no longer changed, so their locks are released; restored files someone else holds
+            // become read-only again.
+            HashSet<WorkspaceChange> reverted = restore.ToHashSet();
+            using LockInterface lockClient = new(settings.ServerAddress, settings.Token);
+            LockReport locks = await LockOutput.Open(linked, index, lockClient, settings)
+                .ReconcileAsync(status.Changes.Where(c => !reverted.Contains(c)).ToList(), restored, cancellationToken);
+
+            if (restore.Count > 0) AnsiConsole.MarkupLine($"Reverted {restore.Count:N0} file(s).");
+            LockOutput.PrintError(locks);
+
+            if (added.Count > 0)
+            {
+                string example = SyncCommand.CommandPath(workspace, added[0].Path);
+                AnsiConsole.MarkupLine($"[yellow]{added.Count:N0} new file(s) left as they are, e.g. {Markup.Escape(example)}: the server has no earlier version. Delete them, or add them to .vxignore to stop tracking them.[/]");
+            }
+
+            return 0;
+        }
+
+        /// <summary>
+        /// Gives modified, deleted and moved files the content they had at the last submit or sync back from the server
+        /// (at the old path for a move, whose new path is removed) and records them in the index. Locks are left to the
+        /// caller.
+        /// </summary>
+        /// <param name="restore">Changes from <paramref name="status"/>, none of them <see cref="ChangeType.Created"/>.</param>
+        /// <returns>The paths written.</returns>
+        public static async Task<IReadOnlyList<string>> RestoreAsync(VWorkspace workspace, WorkspaceIndex index, WorkspaceStatus status, IReadOnlyList<WorkspaceChange> restore,
+            WorkspaceSettings settings, CancellationToken cancellationToken)
+        {
+            if (restore.Count == 0) return [];
+            int parallel = Math.Max(1, settings.MaxConcurrency);
+
             // Each restored file goes back to its base content, at its old path for a move.
             List<(string Path, string FileId)> downloads = restore.Select(c => (c.PreviousPath ?? c.Path, c.Type == ChangeType.Modified ? status.Entries[c.Path].BaseId! : c.FileId)).ToList();
             List<IndexEntry> upserts = new();
@@ -75,24 +109,7 @@ namespace Vertex.Cli.Files
             }
 
             index.Apply(upserts, deletes);
-
-            // Reverted files are no longer changed, so their locks are released; restored files someone else holds
-            // become read-only again.
-            HashSet<WorkspaceChange> reverted = restore.ToHashSet();
-            using LockInterface lockClient = new(settings.ServerAddress, settings.Token);
-            LockReport locks = await LockOutput.Open(linked, index, lockClient, settings)
-                .ReconcileAsync(status.Changes.Where(c => !reverted.Contains(c)).ToList(), downloads.Select(d => d.Path), cancellationToken);
-
-            if (restore.Count > 0) AnsiConsole.MarkupLine($"Reverted {restore.Count:N0} file(s).");
-            LockOutput.PrintError(locks);
-
-            if (added.Count > 0)
-            {
-                string example = SyncCommand.CommandPath(workspace, added[0].Path);
-                AnsiConsole.MarkupLine($"[yellow]{added.Count:N0} new file(s) left as they are, e.g. {Markup.Escape(example)}: the server has no earlier version. Delete them, or add them to .vxignore to stop tracking them.[/]");
-            }
-
-            return 0;
+            return downloads.Select(d => d.Path).ToList();
         }
     }
 }
