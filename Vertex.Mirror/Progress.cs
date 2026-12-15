@@ -1,19 +1,22 @@
 // Copyright 2026 Entex Interactive
 
 using System.Diagnostics;
+using Microsoft.Extensions.Logging;
 using Vertex.Core.Net;
 
 namespace Vertex.Mirror
 {
     /// <summary>
-    /// A status line for a step that may take a while (a p4 sync, hashing, an upload). Quiet steps stay quiet: nothing
-    /// is printed until the step has run for <see cref="Every"/>, then one line every <see cref="Every"/> with what's
-    /// done, the rate and the time left, and a closing line when it ends. Thread-safe: workers call <see cref="Add"/>.
+    /// Log lines for a step that may take a while (an import's p4 sync, hashing, an upload). Quick steps log nothing:
+    /// the first line comes once the step has run for <see cref="Every"/>, then one every <see cref="Every"/> with
+    /// what's done, the rate and the time left, and a closing line when it ends. Thread-safe: workers call
+    /// <see cref="Add"/>.
     /// </summary>
     public sealed class Progress : IDisposable
     {
         private static readonly TimeSpan Every = TimeSpan.FromSeconds(10);
 
+        private readonly ILogger _logger;
         private readonly string _what;
         private readonly string _unit;
         private readonly TransferProgress? _transfer;
@@ -25,13 +28,15 @@ namespace Vertex.Mirror
         private long _totalBytes;
         private int _reported;
 
-        /// <param name="what">The step, as it reads after the time, e.g. "hashing changed files".</param>
+        /// <param name="logger">Where the lines go.</param>
+        /// <param name="what">The step, e.g. "hashing changed files".</param>
         /// <param name="totalItems">Items in the step, 0 when unknown.</param>
         /// <param name="unit">What an item is, e.g. "files".</param>
         /// <param name="totalBytes">Bytes in the step, 0 when unknown or not counted.</param>
         /// <param name="transfer">Byte counts from an upload or download, used instead of <see cref="Add"/>'s bytes.</param>
-        public Progress(string what, long totalItems = 0, string unit = "files", long totalBytes = 0, TransferProgress? transfer = null)
+        public Progress(ILogger logger, string what, long totalItems = 0, string unit = "files", long totalBytes = 0, TransferProgress? transfer = null)
         {
+            _logger = logger;
             _what = what;
             _unit = unit;
             _totalItems = totalItems;
@@ -47,7 +52,7 @@ namespace Vertex.Mirror
         }
 
         /// <summary>
-        /// Sets the totals once they're known (e.g. after listing what to download).
+        /// Sets the totals once they're known (e.g. after listing what to upload).
         /// </summary>
         public void SetTotal(long items, long bytes = 0)
         {
@@ -87,8 +92,7 @@ namespace Vertex.Mirror
                 if (fraction is > 0 and < 1) timing += $", about {Format.Duration(elapsed * ((1 - fraction) / fraction))} left";
             }
 
-            string detail = parts.Count == 0 ? timing : $"{string.Join(", ", parts)}; {timing}";
-            AnsiConsole.MarkupLine($"[grey]{DateTime.Now:HH:mm:ss}   {Markup.Escape(_what)}: {Markup.Escape(detail)}[/]");
+            _logger.LogInformation("{Step}: {Detail}", _what, parts.Count == 0 ? timing : $"{string.Join(", ", parts)}; {timing}");
         }
     }
 }

@@ -15,7 +15,7 @@ namespace Vertex.Server.Users
 
     public class UsersRepository
     {
-        private const string UserColumns = "id, created_at, username, display_name, email, is_admin, disabled, last_login_at";
+        private const string UserColumns = "id, created_at, username, display_name, email, is_admin, disabled, last_login_at, is_service";
 
         private readonly PostgresDatabase _database;
         private readonly DapperContext _dapper;
@@ -43,18 +43,19 @@ namespace Vertex.Server.Users
         }
 
         /// <summary>
-        /// Creates a user.
+        /// Creates a user, or with <paramref name="isService"/> a service account (no password, never an admin).
         /// </summary>
         /// <returns>The new user, or null when a user or group already has that name.</returns>
-        public async Task<VUser?> CreateUserAsync(string username, string passwordHash, bool isAdmin, string? displayName, string? email, CancellationToken cancellationToken)
+        public async Task<VUser?> CreateUserAsync(string username, string? passwordHash, bool isAdmin, string? displayName, string? email, CancellationToken cancellationToken,
+            bool isService = false)
         {
             await using NpgsqlConnection connection = _database.CreateConnection();
             await connection.OpenAsync(cancellationToken);
             await using NpgsqlTransaction transaction = await connection.BeginTransactionAsync(cancellationToken);
             if (await LockAndCheckNameTakenAsync(connection, transaction, username, cancellationToken)) return null;
 
-            string sql = "INSERT INTO auth.users (id, created_at, username, display_name, email, password_hash, is_admin, disabled) " +
-                         "VALUES (@Id, @CreatedAt, @Username, @DisplayName, @Email, @PasswordHash, @IsAdmin, FALSE) " +
+            string sql = "INSERT INTO auth.users (id, created_at, username, display_name, email, password_hash, is_admin, disabled, is_service) " +
+                         "VALUES (@Id, @CreatedAt, @Username, @DisplayName, @Email, @PasswordHash, @IsAdmin, FALSE, @IsService) " +
                          $"RETURNING {UserColumns};";
 
             VUser user = await connection.QuerySingleAsync<VUser>(new CommandDefinition(sql, new
@@ -65,7 +66,8 @@ namespace Vertex.Server.Users
                 DisplayName = displayName,
                 Email = email,
                 PasswordHash = passwordHash,
-                IsAdmin = isAdmin
+                IsAdmin = isAdmin && !isService,
+                IsService = isService
             }, transaction, cancellationToken: cancellationToken));
 
             await transaction.CommitAsync(cancellationToken);

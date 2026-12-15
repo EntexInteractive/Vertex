@@ -75,9 +75,9 @@
     </ItemGroup>
 
     <ItemGroup>
-        <!-- Applied at startup by DatabaseMigrator. Embedded under the bare file name, which the journal records as the
-             migration's name, so it stays stable if folders or namespaces change. -->
-        <EmbeddedResource Include="Database/Migrations/*.sql" LogicalName="%(Filename)%(Extension)"/>
+        <!-- Applied at startup by DatabaseMigrator. Embedded under the bare file name, which the journal records, so it
+             stays stable if folders or namespaces change. -->
+        <EmbeddedResource Include="Database/schema.sql" LogicalName="schema.sql"/>
     </ItemGroup>
 
     <ItemGroup>

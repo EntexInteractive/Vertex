@@ -45,12 +45,18 @@ namespace Vertex.Core.Data
         public bool Disabled { get; }
 
         /// <summary>
+        /// A service account: used by a program (such as vertex-mirror) with a token from 'vx service', never by a person.
+        /// It has no password and can't be a server admin.
+        /// </summary>
+        public bool IsService { get; }
+
+        /// <summary>
         /// The user's last successful login, or null if they never logged in.
         /// </summary>
         public UnixTime? LastLoginAt { get; }
 
         [JsonConstructor]
-        public VUser(Guid id, long createdAt, string username, string? displayName, string? email, bool isAdmin, bool disabled, long? lastLoginAt)
+        public VUser(Guid id, long createdAt, string username, string? displayName, string? email, bool isAdmin, bool disabled, long? lastLoginAt, bool isService = false)
         {
             Id = id;
             CreatedAt = UnixTime.FromMilliseconds(createdAt);
@@ -60,6 +66,7 @@ namespace Vertex.Core.Data
             IsAdmin = isAdmin;
             Disabled = disabled;
             LastLoginAt = lastLoginAt is long ms ? UnixTime.FromMilliseconds(ms) : null;
+            IsService = isService;
         }
     }
 }

@@ -77,7 +77,7 @@ namespace Vertex.Cli.Users
             Table table = new Table().Border(TableBorder.Simple).AddColumns("User", "Name", "Email", "Role", "Last login");
             foreach (VUser user in result.Data!)
             {
-                string role = user.Disabled ? "[red]disabled[/]" : user.IsAdmin ? "[purple]admin[/]" : "user";
+                string role = user.Disabled ? "[red]disabled[/]" : user.IsAdmin ? "[purple]admin[/]" : user.IsService ? "service" : "user";
                 string lastLogin = user.LastLoginAt is { } last ? last.ToLocalTime().ToString("yyyy-MM-dd HH:mm") : "[grey]never[/]";
                 table.AddRow(Markup.Escape(user.Username), Markup.Escape(user.DisplayName), Markup.Escape(user.Email), role, lastLogin);
             }

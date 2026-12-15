@@ -2,40 +2,8 @@
 
 namespace Vertex.Mirror
 {
-    /// <summary>
-    /// The folder a run keeps its working copies in: --work when given (kept), otherwise a new folder in the system
-    /// temp folder that is deleted at the end.
-    /// </summary>
-    public sealed class WorkFolder : IDisposable
+    public static class WorkFolder
     {
-        private readonly bool _temporary;
-
-        private WorkFolder(string path, bool temporary)
-        {
-            Path = path;
-            _temporary = temporary;
-        }
-
-        public string Path { get; }
-
-        public static WorkFolder Create(string? given, string runId)
-        {
-            bool temporary = given is null;
-            string path = System.IO.Path.GetFullPath(given ?? System.IO.Path.Combine(System.IO.Path.GetTempPath(), "vx-mirror", runId));
-            Directory.CreateDirectory(path);
-            return new WorkFolder(path, temporary);
-        }
-
-        /// <summary>
-        /// A sub-folder, created when missing.
-        /// </summary>
-        public string Sub(string name)
-        {
-            string path = System.IO.Path.Combine(Path, name);
-            Directory.CreateDirectory(path);
-            return path;
-        }
-
         /// <summary>
         /// Deletes a folder tree, clearing read-only flags first (git objects and Perforce files are read-only).
         /// </summary>
@@ -47,17 +15,20 @@ namespace Vertex.Mirror
             Directory.Delete(path, true);
         }
 
-        public void Dispose()
+        /// <summary>
+        /// Deletes a file, clearing its read-only flag first. A missing file is fine.
+        /// </summary>
+        public static void DeleteFile(string path)
         {
-            if (!_temporary) return;
-            try
-            {
-                DeleteTree(Path);
-            }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-            {
-                AnsiConsole.MarkupLine($"[yellow]Could not delete {Markup.Escape(Path)}: {Markup.Escape(ex.Message)}[/]");
-            }
+            if (!File.Exists(path)) return;
+            File.SetAttributes(path, FileAttributes.Normal);
+            File.Delete(path);
         }
     }
+
+    /// <summary>
+    /// A problem only a person can fix (configuration, permissions, a target that isn't a mirror). The message says how.
+    /// The mirror logs it and tries again a few minutes later, so fixing it needs no restart.
+    /// </summary>
+    public sealed class MirrorSetupException(string message) : Exception(message);
 }

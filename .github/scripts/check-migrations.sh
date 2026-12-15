@@ -4,12 +4,10 @@
 # Checks that upgrading from the last release gives the same schema as a fresh install, so a release can't leave a
 # production database in a state nobody tested:
 #
-#   1. Released migrations (numbered files in the previous release) are unchanged.
-#   2. The previous release's server image creates a database (and its admin account), then the current migrator
+#   1. The previous release's server image creates a database (and its admin account), then the current migrator
 #      upgrades it. The current migrator also creates a fresh database. Both run twice, as a restart would.
-#   3. The two schemas, compared as sorted catalog rows (schema-snapshot.sql), must match.
-#   4. Every migration file runs a second time on the fresh database without error or change, as next.sql does on
-#      every edit.
+#   2. The two schemas, compared as sorted catalog rows (schema-snapshot.sql), must match.
+#   3. schema.sql runs a second time on the fresh database without error or change, as it does after every edit.
 #
 # Usage: .github/scripts/check-migrations.sh <previous-release-tag> <command that runs the current migrator...>
 #   e.g. .github/scripts/check-migrations.sh v0.2.0-alpha.1 dotnet run -c Release --no-build --project Vertex.Server -- migrate
@@ -25,7 +23,7 @@ migrate=("$@")
 image="${VX_PREVIOUS_IMAGE:-ghcr.io/entexinteractive/vertex-server:${tag#v}}"
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 root="$(cd "$here/../.." && pwd)"
-dir="Vertex.Server/Database/Migrations"
+schema="Vertex.Server/Database/schema.sql"
 work="$(mktemp -d)"
 pg="vx-migrations-pg"
 old="vx-migrations-old"
@@ -37,19 +35,6 @@ trap cleanup EXIT
 connection() { echo "Host=127.0.0.1;Port=55432;Database=$1;Username=vertex;Password=vertex"; }
 psql_in() { local db="$1"; shift; docker exec -i -e PGOPTIONS="-c client_min_messages=warning" "$pg" psql -h 127.0.0.1 -U vertex -d "$db" -X -q -v ON_ERROR_STOP=1 "$@"; }
 snapshot() { psql_in "$1" -At < "$here/schema-snapshot.sql" > "$2"; }
-
-echo "::group::Released migrations are unchanged since $tag"
-changed=0
-while read -r file; do
-  [[ "$(basename "$file")" =~ ^[0-9]{4}_ ]] || continue
-  if ! git -C "$root" diff --quiet "$tag" -- "$file"; then
-    echo "::error file=$file::$file was released in $tag and has changed since. Released migrations are frozen: revert it and put the change in $dir/next.sql."
-    changed=1
-  fi
-done < <(git -C "$root" ls-tree --name-only "$tag" -- "$dir/")
-[[ $changed -eq 0 ]] || exit 1
-echo "None changed."
-echo "::endgroup::"
 
 echo "::group::Start PostgreSQL"
 docker network create "$net" > /dev/null
@@ -90,22 +75,19 @@ done
 snapshot upgraded "$work/upgraded.txt"
 snapshot fresh "$work/fresh.txt"
 if ! diff -u --label "fresh install" --label "upgraded from $tag" "$work/fresh.txt" "$work/upgraded.txt"; then
-  echo "::error::Upgrading from $tag gives a different schema than a fresh install (diff above). Make $dir/next.sql bring existing databases to the same schema, e.g. ALTER TABLE ... ADD COLUMN IF NOT EXISTS rather than a column added to an existing CREATE TABLE."
+  echo "::error::Upgrading from $tag gives a different schema than a fresh install (diff above). Make $schema bring existing databases to the same schema, e.g. ALTER TABLE ... ADD COLUMN IF NOT EXISTS rather than a column added to an existing CREATE TABLE."
   exit 1
 fi
 echo "Upgraded and fresh schemas match ($(wc -l < "$work/fresh.txt") catalog rows)."
 
-echo "::group::Every migration runs again without error or change"
-for file in $(ls "$root/$dir" | grep -E '^[0-9]{4}_[A-Za-z0-9_]+\.sql$' | sort) next.sql; do
-  echo "$file"
-  if ! psql_in fresh -1 < "$root/$dir/$file"; then
-    echo "::error file=$dir/$file::$file fails when run a second time. Migrations must be idempotent: use IF NOT EXISTS / IF EXISTS and guard data changes."
-    exit 1
-  fi
-done
+echo "::group::schema.sql runs again without error or change"
+if ! psql_in fresh -1 < "$root/$schema"; then
+  echo "::error file=$schema::schema.sql fails when run a second time. Every statement must be safe to re-run: use IF NOT EXISTS / IF EXISTS and guard data changes."
+  exit 1
+fi
 snapshot fresh "$work/rerun.txt"
 if ! diff -u --label "after one run" --label "after a second run" "$work/fresh.txt" "$work/rerun.txt"; then
-  echo "::error::Running the migrations a second time changed the schema (diff above). Migrations must be idempotent."
+  echo "::error::Running schema.sql a second time changed the schema (diff above). Every statement in $schema must be safe to re-run."
   exit 1
 fi
 echo "::endgroup::"

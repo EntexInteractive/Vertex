@@ -1,7 +1,7 @@
-name: Server Image
+name: Image
 
-# Reusable workflow: builds the Vertex Server image for linux/amd64 and linux/arm64 and pushes it to the GitHub
-# Container Registry and Docker Hub. Called by "Build Latest" (pushes to main) and "Release" (release/** branches).
+# Reusable workflow: builds a Vertex image (the server by default; also the mirror) for linux/amd64 and linux/arm64
+# and pushes it to the GitHub Container Registry and Docker Hub. Called by "Build Latest" (pushes to main) and "Release" (release/** branches).
 # Callers need `permissions: packages: write` and `secrets: inherit`.
 
 on:
@@ -11,6 +11,21 @@ on:
         description: Commit to build.
         type: string
         required: true
+      image:
+        description: Image name in both registries.
+        type: string
+        required: false
+        default: vertex-server
+      dockerfile:
+        description: Dockerfile to build, from the repository root.
+        type: string
+        required: false
+        default: ./Vertex.Server/Dockerfile
+      title:
+        description: The image's title label.
+        type: string
+        required: false
+        default: Vertex Server
       tags:
         description: Image tags, in docker/metadata-action `tags` syntax (one per line).
         type: string
@@ -74,20 +89,20 @@ jobs:
         uses: docker/metadata-action@v6
         with:
           images: |
-            ghcr.io/${{ github.repository_owner }}/vertex-server
-            docker.io/${{ env.DOCKERHUB_USERNAME }}/vertex-server
+            ghcr.io/${{ github.repository_owner }}/${{ inputs.image }}
+            docker.io/${{ env.DOCKERHUB_USERNAME }}/${{ inputs.image }}
           tags: ${{ inputs.tags }}
           labels: |
-            org.opencontainers.image.title=Vertex Server
+            org.opencontainers.image.title=${{ inputs.title }}
             org.opencontainers.image.licenses=AGPL-3.0-only
             org.opencontainers.image.revision=${{ inputs.ref }}
             ${{ inputs.version != '' && format('org.opencontainers.image.version={0}', inputs.version) || '' }}
 
-      - name: Build and push Vertex Server
+      - name: Build and push ${{ inputs.title }}
         uses: docker/build-push-action@v7
         with:
           context: .
-          file: ./Vertex.Server/Dockerfile
+          file: ${{ inputs.dockerfile }}
           platforms: linux/amd64,linux/arm64
           push: true
           tags: ${{ steps.meta.outputs.tags }}
@@ -96,5 +111,5 @@ jobs:
             VERSION=${{ inputs.version }}
             ASSEMBLY_VERSION=${{ inputs.assembly_version }}
           # Layer cache shared between Build Latest and Release runs.
-          cache-from: type=gha,scope=vertex-server
-          cache-to: type=gha,scope=vertex-server,mode=max
+          cache-from: type=gha,scope=${{ inputs.image }}
+          cache-to: type=gha,scope=${{ inputs.image }},mode=max

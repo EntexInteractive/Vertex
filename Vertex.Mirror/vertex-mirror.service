@@ -1,0 +1,26 @@
+# systemd unit for VertexMirror. See docs/tools/mirroring.md.
+#
+#   sudo cp vertex-mirror.service /etc/systemd/system/
+#   sudo systemctl enable --now vertex-mirror
+#   journalctl -u vertex-mirror -f
+#
+# Settings go in /etc/vertex-mirror/mirror.env (VX_MIRROR_SERVER, VX_MIRROR_TOKEN, ...): readable only by root and
+# the mirror's user, because it holds the service token.
+
+[Unit]
+Description=Vertex mirror (git / Perforce)
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=notify
+User=vertex-mirror
+EnvironmentFile=/etc/vertex-mirror/mirror.env
+Environment=VX_MIRROR_WORK=/var/lib/vertex-mirror
+StateDirectory=vertex-mirror
+ExecStart=/opt/vertex-mirror/VertexMirror
+Restart=on-failure
+RestartSec=30
+
+[Install]
+WantedBy=multi-user.target

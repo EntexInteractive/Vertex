@@ -1,61 +1,59 @@
 # Vertex.Mirror
 
-`vx-mirror`, a console app that mirrors a Vertex branch to or from other version control systems, through the same
-client interfaces `vx` uses. See the root AGENTS.md for project-wide rules.
+`VertexMirror`, a hosted service (Docker, systemd, Windows Service) that keeps one Vertex branch in step with a git
+repository and/or a Perforce depot path, both ways. User docs: `docs/tools/mirroring.md`. See the root AGENTS.md for
+project-wide rules.
 
 ```sh
-vx login http://127.0.0.1:5000
-# git or Perforce -> Vertex, from the first commit/changelist, one every 5s, checking every byte; reruns resume
-dotnet run -c Release --project Vertex.Mirror -- pull --project gitignore --git https://github.com/github/gitignore.git
-dotnet run -c Release --project Vertex.Mirror -- pull --project game --p4 //depot/game/... --p4-port ssl:p4.studio.com:1666
-# Vertex -> git or Perforce, every new revision as it lands
-dotnet run -c Release --project Vertex.Mirror -- push --project game --git git@github.com:studio/game-mirror.git
-dotnet run -c Release --project Vertex.Mirror -- push --project game --p4 game-mirror-ws --once
+# against the local compose stack, with a service token from 'vx service create vertex-mirror --server http://127.0.0.1:5000'
+VX_MIRROR_SERVER=http://127.0.0.1:5000 VX_MIRROR_TOKEN=vxt_... VX_MIRROR_PROJECT=MirrorTest \
+VX_MIRROR_GIT_URL=/path/to/bare.git VX_MIRROR_WORK=/tmp/mirror VX_MIRROR_POLL=10s \
+dotnet run -c Release --project Vertex.Mirror
 ```
 
-Both commands log in like `vx` (`--server`, `--token`, `VX_MIRROR_TOKEN`, then the `vx login` credential), take the
-Vertex side as `--project` and `--branch` (default `main`), run until `--duration` or Ctrl+C, keep their working
-copies in `--work` (default: a temp folder, deleted at the end), and write `<command>-<run>.log` under `--out`
-(default `./mirror-results`). Exit code 0 means no problems, 1 problems (see the log), 2 a setup error.
+## Shape
 
-- `pull` (`Pull/PullRun.cs`), git or Perforce -> Vertex, through an `IPullSource`: `--git <url or path>`
-  (`Pull/GitSource.cs`, needs git; walks the default branch's first-parent line) or `--p4 <depot path>`
-  (`Pull/PerforceSource.cs`, needs p4; makes its own client `vx-mirror-<machine>-<run>` with Root `<work>/p4`,
-  `LineEnd: share` and `nomodtime`, syncs `@N` per changelist, and deletes the client at the end). It starts at the
-  first commit or changelist (or `--start`: a commit number/sha/tag for git, a changelist number for Perforce) and every
-  `--interval` (default 5s) submits the next one like `vx submit`, files at the source's own paths. Each revision's
-  message is the source message plus `Authored by <author> at <time> UTC.` and a `Git-Commit: <sha>` or
-  `Perforce-Change: <n>` trailer (`Trailer.cs`); a rerun without `--start` finds the newest trailer in the branch's last
-  100 revisions and resumes there. Once caught up it checks the source for new changes once a minute, and idle
-  cycles do nothing. After each submit it syncs the revision into a second folder like `vx sync` and checks the file
-  set, sizes and SHA-256 of every downloaded file against the source's copy; on the first cycle, when it catches up
-  and every `--full-check-every` cycles (default 100) it also compares the whole listing and re-downloads everything.
-  Each cycle prints one console line when it ends; any step still running after 10 seconds (p4 sync, listing,
-  hashing, upload, submit, sync back, verify, full check) also prints a progress line every 10 seconds with counts,
-  rate and time left (`Progress.cs`), and the first p4 sync asks `p4 sync -N` for its size first. One CSV row per
-  cycle (`pull-<run>.csv`), mismatched files kept as `.vertex`/`.source` pairs in
-  `pull-<run>-evidence/`. Problems are counted and the run keeps going; failures to reach the source (offline) are
-  logged, not counted. The branch is the mirror: the project and branch are created when missing, and anything on the
-  branch that isn't in the source is deleted by the first revision, so give it its own project.
-- `push` (`Push/PushRun.cs`), Vertex -> git or Perforce: reads the branch's revisions oldest first
-  (`RevisionInterface.GetRevisionsAsync`/`GetRevisionChangesAsync`), writes each one's changed files into the
-  target's working folder and makes one commit or changelist per revision, then checks again every `--interval`
-  (default 1m), or exits once caught up with `--once`. Every commit carries a `Vertex-Revision: N` trailer (`Trailer.cs`); a run
-  continues after the newest one it finds, so reruns and recoveries need no state file. A failure is logged and the
-  next cycle re-syncs the target from its own history and carries on from the last revision that landed.
-  - `--git <url or path>` (`Push/GitTarget.cs`): pushes to `--git-branch` (default: the Vertex branch's name). Commits
-    are authored by the revision's submitter (`display name <username@server-host>`) at its time. The branch must be
-    new, empty or made by vx-mirror. git must be able to log in without prompting (credential helper or SSH key).
-  - `--p4 <client>` (`Push/PerforceTarget.cs`): submits through an existing client workspace (P4PORT/P4USER from p4's
-    settings, or `--p4-port`/`--p4-user`); its Root and View decide where files land, and it should be used only by
-    the mirror (pending changelists in it are deleted on recovery). Files are opened with `p4 edit`/`delete`/`add -f`
-    and submitted as the Perforce user; the original submitter and time go in the description. Set the client's
-    `LineEnd` to `share` so text files keep their exact bytes.
-- Both turn off every line-ending conversion and filter in git clones (`Git.DisableConversions`), so bytes are exactly
-  what's in the repository or Vertex.
-- `VertexConnection.cs` (login, project and branch), `ExternalTool.cs` (runs git/p4 without a shell, never prompts),
-  `P4.cs` (p4 for one client: harmless-warning handling, `-x` file lists, `-ztag` parsing),
-  `MirrorLog.cs` (log file, `Format`, `PhaseStats` for the end-of-run table), `Progress.cs` (status lines for slow
-  steps), `WorkFolder.cs`.
+- `MirrorApp.cs`: host (Windows Service, systemd, Serilog). Settings errors exit with code 2.
+- `MirrorSettings.cs`: every `VX_MIRROR_*` variable, read from the environment and an optional `mirror.env` next to
+  the executable, validated up front. `VX_MIRROR_SERVER` has no default on purpose. New settings go here and in the
+  docs page's table.
+- `MirrorWorker.cs`: the `BackgroundService`. Connects (`VertexBranch.ConnectAsync`), builds one `SideMirror` per
+  side, and runs cycles serially. Wake-ups come from the project event stream (`revision` events not from the
+  mirror's own workspace id, and `resync`) and a `VX_MIRROR_POLL` timer, merged through a channel of size 1. Failed
+  cycles back off (15 s doubling to 10 min). Setup and access errors (`MirrorSetupException`, refused token) are
+  logged with the fixing command and retried every 5 minutes, never a crash loop. A `.lock` file stops two mirrors
+  sharing a work folder.
+- `SideMirror.cs`: one cycle for one side. All sync state comes from trailers (`Trailer.cs`), never a state file:
+  `Vertex-Revision: N` on the side's commits, `Git-Commit:` / `Perforce-Change:` / `GitHub-Pull-Request:` on Vertex
+  revisions. The in-memory sync point is dropped on any failure and found again from trailers. Order: refresh the
+  side, bring in foreign changes (each checked out and scanned, submitted against the files at its parent; files
+  changed or locked in Vertex since then keep Vertex's version and are committed back as a fix-up), send out new
+  revisions, verify everything every `VX_MIRROR_VERIFY` on quiet cycles, publish, then pull-request finishing and
+  landing. The side head is taken at the start of the cycle, so a Perforce submit racing the mirror's own is picked
+  up next cycle.
+- `IMirrorSide.cs`: what a side does (refresh, line of changes, checkout, commit, publish).
+  `Git/GitSide.cs` (first-parent line of one branch; merge commits for landed pull requests; `GitTool.cs` turns off
+  every line-ending conversion) and `Perforce/PerforceSide.cs` (owns client `vx-mirror-<project>-<branch>`, tickets
+  and trust under the work folder, `LineEnd: share`).
+- `Git/GitHubApp.cs`: App JWT -> installation token (refreshed before expiry), bot identity, REST calls.
+  `Git/GitCredentials.cs`: credentials reach git through `GIT_CONFIG_*` environment variables, never arguments.
+- `Git/PullRequestLander.cs`: Git Fusion-style landing. Labelled, non-draft pull requests into the mirrored branch
+  are submitted as one revision against the merge-base's files, all or nothing; conflicts, locks or bad paths refuse
+  it with a comment and remove the label. The outbound merge commit's second parent is the PR head, so GitHub marks it
+  merged.
+- `VertexBranch.cs`: the Vertex side through the `Vertex.Core` interfaces (gRPC-Web). Its workspace id is derived from
+  server/project/branch, so its own events are recognisable across restarts.
+- `Scanner.cs` (stat-cached FastCDC hashing of a working tree), `ExternalTool.cs` (git/p4 without a shell, never
+  prompts), `P4.cs`, `Progress.cs` (log lines for steps over 10 s), `Format.cs`, `WorkFolder.cs`.
 
-Build: `dotnet build Vertex.Mirror/Vertex.Mirror.csproj -c Release` (Release treats warnings as errors).
+Packaging: `Dockerfile` (git included; p4 only with `--build-arg P4=1`, it's proprietary), the `mirror` profile in
+`docker-compose.yml`, `vertex-mirror.service`, `mirror.env.example`, and the `vertex-mirror` image jobs in
+`build-latest.yml` / `publish-release.yml` (through `server-image.yml`).
+
+## Testing
+
+No unit tests: run it against the local compose stack with a throwaway project and a local bare git repository (a
+`git clone --bare` of this repo makes a realistic import: ~115 first-parent commits in about 25 s). Check the import
+ends with a clean "Verified" line, that a `vx submit` reaches the bare repo within a couple of seconds, that a restart
+neither repeats nor skips revisions, and that a direct push (including one touching a file changed or locked in
+Vertex) comes in with the fix-up described above.

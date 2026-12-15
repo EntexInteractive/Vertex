@@ -83,6 +83,16 @@ namespace Vertex.Cli
                 branch.AddCommand<UserAdminCommand>("admin").WithDescription("Makes a user a server admin, or removes it with --remove.");
             });
 
+            config.AddBranch("service", branch =>
+            {
+                branch.SetDescription("Manages service accounts: logins for programs such as vertex-mirror (server admins only).");
+                branch.AddCommand<CreateServiceCommand>("create").WithDescription("Creates a service account and prints its token.")
+                    .WithExample("service", "create", "vertex-mirror");
+                branch.AddCommand<ListServicesCommand>("list").WithDescription("Lists service accounts and their tokens.");
+                branch.AddCommand<ServiceTokenCommand>("token").WithDescription("Makes another token for a service account, e.g. to rotate one.");
+                branch.AddCommand<RevokeServiceCommand>("revoke").WithDescription("Revokes a service account's tokens, or one with --token.");
+            });
+
             config.AddBranch("group", branch =>
             {
                 branch.SetDescription("Manages groups of users. Access granted to a group applies to all its members.");
