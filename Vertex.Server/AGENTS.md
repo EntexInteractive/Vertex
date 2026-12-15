@@ -35,6 +35,11 @@ project-wide rules.
   `GetHeadChanges` syncs to the latest from `revisions.head`, or (an older `revision`, or a workspace synced before
   the base) rebuilds the full file list from history along the branch's parent chain
   (`RevisionsRepository.GetFilesAtRevisionAsync`) and sets `full`. Only that slow path reads history.
+- Deleting branches (`BranchesRepository.DeleteBranchAsync`, manage access): `projects.default_branch_id` is the
+  branch created with the project (usually main). It can only be deleted while it's the last branch, and that deletes
+  the project row, which cascades to everything under it. The delete takes the counters lock, then the project row
+  `FOR UPDATE`, so no branch is created between the check and the delete. Content chunks stay in S3 (shared by dedup;
+  no garbage collection yet), and no event is appended since the project's events go with it.
 - Merges (`History/MergesRepository`, `Revisions.Merge`): between any two branches with a common ancestor (parent and
   child either way, or siblings), on file ids only (content is never read or merged). The base is the source side of
   the latest merge between the two in either direction (`revisions.merges`), or else their nearest common ancestor

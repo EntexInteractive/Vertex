@@ -114,7 +114,7 @@ namespace Vertex.Cli.Branches
 
             using BranchInterface branches = new(settings.ServerAddress, settings.Token);
             if (list) return await ListAsync(branches, projectId, currentBranchId, cancellationToken);
-            if (settings.Delete) return await DeleteAsync(branches, projectId, name, currentBranch, settings.Force, cancellationToken);
+            if (settings.Delete) return await DeleteAsync(settings, branches, project, name, currentBranch, workspace, cancellationToken);
 
             // Look the target up first, so a typo changes nothing.
             VBranch? target = null;
@@ -307,42 +307,100 @@ namespace Vertex.Cli.Branches
             return 0;
         }
 
-        private static async Task<int> DeleteAsync(BranchInterface branches, Guid projectId, string name, string? currentBranch, bool force, CancellationToken cancellationToken)
+        /// <summary>
+        /// Deletes a branch for everyone, after asking. The project's default branch (usually main) can only be deleted
+        /// as its last branch, and that deletes the project; the workspace it ran in is then unlinked, keeping its files.
+        /// </summary>
+        private static async Task<int> DeleteAsync(BranchCommandSettings settings, BranchInterface branches, ResolvedProject project, string name, string? currentBranch,
+            VWorkspace? workspace, CancellationToken cancellationToken)
         {
-            if (string.Equals(name, currentBranch, StringComparison.Ordinal))
+            bool isDefault = await IsDefaultBranchAsync(settings, branches, project.Id, name, cancellationToken);
+            string projectName = Markup.Escape(project.Name);
+            string branchName = Markup.Escape(name);
+            if (isDefault)
             {
-                AnsiConsole.MarkupLine($"[red]Can't delete '{Markup.Escape(name)}': this workspace is on it.[/]");
+                ServerResult<IReadOnlyList<VBranch>> listed = await branches.ListBranchesAsync(project.Id, cancellationToken);
+                if (!listed.IsSuccessStatusCode) return ServerErrors.Print("Could not list the branches", listed);
+                List<string> others = listed.Data!.Where(b => !b.Name.Equals(name, StringComparison.Ordinal)).Select(b => b.Name).ToList();
+                if (others.Count > 0)
+                {
+                    string names = Markup.Escape(string.Join(", ", others.Take(ListedChanges)) + (others.Count > ListedChanges ? $" and {others.Count - ListedChanges} more" : ""));
+                    AnsiConsole.MarkupLine($"[red]Can't delete '{branchName}': it's the default branch of {projectName}, and it can only be deleted as the last branch, which deletes the project. " +
+                                           $"Delete the other branches first ('vx branch -d <name>'): {names}.[/]");
+                    return 1;
+                }
+            }
+            else if (string.Equals(name, currentBranch, StringComparison.Ordinal))
+            {
+                AnsiConsole.MarkupLine($"[red]Can't delete '{branchName}': this workspace is on it.[/]");
                 return 1;
             }
 
             // Branches live on the server, so deleting one removes it for everyone. Ask unless told not to.
-            if (!force)
+            if (!settings.Force)
             {
                 if (Console.IsInputRedirected)
                 {
-                    AnsiConsole.MarkupLine("[red]Deleting a branch needs confirmation. Use --force to skip it.[/]");
+                    AnsiConsole.MarkupLine(isDefault
+                        ? $"[red]Deleting '{branchName}' deletes project {projectName} and needs confirmation. Use --force to skip it.[/]"
+                        : "[red]Deleting a branch needs confirmation. Use --force to skip it.[/]");
                     return 1;
                 }
 
-                if (!await AnsiConsole.ConfirmAsync($"Delete branch [purple]{Markup.Escape(name)}[/] from the server for everyone?", false, cancellationToken))
-                    return 1;
+                string question = isDefault
+                    ? $"[purple]{branchName}[/] is the last branch of [purple]{projectName}[/]. Deleting it deletes the project and all its history for everyone, and can't be undone. Delete project [purple]{projectName}[/]?"
+                    : $"Delete branch [purple]{branchName}[/] from the server for everyone?";
+                if (!await AnsiConsole.ConfirmAsync(question, false, cancellationToken)) return 1;
             }
 
-            ServerResult<VBranch> result = await branches.DeleteBranchAsync(projectId, name, cancellationToken);
+            ServerResult<VBranch> result = await branches.DeleteBranchAsync(project.Id, name, cancellationToken);
             if (!result.IsSuccessStatusCode)
             {
                 AnsiConsole.MarkupLine(result.StatusCode switch
                 {
-                    404 => $"[red]Branch '{Markup.Escape(name)}' does not exist.[/]",
-                    409 => $"[red]Can't delete '{Markup.Escape(name)}': {Markup.Escape(result.Exception?.Message ?? "other branches depend on it")}[/]",
+                    404 => $"[red]Branch '{branchName}' does not exist.[/]",
+                    409 => $"[red]Can't delete '{branchName}': {Markup.Escape(result.Exception?.Message ?? "other branches depend on it")}[/]",
                     _ => $"[red]Could not delete the branch: {Markup.Escape(result.Exception?.Message ?? "Unknown error")}[/]"
                 });
 
                 return 1;
             }
 
-            AnsiConsole.MarkupLine($"Deleted branch [purple]{Markup.Escape(name)}[/].");
+            if (!isDefault)
+            {
+                AnsiConsole.MarkupLine($"Deleted branch [purple]{branchName}[/].");
+                return 0;
+            }
+
+            AnsiConsole.MarkupLine($"Deleted project [purple]{projectName}[/] and its branch [purple]{branchName}[/].");
+            if (workspace?.Config.ProjectId == project.Id)
+            {
+                try
+                {
+                    workspace.Unlink();
+                    AnsiConsole.MarkupLine($"Files kept in {Markup.Escape(workspace.Root)}. Run 'vx init' to start a new project here.");
+                }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                {
+                    AnsiConsole.MarkupLine($"[yellow]Couldn't unlink this workspace ({Markup.Escape(ex.Message)}). Delete {Markup.Escape(workspace.MetadataDirectory)} to make the folder plain files again.[/]");
+                }
+            }
+
             return 0;
+        }
+
+        /// <summary>
+        /// Whether <paramref name="name"/> is the project's default branch. False when either can't be looked up (an
+        /// older server has no default branch): the delete then goes ahead as an ordinary one, and the server decides.
+        /// </summary>
+        private static async Task<bool> IsDefaultBranchAsync(NetworkSettings settings, BranchInterface branches, Guid projectId, string name, CancellationToken cancellationToken)
+        {
+            using ProjectInterface projects = new(settings.ServerAddress, settings.Token);
+            ServerResult<VProject> project = await projects.GetProjectByIdAsync(projectId.ToString(), cancellationToken);
+            if (!project.IsSuccessStatusCode || project.Data!.DefaultBranchId is not Guid defaultId) return false;
+
+            ServerResult<VBranch> branch = await branches.GetBranchByNameAsync(projectId, name, cancellationToken);
+            return branch.IsSuccessStatusCode && branch.Data!.Id == defaultId;
         }
 
         /// <summary>

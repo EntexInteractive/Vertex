@@ -121,6 +121,23 @@ namespace Vertex.Core.Client.Workspaces
         }
 
         /// <summary>
+        /// Removes the <c>.vx</c> folder, so the folder holds plain files again (e.g. after its project was deleted).
+        /// Every file outside <c>.vx</c> stays.
+        /// </summary>
+        /// <exception cref="IOException">Something still has the index open, such as a running <c>vx</c> session.</exception>
+        public void Unlink()
+        {
+            DirectoryInfo metadata = new(MetadataDirectory);
+            if (!metadata.Exists) return;
+            foreach (FileInfo file in metadata.EnumerateFiles("*", SearchOption.AllDirectories))
+            {
+                if (file.IsReadOnly) file.IsReadOnly = false;
+            }
+
+            metadata.Delete(true);
+        }
+
+        /// <summary>
         /// Opens the workspace's file index. Dispose it when done.
         /// </summary>
         public WorkspaceIndex OpenIndex()

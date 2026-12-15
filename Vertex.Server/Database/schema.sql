@@ -129,6 +129,17 @@ CREATE TABLE IF NOT EXISTS branches.branches
 
 CREATE INDEX IF NOT EXISTS idx_branches_parent_id ON branches.branches (parent_id);
 
+-- The branch created with the project (usually main). It can only be deleted while it's the project's last branch,
+-- and deleting it deletes the project. No foreign key: the project row is written before its first branch, and
+-- deleting the project removes its branches anyway. Existing projects get the oldest branch without a parent, or
+-- failing that the oldest branch.
+ALTER TABLE projects.projects ADD COLUMN IF NOT EXISTS default_branch_id UUID NULL;
+UPDATE projects.projects p
+SET default_branch_id = (SELECT b.id FROM branches.branches b WHERE b.project_id = p.id
+                         ORDER BY (b.parent_id IS NULL) DESC, b.created_at LIMIT 1)
+WHERE p.default_branch_id IS NULL
+  AND EXISTS (SELECT 1 FROM branches.branches b WHERE b.project_id = p.id);
+
 
 -- Requests used to be logged here, one row per request. Server metrics now come from OpenTelemetry (VX_METRICS_PORT).
 DROP TABLE IF EXISTS diagnostics.requests;
