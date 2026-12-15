@@ -63,11 +63,12 @@ run `dotnet run -c Release --project Vertex.Tests -- all --profile smoke` agains
   are `IEventHandler`s. Don't add per-feature polling or journals.
 - **Server config** comes only from `VX_*` environment variables, read and validated in
   `Vertex.Server/ServerSettings.cs`. Add new settings there and document them in `docs/server/configuration.md`.
-- **Schema:** until the first release, append changes to `Vertex.Server/Database/Migrations/0001_initial.sql` using
-  idempotent statements only (`CREATE ... IF NOT EXISTS`, `ADD COLUMN IF NOT EXISTS`), so there is one file to
-  apply between releases; existing databases re-run it by hand (see CONTRIBUTING.md). After the first release, every
-  change is a new migration named `NNNN_name.sql` (next number, lowercase name), and merged migrations are never
-  edited or renumbered. The server applies pending migrations at startup. Timestamps are `BIGINT` Unix milliseconds.
+- **Schema:** every schema change goes into `Vertex.Server/Database/Migrations/next.sql`, using idempotent statements
+  only (`CREATE ... IF NOT EXISTS`, `ADD COLUMN IF NOT EXISTS`, guarded updates): the server re-runs it whenever it
+  changes. Never edit or add a numbered file by hand: those are released and frozen (CI fails if one changes), and
+  `scripts/freeze-migrations.sh <version>` makes the next one from `next.sql` when a release is cut. Drop a column or
+  table one release after the code stops using it, so a rollback to the previous release still works. The server
+  applies pending migrations at startup, in one transaction. Timestamps are `BIGINT` Unix milliseconds.
 - **Docs:** user-facing documentation lives in `docs/` (README.md stays a short landing page). A change to a command,
   option, setting, metric or user-visible behavior updates the matching page in the same change: `docs/commands.md`
   (one section per command, in the existing Parameter / Short hand / Type / Required / Description table style),

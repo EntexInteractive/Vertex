@@ -88,13 +88,16 @@ project-wide rules.
   snapshot. Monotonic counters (event seq, head revision) live in Redis with `SetMaxAsync`, so a slow reader can't
   write an older value back. Keys are case-sensitive: lowercase only names the database compares ignoring case.
   Cached values are serialized with Newtonsoft.Json (`NewtonsoftCacheSerializerFactory`), like the REST API.
-- Schema migrations (`Database/Migrations/NNNN_name.sql`) are embedded in the assembly and applied by
-  `DatabaseMigrator` (DbUp) before the server starts listening, each in its own transaction, under a PostgreSQL
-  advisory lock so concurrent instances don't race. Applied names are recorded in `public.schema_migrations`. Until
-  the first release, schema changes are appended idempotently to `0001_initial.sql` (see the root AGENTS.md); after
-  it, add the next-numbered file and never edit a released one. The server refuses to start against a
-  database that has migrations it doesn't know (it's older than the database). Timestamps are `BIGINT` Unix
-  milliseconds.
+- Schema migrations (`Database/Migrations/`) are embedded in the assembly and applied by `DatabaseMigrator` before the
+  server starts listening (or alone with `VertexServer migrate`), all pending ones in one transaction, under a
+  PostgreSQL advisory lock so concurrent instances don't race. Numbered files (`NNNN_v<version>.sql`, one per release
+  that changed the schema) are frozen and run once; `next.sql` holds the unreleased changes, must be idempotent, and
+  runs again whenever its content changes. Applied scripts and their SHA-256 are recorded in `public.schema_migrations`
+  (DbUp's old table plus a `hash` column; rows DbUp left without a hash run once more). `scripts/freeze-migrations.sh`
+  turns `next.sql` into the next numbered file for a release, and the release workflow refuses a `next.sql` with
+  statements. CI (`.github/scripts/check-migrations.sh`) upgrades a database made by the last release's image and
+  diffs it against a fresh one. The server refuses to start against a database that has numbered migrations it
+  doesn't know (it's older than the database). Timestamps are `BIGINT` Unix milliseconds.
 - Multi-step writes, such as creating a project together with its default branch, run in one transaction.
 - Authentication (`Auth/`): opaque `vxp_` bearer tokens from `POST /api/v1/auth/login`, stored as SHA-256 in
   `auth.tokens`. `TokenAuthenticationHandler` resolves them through the cache, so authenticated calls don't hit

@@ -115,22 +115,43 @@ ASPNETCORE_ENVIRONMENT = Development
 
 To run the whole stack in containers instead, run `docker compose up -d --build`.
 
-The server creates and upgrades its database schema at startup from the migrations in
-`Vertex.Server/Database/Migrations/`.
+### Schema changes
 
-**Before the first release**, there is only `0001_initial.sql`. To change the schema, append to it using idempotent
-statements (`CREATE TABLE IF NOT EXISTS`, `ALTER TABLE ... ADD COLUMN IF NOT EXISTS`, ...). A new database gets the
-change at startup, but a database that already ran the file won't run it again, so apply it by hand after pulling a
-schema change; it only creates what's missing and keeps existing data:
+The server creates and upgrades its database schema at startup from `Vertex.Server/Database/Migrations/`, all
+pending migrations in one transaction: an upgrade either completes or changes nothing. There are two kinds of file:
+
+- `next.sql`: the changes since the last release. **Every schema change goes here.** The server runs it again
+  whenever its content changes, so your database (and the test server) pick up an edit on the next restart. That
+  only works if every statement is safe to re-run: `CREATE TABLE IF NOT EXISTS`, `ALTER TABLE ... ADD COLUMN IF NOT
+  EXISTS`, `DROP ... IF EXISTS`, updates guarded by a `WHERE` that matches nothing the second time.
+- `NNNN_v<version>.sql` (`0001_initial.sql` for the first ones): what a release changed. Frozen: never edit one,
+  because databases that already ran it won't run it again. CI fails a pull request that changes one.
+
+Drop a column or table one release after the code stops using it, so the previous release still runs against the
+new schema if a release has to be rolled back.
+
+To upgrade a database without starting the server, for example ahead of a rollout, run `VertexServer migrate` with
+the same `VX_POSTGRES_CONNECTION`.
+
+Every pull request runs `.github/scripts/check-migrations.sh`: it creates a database with the last release's server
+image, upgrades it with your migrations, and checks the result matches a fresh install and that every file runs a
+second time without error. To run it locally (needs Docker):
 
 ```sh
-pg_dump -Fc -d vertex -f vertex-backup.dump   # back up first
-psql -d vertex -v ON_ERROR_STOP=1 -1 -f Vertex.Server/Database/Migrations/0001_initial.sql
+dotnet build Vertex.Server
+bash .github/scripts/check-migrations.sh "$(git describe --tags --abbrev=0 --match 'v[0-9]*')" dotnet run --no-build --no-launch-profile --project Vertex.Server -- migrate
 ```
 
-**After the first release**, add a file with the next number instead (for example `0002_add_labels.sql`) and restart
-the server; existing data is kept. Never edit a migration that has been released, because databases that already ran
-it won't run it again.
+### Releasing
+
+If `next.sql` has changes, freeze them before the release, on a branch from `main`, and merge that through a pull
+request:
+
+```sh
+scripts/freeze-migrations.sh 0.3.0   # renames next.sql to 0002_v0_3_0.sql and starts an empty next.sql
+```
+
+Then push `release/0.3.0` from `main`. The release workflow refuses a release whose `next.sql` still has changes.
 
 ### Project layout
 
