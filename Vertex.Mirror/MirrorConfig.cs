@@ -224,7 +224,7 @@ namespace Vertex.Mirror
             {
                 if (!File.Exists(signingKey))
                     errors.Add($"{at}: git.signing_key points to '{signingKey}', which doesn't exist. Make one with: ssh-keygen -t ed25519 -N \"\" -f {signingKey}");
-                if (committer is null)
+                if (string.IsNullOrWhiteSpace(entry.Committer))
                     errors.Add($"{at}: git.signing_key needs git.committer: commits are verified against the committer's account, which must have the key's .pub as a signing key.");
             }
 

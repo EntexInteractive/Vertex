@@ -64,10 +64,15 @@ namespace Vertex.Mirror
         }
 
         /// <summary>
-        /// "Name &lt;email&gt;" as its two parts, or null.
+        /// "Name &lt;email&gt;" as its two parts, or null. "Name email" (no brackets, the email being the last word, with an @)
+        /// is read the same way.
         /// </summary>
         public static (string Name, string Email)? ParseIdentity(string text)
         {
+            text = text.Trim();
+            if (!text.Contains('<') && text.LastIndexOfAny([' ', '\t']) is int space and > 0 && text[(space + 1)..].Contains('@'))
+                return (text[..space].Trim(), text[(space + 1)..]);
+
             int open = text.LastIndexOf('<');
             int close = text.LastIndexOf('>');
             if (open <= 0 || close < open + 2) return null;
