@@ -58,7 +58,7 @@ namespace Vertex.Server.Auth
             await _throttle.RecordSuccessAsync(username);
             VertexMetrics.Logins.Add(1, VertexMetrics.Tag("outcome", "success"));
             string device = string.IsNullOrWhiteSpace(request.DeviceName) ? "unknown device" : request.DeviceName.Trim();
-            string token = await _tokens.CreateAsync(credentials.Id, device, cancellationToken);
+            (string token, _) = await _tokens.CreateAsync(credentials.Id, device, cancellationToken);
             await _users.SetLastLoginAsync(credentials.Id, cancellationToken);
 
             VUser user = (await _users.GetUserByIdAsync(credentials.Id, cancellationToken))!;

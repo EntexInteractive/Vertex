@@ -5,20 +5,20 @@ using System.Text;
 namespace Vertex.Mirror
 {
     /// <summary>
-    /// The p4 command line for one client workspace, shared by push (<c>PerforceTarget</c>) and pull
-    /// (<c>PerforceSource</c>). P4PORT and P4USER come from p4's own settings unless given.
+    /// The p4 command line for one client workspace. P4PORT and P4USER come from p4's own settings unless given;
+    /// <paramref name="environment"/> can point P4TICKETS and P4TRUST at the mirror's own files.
     /// </summary>
     public sealed class P4
     {
         private readonly ExternalTool _tool;
 
-        public P4(string client, string? port, string? user)
+        public P4(string client, string? port, string? user, IReadOnlyDictionary<string, string>? environment = null)
         {
             Client = client;
             List<string> global = ["-c", client];
             if (port is not null) global.AddRange(["-p", port]);
             if (user is not null) global.AddRange(["-u", user]);
-            _tool = new ExternalTool("p4", "Install the Perforce command-line client (Helix Core P4) so that 'p4 -V' works, then run this again.", global);
+            _tool = new ExternalTool("p4", "Install the Perforce command-line client (Helix Core P4) so that 'p4 -V' works.", global, environment);
         }
 
         public string Client { get; }

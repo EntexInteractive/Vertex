@@ -3,6 +3,7 @@
 using Dapper;
 using EntexInteractive.Extensions;
 using Npgsql;
+using Vertex.Core.Data;
 using Vertex.Server.Database;
 
 namespace Vertex.Server.Auth
@@ -33,26 +34,42 @@ namespace Vertex.Server.Auth
         /// <param name="userId">The user the token belongs to.</param>
         /// <param name="name">A label for the token, usually the device's name.</param>
         /// <param name="cancellationToken">A token that can be used to cancel the operation.</param>
-        /// <returns>The token. It's only available now; the server keeps just its hash.</returns>
-        public async Task<string> CreateAsync(Guid userId, string name, CancellationToken cancellationToken)
+        /// <param name="expiresWhenIdle">
+        /// True for logins, which expire after <see cref="AccessTokens.IdleLifetime"/> without use. False for service
+        /// tokens, which last until revoked: a mirror that sits idle over a long holiday must still work after it.
+        /// </param>
+        /// <returns>The token and its id. The token is only available now; the server keeps just its hash.</returns>
+        public async Task<(string Token, Guid Id)> CreateAsync(Guid userId, string name, CancellationToken cancellationToken, bool expiresWhenIdle = true)
         {
             string token = AccessTokens.Create();
+            Guid id = Guid.NewGuid();
             long now = (long)UnixTime.Now.TotalMilliseconds;
-            const string sql = "INSERT INTO auth.tokens (id, created_at, user_id, token_hash, name, last_used_at, expires_at) " +
-                               "VALUES (@Id, @Now, @UserId, @Hash, @Name, @Now, @ExpiresAt);";
+            const string sql = "INSERT INTO auth.tokens (id, created_at, user_id, token_hash, name, last_used_at, expires_at, expires_when_idle) " +
+                               "VALUES (@Id, @Now, @UserId, @Hash, @Name, @Now, @ExpiresAt, @ExpiresWhenIdle);";
 
             await using NpgsqlConnection connection = (NpgsqlConnection)_database.CreateConnection();
             await connection.ExecuteAsync(new CommandDefinition(sql, new
             {
-                Id = Guid.NewGuid(),
+                Id = id,
                 Now = now,
                 UserId = userId,
                 Hash = AccessTokens.Hash(token),
                 Name = name.Length > 255 ? name[..255] : name,
-                ExpiresAt = now + (long)AccessTokens.IdleLifetime.TotalMilliseconds
+                ExpiresAt = expiresWhenIdle ? now + (long)AccessTokens.IdleLifetime.TotalMilliseconds : long.MaxValue,
+                ExpiresWhenIdle = expiresWhenIdle
             }, cancellationToken: cancellationToken));
 
-            return token;
+            return (token, id);
+        }
+
+        /// <summary>
+        /// A user's tokens, newest first, without their hashes.
+        /// </summary>
+        public async Task<IReadOnlyList<VToken>> ListAsync(Guid userId, CancellationToken cancellationToken)
+        {
+            const string sql = "SELECT id, name, created_at, last_used_at FROM auth.tokens WHERE user_id = @UserId ORDER BY created_at DESC;";
+            await using NpgsqlConnection connection = (NpgsqlConnection)_database.CreateConnection();
+            return (await connection.QueryAsync<VToken>(new CommandDefinition(sql, new { UserId = userId }, cancellationToken: cancellationToken))).AsList();
         }
 
         /// <summary>
@@ -73,12 +90,13 @@ namespace Vertex.Server.Auth
         }
 
         /// <summary>
-        /// Records that a token was used and pushes its expiry forward.
+        /// Records that a token was used and pushes its expiry forward (service tokens don't expire, so theirs stays).
         /// </summary>
         public async Task TouchAsync(Guid tokenId, CancellationToken cancellationToken)
         {
             long now = (long)UnixTime.Now.TotalMilliseconds;
-            const string sql = "UPDATE auth.tokens SET last_used_at = @Now, expires_at = @ExpiresAt WHERE id = @Id;";
+            const string sql = "UPDATE auth.tokens SET last_used_at = @Now, " +
+                               "expires_at = CASE WHEN expires_when_idle THEN @ExpiresAt ELSE expires_at END WHERE id = @Id;";
             await using NpgsqlConnection connection = (NpgsqlConnection)_database.CreateConnection();
             await connection.ExecuteAsync(new CommandDefinition(sql, new { Id = tokenId, Now = now, ExpiresAt = now + (long)AccessTokens.IdleLifetime.TotalMilliseconds }, cancellationToken: cancellationToken));
         }
@@ -86,12 +104,17 @@ namespace Vertex.Server.Auth
         /// <summary>
         /// Deletes a token and evicts its cached session on every server instance.
         /// </summary>
-        public async Task RevokeAsync(Guid tokenId, CancellationToken cancellationToken)
+        /// <param name="tokenId">The token.</param>
+        /// <param name="cancellationToken">A token that can be used to cancel the operation.</param>
+        /// <param name="userId">When given, only a token of this user is deleted.</param>
+        /// <returns>True when a token was deleted.</returns>
+        public async Task<bool> RevokeAsync(Guid tokenId, CancellationToken cancellationToken, Guid? userId = null)
         {
-            const string sql = "DELETE FROM auth.tokens WHERE id = @Id RETURNING token_hash;";
+            const string sql = "DELETE FROM auth.tokens WHERE id = @Id AND (@UserId IS NULL OR user_id = @UserId) RETURNING token_hash;";
             await using NpgsqlConnection connection = (NpgsqlConnection)_database.CreateConnection();
-            byte[]? hash = await connection.QuerySingleOrDefaultAsync<byte[]>(new CommandDefinition(sql, new { Id = tokenId }, cancellationToken: cancellationToken));
+            byte[]? hash = await connection.QuerySingleOrDefaultAsync<byte[]>(new CommandDefinition(sql, new { Id = tokenId, UserId = userId }, cancellationToken: cancellationToken));
             if (hash is not null) await _cache.DeleteCachedValueAsync(AccessTokens.CacheKey(hash));
+            return hash is not null;
         }
 
         /// <summary>

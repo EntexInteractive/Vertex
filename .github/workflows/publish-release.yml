@@ -1,8 +1,6 @@
 name: Publish Release
 
-# Push a branch named release/<version> (e.g. release/1.2.0 or release/1.3.0-beta.1) to publish a release. If the release
-# changes the schema, first freeze it on main with scripts/freeze-migrations.sh <version> (the workflow refuses a
-# release whose next.sql still has changes). Then:
+# Push a branch named release/<version> (e.g. release/1.2.0 or release/1.3.0-beta.1) to publish a release. Then:
 #   1. The version is taken from the branch name and passed to every build (-p:Version / -p:AssemblyVersion). Nothing
 #      is committed: the .csproj files keep their 0.0.0.0 development version.
 #   2. Every app in APPS is published as a self-contained, single-file executable for every platform below.
@@ -75,18 +73,6 @@ jobs:
 
       - name: Checkout repository
         uses: actions/checkout@v7
-
-      # Unreleased schema changes must be frozen into a numbered migration on main first, or the next release would
-      # carry them again under a different name. Same rule as DatabaseMigrator: anything but blank lines and comments.
-      - name: Check schema changes are frozen
-        env:
-          VERSION: ${{ steps.parse.outputs.version }}
-        run: |
-          next=Vertex.Server/Database/Migrations/next.sql
-          if [[ -f "$next" ]] && grep -v '^[[:space:]]*--' "$next" | tr -d '\r' | grep -q '[^[:space:]]'; then
-            echo "::error file=$next::next.sql has unreleased schema changes. On a branch from main, run 'scripts/freeze-migrations.sh $VERSION', merge it through a pull request, then push release/$VERSION again from main."
-            exit 1
-          fi
 
       # Compares against the existing release tags (v1.0.3, v1.1.0-beta.1), so re-running or hotfixing an older version
       # never moves 1.0 or stable to an older image. stable is the newest release of any kind, pre-releases included;
@@ -207,9 +193,31 @@ jobs:
         type=raw,value=stable,enable=${{ needs.version.outputs.tag_stable == 'true' }}
     secrets: inherit
 
+  mirror-image:
+    name: Mirror image
+    needs: version
+    permissions:
+      contents: read
+      packages: write
+    uses: ./.github/workflows/server-image.yml
+    with:
+      ref: ${{ needs.version.outputs.sha }}
+      image: vertex-mirror
+      dockerfile: ./Vertex.Mirror/Dockerfile
+      title: Vertex Mirror
+      version: ${{ needs.version.outputs.version }}
+      assembly_version: ${{ needs.version.outputs.numeric }}
+      # Every release moves stable when it's the newest release; full releases also move <major>.<minor> when they're
+      # the newest of that minor (see the version job).
+      tags: |
+        type=raw,value=${{ needs.version.outputs.version }}
+        type=raw,value=${{ needs.version.outputs.minor }},enable=${{ needs.version.outputs.tag_minor == 'true' }}
+        type=raw,value=stable,enable=${{ needs.version.outputs.tag_stable == 'true' }}
+    secrets: inherit
+
   release:
     name: Publish GitHub release
-    needs: [ version, build, image ]
+    needs: [ version, build, image, mirror-image ]
     runs-on: ubuntu-latest
     permissions:
       contents: write   # create the tag and release

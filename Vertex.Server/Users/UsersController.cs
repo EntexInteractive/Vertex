@@ -75,6 +75,8 @@ namespace Vertex.Server.Users
 
             VUser? existing = await _users.GetUserByNameAsync(username, cancellationToken);
             if (existing is null) return NotFound($"User '{username}' does not exist.");
+            if (existing.IsService && request.IsAdmin == true)
+                return BadRequest($"'{existing.Username}' is a service account, which can't be a server admin. Give it access to the projects it needs with 'vx access grant {existing.Username} write --project <project>'.");
 
             // Never leave the server without an admin who can log in: nobody could manage users again.
             bool losesAdmin = existing is { IsAdmin: true, Disabled: false } && (request.Disabled == true || request.IsAdmin == false);

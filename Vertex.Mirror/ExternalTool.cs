@@ -58,6 +58,14 @@ namespace Vertex.Mirror
             return RunCoreAsync(workingDirectory, null, input, null, ct, args);
         }
 
+        /// <summary>
+        /// Runs the tool with extra environment variables and <paramref name="input"/> on its standard input.
+        /// </summary>
+        public Task<string> RunWithInputAsync(string? workingDirectory, IReadOnlyDictionary<string, string>? environment, string input, CancellationToken ct, params string[] args)
+        {
+            return RunCoreAsync(workingDirectory, environment, input, null, ct, args);
+        }
+
         private async Task<string> RunCoreAsync(string? workingDirectory, IReadOnlyDictionary<string, string>? environment, string? input, Action<string>? onLine,
             CancellationToken ct, string[] args)
         {
@@ -83,7 +91,7 @@ namespace Vertex.Mirror
             }
             catch (Win32Exception)
             {
-                throw new MirrorSetupException($"vx-mirror needs {_executable}. {_installHint}");
+                throw new MirrorSetupException($"The mirror needs {_executable}. {_installHint}");
             }
 
             using (process)

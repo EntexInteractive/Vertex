@@ -76,7 +76,7 @@ namespace Vertex.Server.Groups
 
         public async Task<IReadOnlyList<VUser>> ListMembersAsync(Guid groupId, CancellationToken cancellationToken)
         {
-            const string sql = "SELECT u.id, u.created_at, u.username, u.display_name, u.email, u.is_admin, u.disabled, u.last_login_at " +
+            const string sql = "SELECT u.id, u.created_at, u.username, u.display_name, u.email, u.is_admin, u.disabled, u.last_login_at, u.is_service " +
                                "FROM auth.group_members m JOIN auth.users u ON u.id = m.user_id WHERE m.group_id = @GroupId ORDER BY lower(u.username);";
 
             string generation = await _dapper.GenerationAsync(CacheKeys.GroupGeneration);

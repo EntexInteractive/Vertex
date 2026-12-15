@@ -6,7 +6,8 @@
         <ImplicitUsings>enable</ImplicitUsings>
         <Nullable>enable</Nullable>
         <RootNamespace>Vertex.Mirror</RootNamespace>
-        <AssemblyName>vx-mirror</AssemblyName>
+        <AssemblyName>VertexMirror</AssemblyName>
+        <ApplicationIcon>..\Vertex.Agent\vertex-icon.ico</ApplicationIcon>
         <AssemblyVersion>0.0.0.0</AssemblyVersion>
         <Company>Entex Interactive, LLC</Company>
         <Copyright>Copyright $(Company). All Rights Reserved.</Copyright>
@@ -28,18 +29,21 @@
     </PropertyGroup>
 
     <ItemGroup>
-        <PackageReference Include="Spectre.Console" Version="0.57.2"/>
-        <PackageReference Include="Spectre.Console.Cli" Version="0.57.2"/>
+        <PackageReference Include="Microsoft.Extensions.Hosting" Version="10.0.15"/>
+        <PackageReference Include="Microsoft.Extensions.Hosting.Systemd" Version="10.0.15"/>
+        <PackageReference Include="Microsoft.Extensions.Hosting.WindowsServices" Version="10.0.15"/>
+        <PackageReference Include="Serilog" Version="4.4.0"/>
+        <PackageReference Include="Serilog.Extensions.Hosting" Version="10.0.0"/>
+        <PackageReference Include="Serilog.Sinks.Console" Version="6.1.1"/>
+        <PackageReference Include="Serilog.Sinks.File" Version="7.0.0"/>
     </ItemGroup>
 
     <ItemGroup>
-        <Using Include="Spectre.Console"/>
-        <Using Include="Spectre.Console.Cli"/>
-    </ItemGroup>
-
-    <ItemGroup>
-        <ProjectReference Include="..\Vertex.Core.Client\Vertex.Core.Client.csproj"/>
         <ProjectReference Include="..\Vertex.Core\Vertex.Core.csproj"/>
+    </ItemGroup>
+
+    <ItemGroup>
+        <None Include="mirror.env.example" CopyToOutputDirectory="PreserveNewest"/>
     </ItemGroup>
 
 </Project>

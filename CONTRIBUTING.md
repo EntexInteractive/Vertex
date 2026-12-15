@@ -117,15 +117,15 @@ To run the whole stack in containers instead, run `docker compose up -d --build`
 
 ### Schema changes
 
-The server creates and upgrades its database schema at startup from `Vertex.Server/Database/Migrations/`, all
-pending migrations in one transaction: an upgrade either completes or changes nothing. There are two kinds of file:
+The whole database schema is one file, `Vertex.Server/Database/schema.sql`. **Every schema change goes there.** At
+startup the server runs it whenever its content differs from what the database last ran, in one transaction (an
+upgrade either completes or changes nothing), so your database, the test server and production all pick up an edit
+on their next restart. Releases need no extra step.
 
-- `next.sql`: the changes since the last release. **Every schema change goes here.** The server runs it again
-  whenever its content changes, so your database (and the test server) pick up an edit on the next restart. That
-  only works if every statement is safe to re-run: `CREATE TABLE IF NOT EXISTS`, `ALTER TABLE ... ADD COLUMN IF NOT
-  EXISTS`, `DROP ... IF EXISTS`, updates guarded by a `WHERE` that matches nothing the second time.
-- `NNNN_v<version>.sql` (`0001_initial.sql` for the first ones): what a release changed. Frozen: never edit one,
-  because databases that already ran it won't run it again. CI fails a pull request that changes one.
+That only works if every statement is safe to re-run: `CREATE TABLE IF NOT EXISTS`, `ALTER TABLE ... ADD COLUMN IF NOT
+EXISTS`, `DROP ... IF EXISTS`, updates guarded by a `WHERE` that matches nothing the second time. To add a column to an
+existing table, add an `ALTER TABLE ... ADD COLUMN IF NOT EXISTS` after its `CREATE TABLE`; a column added inside the
+`CREATE TABLE` only reaches fresh databases.
 
 Drop a column or table one release after the code stops using it, so the previous release still runs against the
 new schema if a release has to be rolled back.
@@ -134,8 +134,8 @@ To upgrade a database without starting the server, for example ahead of a rollou
 the same `VX_POSTGRES_CONNECTION`.
 
 Every pull request runs `.github/scripts/check-migrations.sh`: it creates a database with the last release's server
-image, upgrades it with your migrations, and checks the result matches a fresh install and that every file runs a
-second time without error. To run it locally (needs Docker):
+image, upgrades it with your `schema.sql`, and checks the result matches a fresh install and that the file runs a
+second time without error or change. To run it locally (needs Docker):
 
 ```sh
 dotnet build Vertex.Server
@@ -144,14 +144,7 @@ bash .github/scripts/check-migrations.sh "$(git describe --tags --abbrev=0 --mat
 
 ### Releasing
 
-If `next.sql` has changes, freeze them before the release, on a branch from `main`, and merge that through a pull
-request:
-
-```sh
-scripts/freeze-migrations.sh 0.3.0   # renames next.sql to 0002_v0_3_0.sql and starts an empty next.sql
-```
-
-Then push `release/0.3.0` from `main`. The release workflow refuses a release whose `next.sql` still has changes.
+Push `release/<version>` (e.g. `release/0.3.0`) from `main`. Schema changes need no step of their own.
 
 ### Project layout
 

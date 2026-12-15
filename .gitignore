@@ -166,3 +166,8 @@ launchSettings.json
 
 # vx-bench reports
 bench-results/
+
+# The mirror's GitHub App private key for docker compose (docs/tools/mirroring.md).
+mirror-secrets/
+*.pem
+mirror.env

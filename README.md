@@ -104,14 +104,16 @@ The full documentation is in [`docs/`](docs/README.md):
 
 ### Mirroring to and from git or Perforce
 
-`Vertex.Mirror` builds `vx-mirror`. `pull` replays a git repository into a Vertex branch, one commit per `--interval` (default 5 minutes), syncs each revision back and checks every byte against git, so it doubles as an all-day integrity check. `push` commits every revision of a Vertex branch to a git repository or a Perforce workspace as it
-lands, one commit or changelist each, and picks up where it left off on the next run.
+`Vertex.Mirror` builds `VertexMirror`, a service that keeps a Vertex branch in step with a git repository and/or a
+Perforce depot path in both directions. Revisions reach git within seconds, GitHub pull requests are landed through a
+label, and an empty branch first imports the repository's history. It runs in Docker, as a systemd unit or as a
+Windows Service, logs in with a `vx service` account and, on GitHub, pushes as its own GitHub App.
 
 ```sh
-dotnet run -c Release --project Vertex.Mirror -- pull --project gitignore --git https://github.com/github/gitignore.git --duration 9h
-dotnet run -c Release --project Vertex.Mirror -- push --project game --git git@github.com:studio/game-mirror.git
-dotnet run -c Release --project Vertex.Mirror -- push --project game --p4 game-mirror-ws
+docker compose --profile mirror up -d --build   # with VX_MIRROR_* set in .env
 ```
+
+See [Mirroring to and from git or Perforce](docs/tools/mirroring.md).
 
 ## Contributing
 

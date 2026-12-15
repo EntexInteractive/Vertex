@@ -25,6 +25,16 @@ namespace Vertex.Core.Net.Requests
     public sealed record ChangePasswordRequest(string CurrentPassword, string NewPassword);
 
     /// <summary>
+    /// Body of POST /api/v1/services: a service account and its first token, labelled <see cref="TokenLabel"/>.
+    /// </summary>
+    public sealed record CreateServiceRequest(string Name, string? DisplayName = null, string? TokenLabel = null);
+
+    /// <summary>
+    /// Body of POST /api/v1/services/{name}/tokens.
+    /// </summary>
+    public sealed record CreateServiceTokenRequest(string? Label = null);
+
+    /// <summary>
     /// Body of PUT /api/v1/access: gives a user or group a level in a project, replacing any previous level.
     /// </summary>
     public sealed record GrantAccessRequest(string Name, AccessLevel Level);

@@ -126,3 +126,20 @@ jobs:
       tags: |
         type=raw,value=latest
     secrets: inherit
+
+  mirror-docker:
+    name: Mirror image
+    needs: [ build ]
+    if: github.event_name == 'push'
+    permissions:
+      contents: read
+      packages: write
+    uses: ./.github/workflows/server-image.yml
+    with:
+      ref: ${{ github.sha }}
+      image: vertex-mirror
+      dockerfile: ./Vertex.Mirror/Dockerfile
+      title: Vertex Mirror
+      tags: |
+        type=raw,value=latest
+    secrets: inherit
