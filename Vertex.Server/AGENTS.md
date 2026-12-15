@@ -6,7 +6,7 @@ project-wide rules.
 - `ServerApp.cs` wires everything: settings, Serilog, Kestrel (h2c, or HTTP/1.1 + HTTP/2 when TLS is set), DI,
   gRPC-Web, static files for the web UI, and controllers. Start here.
 - `ServerSettings.cs` is the only place that reads configuration (`VX_*` environment variables). It validates every
-  setting at startup and reports all errors at once. Add new settings here and document them in `docs/server/configuration.md`.
+  setting at startup and reports all errors at once. Add new settings here and document them in the wiki's `server/configuration.md`.
 - TLS: `VX_TLS_CERT` and `VX_TLS_KEY` are PEM files, or several separated by `;` and paired in order.
   `TlsCertificateSelector` gives each connection the certificate for the name it asked for (SNI): the first one
   whose DNS names cover it, the first one made out to an IP address when the client connected by IP (no SNI), else
@@ -17,7 +17,7 @@ project-wide rules.
   gRPC service with a Dapper repository.
 - `Telemetry/VertexMetrics.cs`: Vertex's own OpenTelemetry metrics. With `VX_METRICS_PORT` set, `ServerApp` exports
   them plus the built-in ASP.NET Core, Kestrel, runtime and Npgsql meters for Prometheus on `/metrics`, on that port
-  only. Add a counter or histogram there for anything worth graphing, and list it in `docs/server/monitoring.md`; never
+  only. Add a counter or histogram there for anything worth graphing, and list it in the wiki's `server/monitoring.md`; never
   write per-request rows to PostgreSQL.
 - `History/`: revisions (`RevisionService`, `RevisionsRepository`) and file locks (`LockService`, `LocksRepository`).
   Every transaction that changes revisions or locks first locks the project's row in `projects.counters` (the
@@ -35,6 +35,11 @@ project-wide rules.
   `GetHeadChanges` syncs to the latest from `revisions.head`, or (an older `revision`, or a workspace synced before
   the base) rebuilds the full file list from history along the branch's parent chain
   (`RevisionsRepository.GetFilesAtRevisionAsync`) and sets `full`. Only that slow path reads history.
+- Deleting branches (`BranchesRepository.DeleteBranchAsync`, manage access): `projects.default_branch_id` is the
+  branch created with the project (usually main). It can only be deleted while it's the last branch, and that deletes
+  the project row, which cascades to everything under it. The delete takes the counters lock, then the project row
+  `FOR UPDATE`, so no branch is created between the check and the delete. Its content is left to garbage collection
+  (below), since chunks are shared across projects, and no event is appended since the project's events go with it.
 - Merges (`History/MergesRepository`, `Revisions.Merge`): between any two branches with a common ancestor (parent and
   child either way, or siblings), on file ids only (content is never read or merged). The base is the source side of
   the latest merge between the two in either direction (`revisions.merges`), or else their nearest common ancestor
@@ -76,7 +81,18 @@ project-wide rules.
   chunk download. Uploads must stay unary because clients use gRPC-Web. `Storage/TransferBudget.cs` limits
   concurrent transfers. `Files/FilesRepository.cs` is the content index (`files.chunks`, `files.manifests`): which
   chunks and manifests are stored, answered for a whole request with one query and recorded with one commit per call.
-  Never check existence with one S3 call per id.
+  Never check existence with one S3 call per id. Condemned content counts as not stored (see garbage collection),
+  and positive answers are cached for `FilesRepository.CacheLifetime` (10 min) only; keep that below the minimum grace.
+- Garbage collection (`Files/GarbageCollector.cs`, `VX_GC_INTERVAL_DAYS` default 7, `VX_GC_GRACE_DAYS` default 7):
+  one instance per run (PostgreSQL advisory lock), due an interval after the last successful `files.gc_runs` row.
+  Live = file ids in `revisions.head` or `revisions.changes`, and the chunks their manifests list, rebuilt every run
+  into the UNLOGGED `files.gc_live_files`/`gc_live_chunks` (binary COPY, flat memory; manifests from before the index
+  are read from S3, and any read error stops the run before it deletes anything). Each run: rescue condemned content
+  that is live again; delete chunks left `deleting`; delete manifests condemned longer than the grace; mark chunks
+  condemned longer than the grace `deleting`, wait 5 minutes, delete their S3 objects then rows; condemn unreferenced
+  content stored before the grace window (`stored_at`). Uploads refuse `deleting` chunks and any call slower than
+  `GarbageCollector.MaximumUploadTime` (2 min, below the 5-minute wait), and re-uploading condemned content makes it
+  live again. Measured: the mark phase over 504,716 live files / 1,004,731 chunk refs took 4.8 s.
 - `Storage/S3ContentStore.cs` stores content-addressed chunk bytes in S3 (and reads manifests written before the
   content index existed). Keep the server stateless: any instance must be able to serve any request.
 - `Database/` holds PostgreSQL access (`PostgresDatabase`, `DapperContext`), the Redis-backed cache (`CacheContext`,

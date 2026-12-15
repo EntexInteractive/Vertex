@@ -19,9 +19,11 @@ namespace Vertex.Server.Projects
         private readonly AccessService _access;
         private readonly UpstreamsRepository _upstreams;
         private readonly UpstreamLinks _links;
+        private readonly ILogger<BranchesController> _logger;
 
-        public BranchesController(BranchesRepository branches, AccessService access, UpstreamsRepository upstreams, UpstreamLinks links)
+        public BranchesController(BranchesRepository branches, AccessService access, UpstreamsRepository upstreams, UpstreamLinks links, ILogger<BranchesController> logger)
         {
+            _logger = logger;
             _branches = branches;
             _access = access;
             _upstreams = upstreams;
@@ -161,6 +163,12 @@ namespace Vertex.Server.Projects
             return Ok(await _upstreams.ClearAsync(projectId, branchId, cancellationToken));
         }
 
+        /// <summary>
+        /// Deletes a branch. Deleting the project's default branch, allowed only while it's the last branch, deletes the
+        /// project too.
+        /// </summary>
+        /// <return>200 with the deleted branch, 404 when there is none, or 409 with the reason when something still
+        /// depends on it (other branches, for the default branch).</return>
         [HttpDelete]
         [ProducesResponseType(StatusCodes.Status200OK)]
         [ProducesResponseType(StatusCodes.Status404NotFound)]
@@ -171,9 +179,10 @@ namespace Vertex.Server.Projects
 
             try
             {
-                VBranch? branch = await _branches.DeleteBranchAsync(projectId, name, cancellationToken);
-                if (branch is null) return NotFound();
-                return Ok(branch);
+                BranchDeletion? deleted = await _branches.DeleteBranchAsync(projectId, name, cancellationToken);
+                if (deleted is null) return NotFound();
+                if (deleted.ProjectDeleted) _logger.LogInformation("Project {ProjectId} deleted with its default branch {Branch} by {UserId}", projectId, deleted.Branch.Name, User.GetUserId());
+                return Ok(deleted.Branch);
             }
             catch (InvalidOperationException ex)
             {

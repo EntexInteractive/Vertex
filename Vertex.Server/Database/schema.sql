@@ -129,6 +129,17 @@ CREATE TABLE IF NOT EXISTS branches.branches
 
 CREATE INDEX IF NOT EXISTS idx_branches_parent_id ON branches.branches (parent_id);
 
+-- The branch created with the project (usually main). It can only be deleted while it's the project's last branch,
+-- and deleting it deletes the project. No foreign key: the project row is written before its first branch, and
+-- deleting the project removes its branches anyway. Existing projects get the oldest branch without a parent, or
+-- failing that the oldest branch.
+ALTER TABLE projects.projects ADD COLUMN IF NOT EXISTS default_branch_id UUID NULL;
+UPDATE projects.projects p
+SET default_branch_id = (SELECT b.id FROM branches.branches b WHERE b.project_id = p.id
+                         ORDER BY (b.parent_id IS NULL) DESC, b.created_at LIMIT 1)
+WHERE p.default_branch_id IS NULL
+  AND EXISTS (SELECT 1 FROM branches.branches b WHERE b.project_id = p.id);
+
 
 -- Requests used to be logged here, one row per request. Server metrics now come from OpenTelemetry (VX_METRICS_PORT).
 DROP TABLE IF EXISTS diagnostics.requests;
@@ -286,8 +297,8 @@ CREATE TABLE IF NOT EXISTS events.cursors
 
 -- The content index: which chunks and file manifests are stored. The bytes stay in S3 (chunks/ in the bucket); these
 -- rows answer "is it already uploaded?" for a whole batch in one query, and record a batch of uploads in one commit,
--- instead of one S3 call (and one durable object write) per id. Everything here is immutable and content-addressed,
--- so rows are only ever inserted, and inserting one twice is a no-op. Manifests written before this table existed are
+-- instead of one S3 call (and one durable object write) per id. Everything here is immutable and content-addressed:
+-- inserting a row twice is a no-op, and rows go away only through garbage collection (see below). Manifests written before this table existed are
 -- still read from S3 (manifests/ in the bucket).
 CREATE SCHEMA IF NOT EXISTS files;
 CREATE TABLE IF NOT EXISTS files.chunks
@@ -305,6 +316,51 @@ CREATE TABLE IF NOT EXISTS files.manifests
     size     BIGINT NOT NULL,
     -- The FileManifest protobuf message (Files.proto).
     manifest BYTEA  NOT NULL
+);
+
+-- Garbage collection (Files/GarbageCollector.cs). Content no revision references is condemned by one run and deleted
+-- by a later one, once it has stayed unreferenced for the grace period: live -> condemned -> deleting (chunks only:
+-- their S3 objects are being deleted) -> gone. Condemned content counts as missing, so clients upload it again, and
+-- that upload makes it live again. stored_at (Unix ms) is when a row was stored or made live again: content stored
+-- within the grace period is never condemned, so a long submit's uploads are safe before its revision lands. Rows
+-- from before this column read 0.
+ALTER TABLE files.chunks ADD COLUMN IF NOT EXISTS stored_at BIGINT NOT NULL DEFAULT 0;
+ALTER TABLE files.chunks ADD COLUMN IF NOT EXISTS condemned_at BIGINT NULL;
+ALTER TABLE files.chunks ADD COLUMN IF NOT EXISTS deleting BOOLEAN NOT NULL DEFAULT FALSE;
+ALTER TABLE files.manifests ADD COLUMN IF NOT EXISTS stored_at BIGINT NOT NULL DEFAULT 0;
+ALTER TABLE files.manifests ADD COLUMN IF NOT EXISTS condemned_at BIGINT NULL;
+CREATE INDEX IF NOT EXISTS idx_chunks_condemned ON files.chunks (condemned_at) WHERE condemned_at IS NOT NULL;
+CREATE INDEX IF NOT EXISTS idx_manifests_condemned ON files.manifests (condemned_at) WHERE condemned_at IS NOT NULL;
+CREATE INDEX IF NOT EXISTS idx_chunks_deleting ON files.chunks (id) WHERE deleting;
+
+-- A run's mark phase: the file ids revisions reference and the chunks their manifests list. Emptied at the start of
+-- every run; UNLOGGED because losing them in a crash only means the next run rebuilds them.
+CREATE UNLOGGED TABLE IF NOT EXISTS files.gc_live_files
+(
+    file_id TEXT NOT NULL
+);
+
+CREATE UNLOGGED TABLE IF NOT EXISTS files.gc_live_chunks
+(
+    id BYTEA NOT NULL
+);
+
+-- One row per garbage collection run, for the schedule (the next run is due an interval after the last finished one)
+-- and to see what runs did. freed_bytes is raw chunk size; S3 held the smaller zstd-compressed objects.
+CREATE TABLE IF NOT EXISTS files.gc_runs
+(
+    id                  BIGSERIAL PRIMARY KEY,
+    started_at          BIGINT NOT NULL,
+    finished_at         BIGINT NULL,
+    live_files          BIGINT NOT NULL DEFAULT 0,
+    live_chunks         BIGINT NOT NULL DEFAULT 0,
+    rescued             BIGINT NOT NULL DEFAULT 0,
+    condemned_chunks    BIGINT NOT NULL DEFAULT 0,
+    condemned_manifests BIGINT NOT NULL DEFAULT 0,
+    deleted_chunks      BIGINT NOT NULL DEFAULT 0,
+    deleted_manifests   BIGINT NOT NULL DEFAULT 0,
+    freed_bytes         BIGINT NOT NULL DEFAULT 0,
+    error               TEXT NULL
 );
 
 -- A branch made from a parent starts as a copy of the parent's files (its revisions.head rows) at the parent's head

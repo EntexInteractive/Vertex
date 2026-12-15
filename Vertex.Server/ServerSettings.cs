@@ -1,5 +1,6 @@
 ﻿// Copyright 2026 Entex Interactive
 
+using System.Globalization;
 using System.Net;
 using System.Net.Sockets;
 
@@ -29,6 +30,8 @@ namespace Vertex.Server
         public const string AdminPasswordVariable = "VX_ADMIN_PASSWORD";
         public const string TrustedProxiesVariable = "VX_TRUSTED_PROXIES";
         public const string MetricsPortVariable = "VX_METRICS_PORT";
+        public const string GcIntervalVariable = "VX_GC_INTERVAL_DAYS";
+        public const string GcGraceVariable = "VX_GC_GRACE_DAYS";
 
         /// <summary>Port Kestrel listens on. Default 5000.</summary>
         public required int HttpPort { get; init; }
@@ -75,6 +78,18 @@ namespace Vertex.Server
         /// <see cref="HttpPort"/> so a public proxy in front of the server never exposes them.
         /// </summary>
         public int? MetricsPort { get; init; }
+
+        /// <summary>
+        /// How often garbage collection runs (<see cref="FileServices.GarbageCollector"/>), or null when it's off
+        /// (<c>VX_GC_INTERVAL_DAYS=0</c>). Default 7 days.
+        /// </summary>
+        public TimeSpan? GcInterval { get; init; } = TimeSpan.FromDays(7);
+
+        /// <summary>
+        /// How long content must stay unreferenced, and condemned, before garbage collection deletes it. Default 7 days;
+        /// at least 15 minutes, longer than <see cref="FileServices.FilesRepository.CacheLifetime"/>.
+        /// </summary>
+        public TimeSpan GcGrace { get; init; } = TimeSpan.FromDays(7);
 
         /// <summary>
         /// Reads and validates all settings from the environment.
@@ -144,6 +159,22 @@ namespace Vertex.Server
                     metricsPort = parsed;
             }
 
+            TimeSpan? gcInterval = TimeSpan.FromDays(7);
+            if (Read(GcIntervalVariable) is string intervalText)
+            {
+                if (!TryParseDays(intervalText, out TimeSpan interval) || interval < TimeSpan.Zero)
+                    errors.Add($"{GcIntervalVariable} must be a number of days, e.g. 7, or 0 to turn garbage collection off (got '{intervalText}').");
+                else
+                    gcInterval = interval == TimeSpan.Zero ? null : interval;
+            }
+
+            TimeSpan gcGrace = TimeSpan.FromDays(7);
+            if (Read(GcGraceVariable) is string graceText)
+            {
+                if (!TryParseDays(graceText, out gcGrace) || gcGrace < MinimumGcGrace)
+                    errors.Add($"{GcGraceVariable} must be a number of days of at least {MinimumGcGrace.TotalDays:0.##} ({MinimumGcGrace.TotalMinutes:0} minutes), e.g. 7 (got '{graceText}').");
+            }
+
             if (errors.Count > 0)
                 throw new InvalidOperationException("Invalid server configuration:" + Environment.NewLine + string.Join(Environment.NewLine, errors.Select(e => "  - " + e)));
 
@@ -156,6 +187,8 @@ namespace Vertex.Server
                 AdminPassword = adminPassword,
                 TrustedProxies = trustedProxies,
                 MetricsPort = metricsPort,
+                GcInterval = gcInterval,
+                GcGrace = gcGrace,
                 Storage = new StorageSettings
                 {
                     Endpoint = endpoint,
@@ -165,6 +198,20 @@ namespace Vertex.Server
                     SecretKey = secretKey
                 }
             };
+        }
+
+        /// <summary>The shortest grace period: longer than an instance caches "already stored" answers.</summary>
+        private static readonly TimeSpan MinimumGcGrace = TimeSpan.FromMinutes(15);
+
+        /// <summary>
+        /// Parses a number of days, decimals allowed (e.g. <c>0.5</c>).
+        /// </summary>
+        private static bool TryParseDays(string text, out TimeSpan value)
+        {
+            value = TimeSpan.Zero;
+            if (!double.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out double days) || double.IsNaN(days) || days > 3650) return false;
+            value = TimeSpan.FromDays(days);
+            return true;
         }
 
         /// <summary>

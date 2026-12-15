@@ -101,7 +101,7 @@ dotnet build Vertex.sln
 ```
 
 To run the server from your IDE, set the environment variables listed in
-[Configuration](docs/server/configuration.md) in
+[Configuration](https://github.com/EntexInteractive/Vertex/wiki/configuration) in
 `Vertex.Server/Properties/launchSettings.json`, which is git-ignored. Use these values for the compose stack:
 
 ```text
@@ -159,7 +159,7 @@ Push `release/<version>` (e.g. `release/0.3.0`) from `main`. Schema changes need
 | `Vertex.Gui`         | Photino desktop app hosting the web UI.                            |
 
 The gRPC contracts are `Vertex.Server/Protos/Files.proto` and `Events.proto`. The server and clients generate code
-from them, so build the whole solution after changing one. [docs/internals/](docs/internals/architecture.md) explains
+from them, so build the whole solution after changing one. The wiki's [How Vertex works](https://github.com/EntexInteractive/Vertex/wiki/architecture) pages explain
 how the pieces fit together.
 
 ## Making changes
@@ -173,13 +173,14 @@ how the pieces fit together.
       explicit types where the codebase uses them, and a `// Copyright 2026 Entex Interactive` header in new files.
     - TypeScript: run `npm run lint` in `Vertex.Web`.
     - The server reads configuration only from environment variables, in `ServerSettings.cs`. Add new settings there
-      and document them in [docs/server/configuration.md](docs/server/configuration.md).
+      and document them in the wiki's [Configuration](https://github.com/EntexInteractive/Vertex/wiki/configuration) page.
     - Call the server-side history unit a **revision**, never a "changeset", in code, CLI output and docs.
 4. Make sure everything builds: `dotnet build Vertex.sln`, and for web changes, `npm run lint` and `npm run build` in
    `Vertex.Web`.
 5. Run the commands you touched against a local server, and describe what you tested in the pull request.
    If the change affects users (a command, an option, a setting, a metric), update the matching page in
-   [`docs/`](docs/README.md) in the same pull request.
+   the [wiki](https://github.com/EntexInteractive/Vertex/wiki) alongside it. The wiki is its own repository
+   (`https://github.com/EntexInteractive/Vertex.wiki.git`); mention the pages you changed in the pull request.
 6. Write commit messages in the imperative mood, with a short summary line (for example, "Add branch delete
    confirmation").
 

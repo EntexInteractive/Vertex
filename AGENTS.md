@@ -3,7 +3,7 @@
 Vertex is centralized source control for games and other big-file projects: Perforce's model (central linear
 history, file locking, large binaries), git's ease of use (`vx init`, `vx status`, `vx submit`, a `.vx/` folder per
 workspace, no client specs), and a stateless server that scales out (PostgreSQL metadata, Redis cache, S3 content).
-The project is pre-alpha. Read README.md and `docs/` for the user-facing picture (`docs/internals/` explains the inner systems) and
+The project is pre-alpha. Read README.md and the GitHub wiki for the user-facing picture (its `internals/` pages explain the inner systems) and
 CONTRIBUTING.md for the workflow.
 
 ## Priorities
@@ -62,17 +62,19 @@ run `dotnet run -c Release --project Vertex.Tests -- all --profile smoke` agains
   after commit. Clients get events pushed over `EventFeed.Subscribe`; server-side reactions (build triggers, plugins)
   are `IEventHandler`s. Don't add per-feature polling or journals.
 - **Server config** comes only from `VX_*` environment variables, read and validated in
-  `Vertex.Server/ServerSettings.cs`. Add new settings there and document them in `docs/server/configuration.md`.
+  `Vertex.Server/ServerSettings.cs`. Add new settings there and document them in the wiki's `server/configuration.md`.
 - **Schema:** the whole schema is `Vertex.Server/Database/schema.sql`, and every schema change goes there, using
   statements that are safe to re-run (`CREATE ... IF NOT EXISTS`, `ADD COLUMN IF NOT EXISTS`, guarded updates): the
   server runs the file again at startup, in one transaction, whenever its content changes. Add a column to an existing
   table with `ALTER TABLE ... ADD COLUMN IF NOT EXISTS`, never inside its `CREATE TABLE` (existing databases skip
   that). There are no per-release migration files and no release step. Drop a column or table one release after the
   code stops using it, so a rollback to the previous release still works. Timestamps are `BIGINT` Unix milliseconds.
-- **Docs:** user-facing documentation lives in `docs/` (README.md stays a short landing page). A change to a command,
-  option, setting, metric or user-visible behavior updates the matching page in the same change: `docs/commands.md`
-  (one section per command, in the existing Parameter / Short hand / Type / Required / Description table style),
-  `docs/server/configuration.md`, `docs/server/monitoring.md`, or the relevant `docs/internals/` page.
+- **Docs:** user-facing documentation lives in the GitHub wiki, its own repository
+  (`https://github.com/EntexInteractive/Vertex.wiki.git`, usually cloned next to this one as `Vertex.wiki`); README.md
+  stays a short landing page. A change to a command, option, setting, metric or user-visible behavior updates the
+  matching wiki page alongside it: `commands.md` (one section per command, in the existing Parameter / Short hand /
+  Type / Required / Description table style), `server/configuration.md`, `server/monitoring.md`, or the relevant
+  `internals/` page.
 - **Secrets:** never commit credentials, connection strings with real passwords, certificates or keys.
   `launchSettings.json`, `.env` and `.vx/` are git-ignored on purpose. The values in `docker-compose.yml` and
   `.env.example` are throwaway development defaults.

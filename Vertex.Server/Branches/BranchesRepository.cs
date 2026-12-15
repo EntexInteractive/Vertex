@@ -8,6 +8,11 @@ using Vertex.Server.History;
 
 namespace Vertex.Server.Branches
 {
+    /// <summary>
+    /// A deleted branch, and whether the project went with it (it was the project's default and last branch).
+    /// </summary>
+    public sealed record BranchDeletion(VBranch Branch, bool ProjectDeleted);
+
     public class BranchesRepository
     {
         /// <summary>Every column of a branch, in <see cref="VBranch"/>'s constructor order.</summary>
@@ -151,50 +156,113 @@ namespace Vertex.Server.Branches
         }
 
         /// <summary>
-        /// Deletes a branch by name.
+        /// Deletes a branch by name. The project's default branch (<c>projects.default_branch_id</c>, usually main) can
+        /// only go while it's the last branch, and deleting it deletes the whole project: its history, access grants,
+        /// locks and events. Content chunks stay in storage, since other projects may share them.
         /// </summary>
-        /// <returns>The deleted branch, or null when it doesn't exist.</returns>
-        /// <exception cref="InvalidOperationException">Other branches were created from it, or merge into it.</exception>
-        public async Task<VBranch?> DeleteBranchAsync(Guid projectId, string name, CancellationToken cancellationToken)
+        /// <returns>What was deleted, or null when the branch doesn't exist.</returns>
+        /// <exception cref="InvalidOperationException">It's the default branch and others remain, other branches were
+        /// created from it or merge into it, or another project takes its files from it.</exception>
+        public async Task<BranchDeletion?> DeleteBranchAsync(Guid projectId, string name, CancellationToken cancellationToken)
         {
             await using NpgsqlConnection connection = _database.CreateConnection();
-            string sql = $"DELETE FROM branches.branches WHERE project_id = @ProjectId AND name = @Name RETURNING {Columns};";
+            await connection.OpenAsync(cancellationToken);
 
             VBranch? branch;
-            try
+            string projectName;
+            bool projectDeleted;
+            await using (NpgsqlTransaction transaction = await connection.BeginTransactionAsync(cancellationToken))
             {
-                branch = await connection.QuerySingleOrDefaultAsync<VBranch>(new CommandDefinition(sql, new { ProjectId = projectId, Name = name }, cancellationToken: cancellationToken));
-            }
-            catch (PostgresException ex) when (ex.SqlState == PostgresErrorCodes.ForeignKeyViolation && ex.ConstraintName == "fk_branches_merge_to")
-            {
-                const string sourceSql = "SELECT s.name FROM branches.branches s JOIN branches.branches t ON t.id = s.merge_to " +
-                                         "WHERE t.project_id = @ProjectId AND t.name = @Name ORDER BY s.name LIMIT 1;";
-                string source = await connection.ExecuteScalarAsync<string?>(new CommandDefinition(sourceSql, new { ProjectId = projectId, Name = name }, cancellationToken: cancellationToken))
-                                ?? "Another branch";
-                throw new InvalidOperationException($"'{source}' auto-merges into '{name}'. Run 'vx branch {source} --merge-to none' first.", ex);
-            }
-            catch (PostgresException ex) when (ex.SqlState == PostgresErrorCodes.ForeignKeyViolation && ex.ConstraintName == "fk_upstreams_upstream")
-            {
-                const string downstreamSql = "SELECT p.name || '/' || d.name FROM branches.upstreams u JOIN branches.branches d ON d.id = u.branch_id " +
-                                             "JOIN projects.projects p ON p.id = d.project_id JOIN branches.branches t ON t.id = u.upstream_id " +
-                                             "WHERE t.project_id = @ProjectId AND t.name = @Name ORDER BY 1 LIMIT 1;";
-                string downstream = await connection.ExecuteScalarAsync<string?>(new CommandDefinition(downstreamSql, new { ProjectId = projectId, Name = name },
-                    cancellationToken: cancellationToken)) ?? "Another project";
-                throw new InvalidOperationException($"{downstream} takes its files from '{name}'. Run 'vx upstream clear' in a workspace of {downstream} first.", ex);
-            }
-            catch (PostgresException ex) when (ex.SqlState == PostgresErrorCodes.ForeignKeyViolation)
-            {
-                throw new InvalidOperationException($"Branch '{name}' has child branches.", ex);
+                try
+                {
+                    // The counters row first, in the order submits and branch creation take it. Then the project row
+                    // itself: a new branch's insert needs a key-share lock on it, so no branch appears between the
+                    // "is it the last one" check and the delete.
+                    await connection.ExecuteAsync(new CommandDefinition(LockSql, new { ProjectId = projectId }, transaction, cancellationToken: cancellationToken));
+                    const string projectSql = "SELECT name, default_branch_id FROM projects.projects WHERE id = @ProjectId FOR UPDATE;";
+                    (string Name, Guid? DefaultBranchId) project = await connection.QuerySingleOrDefaultAsync<(string, Guid?)>(
+                        new CommandDefinition(projectSql, new { ProjectId = projectId }, transaction, cancellationToken: cancellationToken));
+                    if (project.Name is null) return null;
+                    projectName = project.Name;
+
+                    const string branchSql = $"SELECT {Columns} FROM branches.branches WHERE project_id = @ProjectId AND name = @Name;";
+                    branch = await connection.QuerySingleOrDefaultAsync<VBranch>(new CommandDefinition(branchSql, new { ProjectId = projectId, Name = name }, transaction,
+                        cancellationToken: cancellationToken));
+                    if (branch is null) return null;
+
+                    projectDeleted = branch.Id == project.DefaultBranchId;
+                    if (projectDeleted)
+                    {
+                        const string othersSql = "SELECT name FROM branches.branches WHERE project_id = @ProjectId AND id <> @Id ORDER BY name;";
+                        List<string> others = (await connection.QueryAsync<string>(new CommandDefinition(othersSql, new { ProjectId = projectId, branch.Id }, transaction,
+                            cancellationToken: cancellationToken))).ToList();
+                        if (others.Count > 0)
+                        {
+                            const int listed = 5;
+                            string names = string.Join(", ", others.Take(listed)) + (others.Count > listed ? $" and {others.Count - listed} more" : "");
+                            throw new InvalidOperationException($"'{branch.Name}' is the default branch of '{project.Name}'. Delete its other branches first: {names}.");
+                        }
+
+                        // Cascades to the branch and everything under the project.
+                        await connection.ExecuteAsync(new CommandDefinition("DELETE FROM projects.projects WHERE id = @ProjectId;", new { ProjectId = projectId }, transaction,
+                            cancellationToken: cancellationToken));
+                    }
+                    else
+                    {
+                        await connection.ExecuteAsync(new CommandDefinition("DELETE FROM branches.branches WHERE id = @Id;", new { branch.Id }, transaction,
+                            cancellationToken: cancellationToken));
+                    }
+
+                    await transaction.CommitAsync(cancellationToken);
+                }
+                catch (PostgresException ex) when (ex.SqlState == PostgresErrorCodes.ForeignKeyViolation)
+                {
+                    // The failed statement aborted the transaction; explain the conflict outside it.
+                    await transaction.RollbackAsync(cancellationToken);
+                    throw await DescribeConflictAsync(connection, projectId, name, ex, cancellationToken);
+                }
             }
 
             // Includes the existence check every revision and lock call makes, so workspaces on it fail at once.
-            if (branch is not null)
+            await _dapper.InvalidateAsync(CacheKeys.BranchById(projectId, branch.Id), CacheKeys.BranchByName(projectId, branch.Name),
+                CacheKeys.BranchList(projectId), CacheKeys.BranchExists(projectId, branch.Id));
+            if (projectDeleted)
             {
-                await _dapper.InvalidateAsync(CacheKeys.BranchById(projectId, branch.Id), CacheKeys.BranchByName(projectId, branch.Name),
-                    CacheKeys.BranchList(projectId), CacheKeys.BranchExists(projectId, branch.Id));
+                await _dapper.InvalidateAsync(CacheKeys.ProjectById(projectId), CacheKeys.ProjectByName(projectName));
+                await _dapper.BumpAsync(CacheKeys.ProjectListGeneration, CacheKeys.ProjectAccessGeneration(projectId));
             }
 
-            return branch;
+            return new BranchDeletion(branch, projectDeleted);
+        }
+
+        /// <summary>
+        /// Says which dependency stopped a branch (or project) delete, naming the command that clears it.
+        /// </summary>
+        private static async Task<InvalidOperationException> DescribeConflictAsync(NpgsqlConnection connection, Guid projectId, string name, PostgresException ex,
+            CancellationToken cancellationToken)
+        {
+            switch (ex.ConstraintName)
+            {
+                case "fk_branches_merge_to":
+                {
+                    const string sourceSql = "SELECT s.name FROM branches.branches s JOIN branches.branches t ON t.id = s.merge_to " +
+                                             "WHERE t.project_id = @ProjectId AND t.name = @Name ORDER BY s.name LIMIT 1;";
+                    string source = await connection.ExecuteScalarAsync<string?>(new CommandDefinition(sourceSql, new { ProjectId = projectId, Name = name }, cancellationToken: cancellationToken))
+                                    ?? "Another branch";
+                    return new InvalidOperationException($"'{source}' auto-merges into '{name}'. Run 'vx branch {source} --merge-to none' first.", ex);
+                }
+                case "fk_upstreams_upstream":
+                {
+                    const string downstreamSql = "SELECT p.name || '/' || d.name FROM branches.upstreams u JOIN branches.branches d ON d.id = u.branch_id " +
+                                                 "JOIN projects.projects p ON p.id = d.project_id JOIN branches.branches t ON t.id = u.upstream_id " +
+                                                 "WHERE t.project_id = @ProjectId AND t.name = @Name ORDER BY 1 LIMIT 1;";
+                    string downstream = await connection.ExecuteScalarAsync<string?>(new CommandDefinition(downstreamSql, new { ProjectId = projectId, Name = name },
+                        cancellationToken: cancellationToken)) ?? "Another project";
+                    return new InvalidOperationException($"{downstream} takes its files from '{name}'. Run 'vx upstream clear' in a workspace of {downstream} first.", ex);
+                }
+                default:
+                    return new InvalidOperationException($"Branch '{name}' has child branches.", ex);
+            }
         }
 
         public async Task<IReadOnlyList<VBranch>> ListBranchesAsync(Guid projectId, CancellationToken cancellationToken)

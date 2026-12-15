@@ -1,4 +1,4 @@
-// Copyright 2026 Entex Interactive
+﻿// Copyright 2026 Entex Interactive
 
 using System.Diagnostics;
 using Vertex.Server.Telemetry;
@@ -33,6 +33,12 @@ namespace Vertex.Server.Storage
         /// A manifest written before the content index existed, or null. New manifests are only in the index.
         /// </summary>
         Task<FileManifest?> GetManifestAsync(string fileId, CancellationToken cancellationToken);
+
+        /// <summary>
+        /// Deletes chunks (garbage collection only). Chunks that aren't stored are skipped.
+        /// </summary>
+        /// <exception cref="IOException">Some chunks couldn't be deleted; the message names how many and why.</exception>
+        Task DeleteChunksAsync(IReadOnlyList<byte[]> ids, CancellationToken cancellationToken);
     }
 
     /// <summary>
@@ -97,6 +103,18 @@ namespace Vertex.Server.Storage
             catch (AmazonS3Exception exception) when (IsNotFound(exception))
             {
                 return null;
+            }
+        }
+
+        public async Task DeleteChunksAsync(IReadOnlyList<byte[]> ids, CancellationToken cancellationToken)
+        {
+            // S3 takes at most 1,000 keys per DeleteObjects call, and deleting a key that doesn't exist succeeds.
+            foreach (byte[][] batch in ids.Chunk(1000))
+            {
+                DeleteObjectsRequest request = new() { BucketName = _bucket, Quiet = true, Objects = batch.Select(id => new KeyVersion { Key = ChunkKey(id) }).ToList() };
+                DeleteObjectsResponse response = await TimedAsync("delete_chunks", () => _s3.DeleteObjectsAsync(request, cancellationToken));
+                if (response.DeleteErrors is { Count: > 0 } errors)
+                    throw new IOException($"S3 refused to delete {errors.Count} of {batch.Length} chunk(s): {errors[0].Code} {errors[0].Message}");
             }
         }
 

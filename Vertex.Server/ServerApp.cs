@@ -92,6 +92,7 @@ namespace Vertex.Server
             builder.Services.AddSingleton<IContentStore, S3ContentStore>();
             builder.Services.AddSingleton<TransferBudget>();
             builder.Services.AddSingleton<FilesRepository>();
+            builder.Services.AddHostedService<GarbageCollector>();
 
             // Loaded up front so a bad certificate or key stops the server with a clear message, not at the first handshake.
             TlsCertificateSelector? certificates = settings.UseTls ? TlsCertificateSelector.Load(settings.TlsCertificates) : null;
