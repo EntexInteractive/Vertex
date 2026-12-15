@@ -282,6 +282,15 @@ namespace Vertex.Server
                 return;
             }
 
+            // 'VertexServer migrate' only brings the schema up to date, for upgrading ahead of a rollout and for the
+            // migration check in CI.
+            if (args is ["migrate"])
+            {
+                Log.Information("Database schema is up to date");
+                await Log.CloseAndFlushAsync();
+                return;
+            }
+
             // Configure the HTTP request pipeline.
             if (app.Environment.IsDevelopment())
             {
