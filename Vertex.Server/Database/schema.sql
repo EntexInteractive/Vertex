@@ -1,8 +1,14 @@
--- Initial Vertex schema. The server applies migrations at startup (Database/DatabaseMigrator.cs).
+-- The whole Vertex database schema. The server runs this file at startup whenever its content has changed since the
+-- database last ran it (Database/DatabaseMigrator.cs), in one transaction, so a fresh database and an existing one
+-- both end up with exactly this schema. Releases need no extra step.
 --
--- This one stays idempotent (IF NOT EXISTS) because it also runs against databases created before migrations existed,
--- when this file was applied by hand as schema.sql; it adopts them without touching their data. Later migrations run
--- exactly once and don't need to be idempotent.
+-- Because it runs again on every change, every statement must be safe to re-run: CREATE ... IF NOT EXISTS,
+-- ADD COLUMN IF NOT EXISTS, DROP ... IF EXISTS, guarded UPDATEs. To add a column to an existing table, append an
+-- ALTER TABLE ... ADD COLUMN IF NOT EXISTS below its CREATE TABLE (or at the end), never a new line inside the
+-- CREATE TABLE: existing databases skip a CREATE TABLE they already have. CI upgrades a database made by the last
+-- release and checks it matches a fresh one, which catches that mistake. Drop a column or table one release after the
+-- code stops using it, so the previous server version still works if a release is rolled back.
+-- Timestamps are BIGINT Unix milliseconds.
 --
 -- Tables are created in dependency order (tokens and group members reference users, branches and access reference
 -- projects).
@@ -338,3 +344,39 @@ CREATE INDEX IF NOT EXISTS idx_branches_merge_to ON branches.branches (merge_to)
 -- Projects have no visibility: access comes only from grants (and the server-admin flag). Projects that were
 -- 'internal' are no longer readable without a grant; grant read to a group where that's wanted.
 ALTER TABLE projects.projects DROP COLUMN IF EXISTS visibility;
+
+-- Upstreams: a branch can take its files from a branch of another project, the way a game takes a studio engine
+-- (vx init --upstream UE5/release). The game's branch holds its own copy of the upstream's files (metadata only: content
+-- is shared), takes new upstream revisions with vx merge upstream and sends its fixes back with vx merge --into upstream.
+-- paths: what the upstream owns, the prefixes ('Engine/') or files a merge back up is limited to, so the game's own
+-- files never go up; NULL means the upstream's current top-level folders and files. read_only: submits to those paths
+-- are refused on this branch. A branch made from one inherits its upstreams. An upstream with downstreams can't be deleted.
+CREATE TABLE IF NOT EXISTS branches.upstreams
+(
+    branch_id   UUID    NOT NULL,
+    upstream_id UUID    NOT NULL,
+    paths       TEXT[]  NULL,
+    read_only   BOOLEAN NOT NULL DEFAULT FALSE,
+    created_at  BIGINT  NOT NULL,
+
+    CONSTRAINT pk_upstreams PRIMARY KEY (branch_id, upstream_id),
+    CONSTRAINT fk_upstreams_branch FOREIGN KEY (branch_id) REFERENCES branches.branches (id) ON DELETE CASCADE,
+    CONSTRAINT fk_upstreams_upstream FOREIGN KEY (upstream_id) REFERENCES branches.branches (id) ON DELETE NO ACTION,
+    CONSTRAINT chk_upstreams_not_self CHECK (branch_id <> upstream_id)
+);
+
+CREATE INDEX IF NOT EXISTS idx_upstreams_upstream_id ON branches.upstreams (upstream_id);
+
+-- Merges between a branch and its upstream (in either direction) also record the two revisions they leave in step:
+-- upstream_revision, the upstream's state the downstream has taken in (the base of the next merge between them, read
+-- from the upstream's history), and downstream_revision, the downstream's revision at that point (so a branch made
+-- from the downstream at or after it inherits the same base). Both NULL for merges within a project.
+ALTER TABLE revisions.merges ADD COLUMN IF NOT EXISTS upstream_revision BIGINT NULL;
+ALTER TABLE revisions.merges ADD COLUMN IF NOT EXISTS downstream_revision BIGINT NULL;
+
+-- Service accounts: users for programs such as vertex-mirror (vx service create <name>). They have no password, can't
+-- be server admins, and get access through ordinary grants. Their tokens don't expire from disuse
+-- (expires_when_idle = FALSE, expires_at = the largest BIGINT) and last until revoked; an older server reading such a
+-- token just slides its expiry like any other.
+ALTER TABLE auth.users ADD COLUMN IF NOT EXISTS is_service BOOLEAN NOT NULL DEFAULT FALSE;
+ALTER TABLE auth.tokens ADD COLUMN IF NOT EXISTS expires_when_idle BOOLEAN NOT NULL DEFAULT TRUE;
