@@ -1,6 +1,7 @@
-// Copyright 2026 Entex Interactive
+﻿// Copyright 2026 Entex Interactive
 
 using System.Buffers;
+using System.Diagnostics;
 using Google.Protobuf;
 using Grpc.Core;
 using Vertex.Core.Net;
@@ -88,6 +89,12 @@ namespace Vertex.Server.FileServices
                 return (id, chunk);
             }).ToArray();
 
+            // A chunk whose S3 object garbage collection is deleting can't be stored until that's done: the delete could
+            // remove the object this call writes.
+            long started = Stopwatch.GetTimestamp();
+            HashSet<string> deleting = await _files.GetDeletingChunksAsync(chunks.Select(c => c.Id).ToArray(), context.CancellationToken);
+            if (deleting.Count > 0) throw BeingCollected();
+
             // The pod-wide budget bounds decompression buffers across all concurrent uploads. A normal call holds at most
             // one maximum-size chunk of raw data, so one slot covers all of it and its chunks go to S3 together; an
             // oversized call takes a slot per chunk.
@@ -105,8 +112,12 @@ namespace Vertex.Server.FileServices
                 });
             }
 
-            // Indexed only once every chunk of the call is in S3, all in one commit.
-            await _files.AddChunksAsync(chunks.Select(c => (c.Id, c.Chunk.Size)).ToArray(), context.CancellationToken);
+            // Indexed only once every chunk of the call is in S3, all in one commit. A call that took longer than the
+            // collector waits between marking chunks for deletion and deleting them could have checked before a mark and
+            // written its objects before the delete, so it isn't indexed; nor are chunks marked since the check.
+            if (Stopwatch.GetElapsedTime(started) > GarbageCollector.MaximumUploadTime)
+                throw new RpcException(new Status(StatusCode.Unavailable, "The upload took too long to be recorded safely."));
+            if ((await _files.AddChunksAsync(chunks.Select(c => (c.Id, c.Chunk.Size)).ToArray(), context.CancellationToken)).Count > 0) throw BeingCollected();
 
             long received = chunks.Sum(c => (long)c.Chunk.Data.Length);
             VertexMetrics.BytesReceived.Add(received);
@@ -260,6 +271,12 @@ namespace Vertex.Server.FileServices
         private static RpcException TooMany(string what)
         {
             return new RpcException(new Status(StatusCode.InvalidArgument, $"Too many {what} in one request."));
+        }
+
+        private static RpcException BeingCollected()
+        {
+            return new RpcException(new Status(StatusCode.Unavailable,
+                "Some of this content is being removed by garbage collection right now, which takes a few minutes."));
         }
     }
 }

@@ -1,4 +1,4 @@
-// Copyright 2026 Entex Interactive
+﻿// Copyright 2026 Entex Interactive
 
 using System.Diagnostics;
 using System.Diagnostics.Metrics;
@@ -125,6 +125,29 @@ namespace Vertex.Server.Telemetry
 
         /// <summary>Existence checks answered from memory instead of the content index, tagged <c>result</c> = hit or miss.</summary>
         public static readonly Counter<long> StorageCache = Meter.CreateCounter<long>("vertex.storage.cache", "{lookup}", "Existence checks answered from memory (hit) or the content index (miss).");
+
+        // ---- Garbage collection: content no revision references, condemned and later deleted.
+
+        /// <summary>Bucket boundaries for garbage collection runs: 1 s to 6 h.</summary>
+        private static readonly InstrumentAdvice<double> RunSeconds = new()
+        {
+            HistogramBucketBoundaries = [1, 10, 60, 300, 600, 1_800, 3_600, 10_800, 21_600]
+        };
+
+        /// <summary>Garbage collection runs, tagged <c>result</c> = ok or failed.</summary>
+        public static readonly Counter<long> GcRuns = Meter.CreateCounter<long>("vertex.gc.runs", "{run}", "Garbage collection runs, by result.");
+
+        /// <summary>Chunks garbage collection deleted from S3.</summary>
+        public static readonly Counter<long> GcChunksDeleted = Meter.CreateCounter<long>("vertex.gc.chunks.deleted", "{chunk}", "Chunks garbage collection deleted.");
+
+        /// <summary>Manifests garbage collection deleted.</summary>
+        public static readonly Counter<long> GcManifestsDeleted = Meter.CreateCounter<long>("vertex.gc.manifests.deleted", "{manifest}", "Manifests garbage collection deleted.");
+
+        /// <summary>Raw bytes of the chunks garbage collection deleted (S3 held them zstd-compressed, so less is freed there).</summary>
+        public static readonly Counter<long> GcBytesFreed = Meter.CreateCounter<long>("vertex.gc.freed", "By", "Raw bytes of the chunks garbage collection deleted.");
+
+        /// <summary>How long a garbage collection run took, including its wait before deleting.</summary>
+        public static readonly Histogram<double> GcDuration = Meter.CreateHistogram("vertex.gc.duration", "s", "Garbage collection run duration.", advice: RunSeconds);
 
         /// <summary>HybridCache lookups, tagged <c>result</c> = hit or miss and <c>category</c> (key prefix).</summary>
         public static readonly Counter<long> CacheLookups = Meter.CreateCounter<long>("vertex.cache.lookups", "{lookup}", "HybridCache lookups answered from memory or Redis (hit) or the factory (miss).");

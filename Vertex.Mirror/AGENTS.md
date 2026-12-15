@@ -1,8 +1,8 @@
 # Vertex.Mirror
 
 `VertexMirror`, a hosted service (Docker, systemd, Windows Service) that keeps Vertex branches in step with git
-repositories and/or Perforce depot paths, both ways, as many as its `config.yml` lists. User docs:
-`docs/tools/mirroring.md`. See the root AGENTS.md for project-wide rules.
+repositories and/or Perforce depot paths, both ways, as many as its `config.yml` lists. User docs: the wiki's
+`tools/mirroring.md`. See the root AGENTS.md for project-wide rules.
 
 ```sh
 # against the local compose stack, with a service token from 'vx service create vertex-mirror --server http://127.0.0.1:5000'.

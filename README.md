@@ -38,7 +38,7 @@ Submitted revisions are held for review, built, and then, if a build fails, Vert
 | :--- | :--- | :--- |
 | Source Control | 🟨 Beta | Centralized version control with branches, revisions, and merging. Complete synchronization, conflict resolution, and file locking. |
 | Branch Automation | 🟧 Experimental | Automated branch integration and change propagation, similar to Epic Games' Robomerge. |
-| Content-Addressable Storage | 🟧 Experimental | SHA-256 addressing, file chunking, deduplication, and Zstandard compression. Improve integrity verification and garbage collection. |
+| Content-Addressable Storage | 🟧 Experimental | SHA-256 addressing, file chunking, deduplication, Zstandard compression, and weekly garbage collection of unreferenced content. Improve integrity verification. |
 | File Transfers | 🟧 Experimental | gRPC-based uploads and downloads with S3-compatible storage. Improve performance, reliability, and the ability to resume transfers. |
 | Command-Line Interface | 🟧 Experimental | Core `vx` commands for interacting with Vertex. Expand repository management and source-control workflows. |
 | Web Dashboard | 🟥 Early | Centralized project management, administration, and monitoring. |
@@ -66,7 +66,7 @@ cd Vertex
 docker compose up -d --build
 ```
 
-Install `vx` on Linux and macOS (on Windows, download `vx-win-x64.zip` from [Releases](https://github.com/EntexInteractive/Vertex/releases), or [build it](docs/getting-started.md#2-install-vx)):
+Install `vx` on Linux and macOS (on Windows, download `vx-win-x64.zip` from [Releases](https://github.com/EntexInteractive/Vertex/releases), or [build it](https://github.com/EntexInteractive/Vertex/wiki/getting-started#2-install-vx)):
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/EntexInteractive/Vertex/main/install.sh | bash
@@ -88,19 +88,19 @@ To get an existing project into a folder, run `vx clone <project>` inside it. Ru
 
 ## Documentation
 
-The full documentation is in [`docs/`](docs/README.md):
+The full documentation is in the [wiki](https://github.com/EntexInteractive/Vertex/wiki):
 
-- **Using Vertex:** [Getting started](docs/getting-started.md), [Concepts](docs/concepts.md),
-  [Command reference](docs/commands.md), [File locking](docs/locking.md),
-  [Branching and merging](docs/branching-and-merging.md), [Ignore rules](docs/ignore-rules.md),
-  [Users and permissions](docs/permissions.md), [Best practices](docs/best-practices.md)
-- **Running a server:** [Deploying](docs/server/deployment.md), [Configuration](docs/server/configuration.md),
-  [Monitoring](docs/server/monitoring.md), [Performance tuning](docs/server/performance.md)
-- **Tools:** [Benchmarking with vx-bench](docs/tools/benchmarking.md),
-  [Mirroring to and from git or Perforce](docs/tools/mirroring.md)
-- **How Vertex works:** [Architecture](docs/internals/architecture.md), [Storage](docs/internals/storage.md),
-  [Workspaces](docs/internals/workspaces.md), [History and revisions](docs/internals/history.md),
-  [Events](docs/internals/events.md), [Caching](docs/internals/caching.md)
+- **Using Vertex:** [Getting started](https://github.com/EntexInteractive/Vertex/wiki/getting-started), [Concepts](https://github.com/EntexInteractive/Vertex/wiki/concepts),
+  [Command reference](https://github.com/EntexInteractive/Vertex/wiki/commands), [File locking](https://github.com/EntexInteractive/Vertex/wiki/locking),
+  [Branching and merging](https://github.com/EntexInteractive/Vertex/wiki/branching-and-merging), [Ignore rules](https://github.com/EntexInteractive/Vertex/wiki/ignore-rules),
+  [Users and permissions](https://github.com/EntexInteractive/Vertex/wiki/permissions), [Best practices](https://github.com/EntexInteractive/Vertex/wiki/best-practices)
+- **Running a server:** [Deploying](https://github.com/EntexInteractive/Vertex/wiki/deployment), [Configuration](https://github.com/EntexInteractive/Vertex/wiki/configuration),
+  [Monitoring](https://github.com/EntexInteractive/Vertex/wiki/monitoring), [Performance tuning](https://github.com/EntexInteractive/Vertex/wiki/performance)
+- **Tools:** [Benchmarking with vx-bench](https://github.com/EntexInteractive/Vertex/wiki/benchmarking),
+  [Mirroring to and from git or Perforce](https://github.com/EntexInteractive/Vertex/wiki/mirroring)
+- **How Vertex works:** [Architecture](https://github.com/EntexInteractive/Vertex/wiki/architecture), [Storage](https://github.com/EntexInteractive/Vertex/wiki/storage),
+  [Workspaces](https://github.com/EntexInteractive/Vertex/wiki/workspaces), [History and revisions](https://github.com/EntexInteractive/Vertex/wiki/history),
+  [Events](https://github.com/EntexInteractive/Vertex/wiki/events), [Caching](https://github.com/EntexInteractive/Vertex/wiki/caching)
 
 ### Mirroring to and from git or Perforce
 
@@ -113,7 +113,7 @@ Windows Service, logs in with a `vx service` account and, on GitHub, pushes as i
 docker compose --profile mirror up -d --build   # then fill in mirror/config.yml
 ```
 
-See [Mirroring to and from git or Perforce](docs/tools/mirroring.md).
+See [Mirroring to and from git or Perforce](https://github.com/EntexInteractive/Vertex/wiki/mirroring).
 
 ## Contributing
 
