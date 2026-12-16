@@ -93,7 +93,7 @@ namespace Vertex.Cli
                     }
                     finally
                     {
-                        // 'vx checkout' moves the workspace to another branch: watch that one from now on.
+                        // 'vx switch' moves the workspace to another branch: watch that one from now on.
                         if (CurrentBranchId() != monitoredBranch)
                         {
                             if (monitor is not null) await monitor.DisposeAsync();

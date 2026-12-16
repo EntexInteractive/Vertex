@@ -3,6 +3,7 @@
 using System.ComponentModel;
 using System.Diagnostics;
 using Vertex.Cli.Files;
+using Vertex.Cli.Net;
 using Vertex.Core.Client.Workspaces;
 using Vertex.Core.Data;
 using Vertex.Core.Net.Interfaces;
@@ -39,30 +40,10 @@ namespace Vertex.Cli.Workspaces
         public override async Task<int> ExecuteAsync(CommandContext context, CloneSettings settings, CancellationToken cancellationToken)
         {
             Stopwatch timer = Stopwatch.StartNew();
-            using ProjectInterface projects = new(settings.ServerAddress, settings.Token);
-            ServerResult<VProject> projectResult = await projects.GetProjectByNameAsync(settings.Project, cancellationToken);
-            if (!projectResult.IsSuccessStatusCode)
-            {
-                AnsiConsole.MarkupLine(projectResult.StatusCode == 404
-                    ? $"[red]Project '{Markup.Escape(settings.Project)}' does not exist. Use 'vx init' to create it.[/]"
-                    : $"[red]Could not get the project: {Markup.Escape(projectResult.Exception?.Message ?? "Unknown error")}[/]");
+            (VProject Project, VBranch Branch)? found = await FindAsync(settings, settings.Project, settings.Branch, cancellationToken);
+            if (found is null) return 1;
+            (VProject project, VBranch branch) = found.Value;
 
-                return 1;
-            }
-
-            VProject project = projectResult.Data!;
-            using BranchInterface branches = new(settings.ServerAddress, settings.Token);
-            ServerResult<VBranch> branchResult = await branches.GetBranchByNameAsync(project.Id, settings.Branch, cancellationToken);
-            if (!branchResult.IsSuccessStatusCode)
-            {
-                AnsiConsole.MarkupLine(branchResult.StatusCode == 404
-                    ? $"[red]Project '{Markup.Escape(project.Name)}' has no branch '{Markup.Escape(settings.Branch)}'. Run 'vx branch list' in a workspace of it to see them.[/]"
-                    : $"[red]Could not get the branch: {Markup.Escape(branchResult.Exception?.Message ?? "Unknown error")}[/]");
-
-                return 1;
-            }
-
-            VBranch branch = branchResult.Data!;
             string root = Path.TrimEndingDirectorySeparator(Path.GetFullPath(Path.Combine(Directory.GetCurrentDirectory(), project.Name)));
 
             // Cloning again into a folder already cloned from this branch just finishes the download.
@@ -79,7 +60,7 @@ namespace Vertex.Cli.Workspaces
 
                 if (workspace.Config.BranchId != branch.Id)
                 {
-                    AnsiConsole.MarkupLine($"[red]'{Markup.Escape(workspace.Root)}' is already a workspace of {Markup.Escape(project.Name)} on branch '{Markup.Escape(workspace.Config.Branch ?? "?")}'. Run 'vx checkout {Markup.Escape(branch.Name)}' in it to switch.[/]");
+                    AnsiConsole.MarkupLine($"[red]'{Markup.Escape(workspace.Root)}' is already a workspace of {Markup.Escape(project.Name)} on branch '{Markup.Escape(workspace.Config.Branch ?? "?")}'. Run 'vx switch {Markup.Escape(branch.Name)}' in it to switch.[/]");
                     return 1;
                 }
             }
@@ -129,6 +110,38 @@ namespace Vertex.Cli.Workspaces
             WorkspaceSync.PrintTransfer(outcome, timer);
             WorkspaceSync.PrintConflicts(workspace, outcome.Conflicts);
             return outcome.Conflicts.Count == 0 ? 0 : 1;
+        }
+
+        /// <summary>
+        /// Looks up a project and one of its branches by name, for <c>vx clone</c> and <c>vx fetch</c>.
+        /// </summary>
+        /// <returns>The project and branch, or null after printing why not.</returns>
+        public static async Task<(VProject Project, VBranch Branch)?> FindAsync(NetworkSettings settings, string projectName, string branchName, CancellationToken cancellationToken)
+        {
+            using ProjectInterface projects = new(settings.ServerAddress, settings.Token);
+            ServerResult<VProject> projectResult = await projects.GetProjectByNameAsync(projectName, cancellationToken);
+            if (!projectResult.IsSuccessStatusCode)
+            {
+                AnsiConsole.MarkupLine(projectResult.StatusCode == 404
+                    ? $"[red]Project '{Markup.Escape(projectName)}' does not exist. Use 'vx init' to create it.[/]"
+                    : $"[red]Could not get the project: {Markup.Escape(projectResult.Exception?.Message ?? "Unknown error")}[/]");
+
+                return null;
+            }
+
+            VProject project = projectResult.Data!;
+            using BranchInterface branches = new(settings.ServerAddress, settings.Token);
+            ServerResult<VBranch> branchResult = await branches.GetBranchByNameAsync(project.Id, branchName, cancellationToken);
+            if (!branchResult.IsSuccessStatusCode)
+            {
+                AnsiConsole.MarkupLine(branchResult.StatusCode == 404
+                    ? $"[red]Project '{Markup.Escape(project.Name)}' has no branch '{Markup.Escape(branchName)}'. Run 'vx branch list' in a workspace of it to see them.[/]"
+                    : $"[red]Could not get the branch: {Markup.Escape(branchResult.Exception?.Message ?? "Unknown error")}[/]");
+
+                return null;
+            }
+
+            return (project, branchResult.Data!);
         }
     }
 }

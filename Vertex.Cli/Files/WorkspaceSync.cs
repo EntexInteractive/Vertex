@@ -22,7 +22,7 @@ namespace Vertex.Cli.Files
     }
 
     /// <summary>
-    /// Brings a workspace's files to a revision of its branch, for <c>vx sync</c> and <c>vx checkout</c>. Files
+    /// Brings a workspace's files to a revision of its branch, for <c>vx sync</c> and <c>vx switch</c>. Files
     /// changed locally are never overwritten; they come back as conflicts.
     /// </summary>
     public static class WorkspaceSync
