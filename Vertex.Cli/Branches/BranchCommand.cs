@@ -264,7 +264,7 @@ namespace Vertex.Cli.Branches
                 ? " with no files"
                 : $" from [purple]{Markup.Escape(parentName)}[/]{(created.BaseRevision > 0 ? $" at [purple]#{created.BaseRevision}[/]" : "")}";
             string merges = target is null ? "" : $", auto-merging into [purple]{Markup.Escape(target.Name)}[/]";
-            AnsiConsole.MarkupLine($"Created branch [purple]{Markup.Escape(created.Name)}[/]{from}{merges}. Run 'vx checkout {Markup.Escape(created.Name)}' to switch to it.");
+            AnsiConsole.MarkupLine($"Created branch [purple]{Markup.Escape(created.Name)}[/]{from}{merges}. Run 'vx switch {Markup.Escape(created.Name)}' to switch to it.");
             return 0;
         }
 

@@ -85,7 +85,7 @@ vx fetch             # lists what others submitted, without downloading anything
 vx sync              # gets what others submitted
 ```
 
-To get an existing project into a folder, run `vx clone <project>` inside it. Run `vx` with no command to keep a session open that locks files as you save them.
+To get an existing project into a folder, run `vx clone <project>` inside it, or `vx fetch` in a folder named after the project to link it without downloading any files. Run `vx` with no command to keep a session open that locks files as you save them.
 
 ## Documentation
 

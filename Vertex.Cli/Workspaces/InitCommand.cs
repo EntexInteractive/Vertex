@@ -94,7 +94,7 @@ namespace Vertex.Cli.Workspaces
 
             if (result.StatusCode == 409)
             {
-                AnsiConsole.MarkupLine($"[red]Project '{Markup.Escape(projectName)}' already exists. Use 'vx clone {Markup.Escape(projectName)}' to get its files here.[/]");
+                AnsiConsole.MarkupLine($"[red]Project '{Markup.Escape(projectName)}' already exists. Use 'vx clone {Markup.Escape(projectName)}' to get its files, or 'vx fetch' to link this folder without downloading.[/]");
                 return 1;
             }
 

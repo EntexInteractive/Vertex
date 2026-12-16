@@ -10,7 +10,7 @@ using Vertex.Core.Net.Results;
 
 namespace Vertex.Cli.Branches
 {
-    public sealed class CheckoutSettings : WorkspaceSettings
+    public sealed class SwitchSettings : WorkspaceSettings
     {
         [CommandArgument(0, "<branch>")]
         [Description("The branch to switch the workspace to.")]
@@ -27,12 +27,12 @@ namespace Vertex.Cli.Branches
     /// way, the workspace is already on the new branch and <c>vx sync</c> finishes the job (a sync from revision 0
     /// lists every file and removes the rest).
     /// </remarks>
-    public sealed class CheckoutCommand : AsyncCommand<CheckoutSettings>
+    public sealed class SwitchCommand : AsyncCommand<SwitchSettings>
     {
         /// <summary>Changed files listed before "and N more".</summary>
         private const int ListedChanges = 10;
 
-        public override async Task<int> ExecuteAsync(CommandContext context, CheckoutSettings settings, CancellationToken cancellationToken)
+        public override async Task<int> ExecuteAsync(CommandContext context, SwitchSettings settings, CancellationToken cancellationToken)
         {
             Stopwatch timer = Stopwatch.StartNew();
             LinkedWorkspace linked = LinkedWorkspace.FromCurrentDirectory();
