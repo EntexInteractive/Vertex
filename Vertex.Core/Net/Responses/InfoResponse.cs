@@ -8,7 +8,7 @@ namespace Vertex.Core.Net.Responses
     public sealed record InfoResponse
     {
         /// <summary>
-        /// Gets or sets the server address.
+        /// Gets or sets the client's address as the server sees it (taken from X-Forwarded-For behind a trusted proxy).
         /// </summary>
         public string? Address { get; set; }
 
@@ -26,11 +26,6 @@ namespace Vertex.Core.Net.Responses
         /// Gets or sets the server start time.
         /// </summary>
         public DateTime StartTime { get; set; }
-
-        /// <summary>
-        /// Gets or sets the process uptime.
-        /// </summary>
-        public TimeSpan Uptime { get; set; }
 
         /// <summary>
         /// Gets or sets a value indicating whether the connection is encrypted.

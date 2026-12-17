@@ -5,6 +5,7 @@ using System.Globalization;
 using System.Reflection;
 using Newtonsoft.Json.Linq;
 using Spectre.Console;
+using Spectre.Console.Rendering;
 using Vertex.Core.Client.Workspaces;
 using Vertex.Core.Data;
 using Vertex.Core.Net;
@@ -50,30 +51,39 @@ namespace Vertex.Cli.Net
             string? clientBuildTimeUtc = typeof(Program).Assembly.GetCustomAttributes<AssemblyMetadataAttribute>().FirstOrDefault(x => x.Key == "BuildTimeUtc")?.Value;
             DateTime? clientBuild = DateTime.TryParse(clientBuildTimeUtc, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out DateTime parsedClient) ? parsedClient : null;
             DateTime? serverBuild = DateTime.TryParse(info?.BuildTimeUtc, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out DateTime parsedServer) ? parsedServer : null;
+            bool encrypted = Uri.TryCreate(settings.ServerAddress, UriKind.Absolute, out Uri? serverUri) && serverUri.Scheme == Uri.UriSchemeHttps;
             VWorkspace? workspace = VWorkspace.Find(Directory.GetCurrentDirectory());
 
+            Grid grid = new Grid().AddColumn(new GridColumn().Width(20).NoWrap().PadRight(1)).AddColumn(new GridColumn());
+            void Row(string label, string? value) => grid.AddRow(new Text($"{label}:"), new Text(value ?? "Unknown"));
+            
             // Local information (always available)
-            AnsiConsole.WriteLine($"Logged in as: {(info != null ? await GetLoginAsync(settings, cancellationToken) : "Unavailable")}");
-            AnsiConsole.WriteLine($"Working in: {(string.IsNullOrWhiteSpace(workspace?.Config.Project) ? "(no project found; run 'vx init' to create one)" : workspace.Config.Root)}");
-            AnsiConsole.WriteLine($"Current directory: {Directory.GetCurrentDirectory()}");
-            AnsiConsole.WriteLine($"Client address: {info?.Address ?? "Unavailable"}");
-            AnsiConsole.WriteLine($"Client version: {typeof(Program).Assembly.GetName().Version?.ToString() ?? ""} {(clientBuild?.ToLocalTime().ToString("(MM/dd/yyyy)") ?? "")}");
-
+            Row("Logged in as", info != null ? await GetLoginAsync(settings, cancellationToken) : "Unavailable");
+            Row("Working in", string.IsNullOrWhiteSpace(workspace?.Config.Project) ? "(no project found; run 'vx init' to create one)" : workspace.Config.Root);
+            Row("Current directory", Directory.GetCurrentDirectory());
+            Row("Client address", info?.Address ?? "Unavailable");
+            Row("Client version", $"{typeof(Program).Assembly.GetName().Version?.ToString() ?? ""} {(clientBuild?.ToLocalTime().ToString("(MM/dd/yyyy)") ?? "")}");
+            
             // Server information
-            AnsiConsole.WriteLine($"Server address: {settings.ServerAddress}");
+            Row("Server address", settings.ServerAddress);
 
             if (info != null)
             {
-                AnsiConsole.WriteLine($"Server version: {info.Version} {(serverBuild?.ToLocalTime().ToString("(MM/dd/yyyy)") ?? "")}");
-                AnsiConsole.WriteLine($"Server date: {info.Date.ToLocalTime():MM/dd/yyyy HH:mm:ss zzz}");
-                AnsiConsole.WriteLine($"Server uptime: {info.Uptime:g}");
+
+                Row("Server date", info.Date.ToLocalTime().ToString("MM/dd/yyyy HH:mm:ss zzz"));
+                Row("Server version", $"{info.Version} {serverBuild?.ToLocalTime().ToString("(MM/dd/yyyy)") ?? ""}");
+                Row("Server uptime", FormatUptime(info.SystemUptime));
+                Row("Server latency", $"{sw.ElapsedMilliseconds}ms");
             }
             else
             {
-                AnsiConsole.MarkupLine($"[red]Server status: Offline ({serverError ?? "Unknown error"})[/]");
+                grid.AddRow(new Markup("[red]Server status:[/]"), new Markup($"[red]Offline ({Markup.Escape(serverError ?? "Unknown error")})[/]"));
             }
-
-            AnsiConsole.WriteLine($"Server latency: {(info != null ? $"{sw.ElapsedMilliseconds}ms" : "Unavailable")}");
+            
+            Row("Encrypted", info?.Encrypted ?? encrypted ? "Yes" : "No");
+            
+            AnsiConsole.MarkupLine($"[grey]{new string('─', 45)}[/]");
+            AnsiConsole.Write(grid);
             return 0;
         }
 
@@ -96,5 +106,27 @@ namespace Vertex.Cli.Net
                 return $"(login expired; run '{NetworkSettings.LoginCommandFor(settings.ServerAddress)}')";
             }
         }
+
+        /// <summary>
+        /// Writes a titled console section containing labeled rows and an optional footer renderable.
+        /// </summary>
+        /// <param name="title">The section heading displayed above the rows.</param>
+        /// <param name="rows">The label and value pairs to render in a two-column grid. Null values are displayed as <c>Unknown</c>.</param>
+        /// <param name="footer">An optional renderable written after the grid before the trailing blank line.</param>
+        private static void WriteSection(string title, (string Label, string? Value)[] rows, IRenderable? footer = null)
+        {
+            AnsiConsole.MarkupLine($"[bold]{Markup.Escape(title)}[/]");
+            AnsiConsole.MarkupLine($"[grey]{new string('─', 40)}[/]");
+
+            Grid grid = new Grid().AddColumn(new GridColumn().Width(18).NoWrap().PadRight(1)).AddColumn(new GridColumn());
+            foreach ((string label, string? value) in rows) grid.AddRow(new Text($"{label}:"), new Text(value ?? "Unknown"));
+
+            AnsiConsole.Write(grid);
+            if (footer != null) AnsiConsole.Write(footer);
+            AnsiConsole.WriteLine();
+        }
+        
+        // 0d 00h 00m 58s / 62d 23h 14m 07s
+        private static string FormatUptime(TimeSpan span) => $"{(int)span.TotalDays}d {span.Hours:00}h {span.Minutes:00}m {span.Seconds:00}s";
     }
 }
