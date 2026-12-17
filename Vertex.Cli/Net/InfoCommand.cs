@@ -17,15 +17,18 @@ namespace Vertex.Cli.Net
 {
     public sealed class InfoCommand : AsyncCommand<NetworkSettings>
     {
+        Stopwatch _sw = new Stopwatch();
+        
         public override async Task<int> ExecuteAsync(CommandContext context, NetworkSettings settings, CancellationToken cancellationToken)
         {
-            Stopwatch sw = Stopwatch.StartNew();
             InfoResponse? info = null;
             string? serverError = null;
 
             try
             {
                 using ServerInterface server = new(settings.ServerAddress, settings.Token);
+                
+                _sw.Restart();
                 ServerResult<InfoResponse> result = await server.GetInfoAsync(cancellationToken);
 
                 if (result.IsSuccessStatusCode) info = result.Data;
@@ -45,7 +48,7 @@ namespace Vertex.Cli.Net
             }
             finally
             {
-                sw.Stop();
+                _sw.Stop();
             }
 
             string? clientBuildTimeUtc = typeof(Program).Assembly.GetCustomAttributes<AssemblyMetadataAttribute>().FirstOrDefault(x => x.Key == "BuildTimeUtc")?.Value;
@@ -73,7 +76,7 @@ namespace Vertex.Cli.Net
                 Row("Server date", info.Date.ToLocalTime().ToString("MM/dd/yyyy HH:mm:ss zzz"));
                 Row("Server version", $"{info.Version} {serverBuild?.ToLocalTime().ToString("(MM/dd/yyyy)") ?? ""}");
                 Row("Server uptime", FormatUptime(info.SystemUptime));
-                Row("Server latency", $"{sw.ElapsedMilliseconds}ms");
+                Row("Server latency", $"{_sw.ElapsedMilliseconds}ms");
             }
             else
             {
