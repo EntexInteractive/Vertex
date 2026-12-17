@@ -190,7 +190,7 @@ namespace Vertex.Cli.Workspaces
             SyncOutcome outcome;
             try
             {
-                outcome = await WorkspaceSync.RunAsync(linked, index, status, sync, 0, cancellationToken);
+                outcome = await WorkspaceSync.RunAsync(linked, sync.Connection, index, status, 0, ConsoleReporter.Instance, cancellationToken);
             }
             catch (Exception)
             {
@@ -201,8 +201,8 @@ namespace Vertex.Cli.Workspaces
             timer.Stop();
             LockOutput.PrintError(outcome.Locks);
             AnsiConsole.MarkupLine($"Downloaded {outcome.Updated:N0} file(s) at [purple]#{outcome.Head.HeadRevision}[/].");
-            WorkspaceSync.PrintTransfer(outcome, timer);
-            WorkspaceSync.PrintConflicts(workspace, outcome.Conflicts);
+            SyncOutput.PrintTransfer(outcome, timer);
+            SyncOutput.PrintConflicts(workspace, outcome.Conflicts);
             return outcome.Conflicts.Count == 0 ? 0 : 1;
         }
     }

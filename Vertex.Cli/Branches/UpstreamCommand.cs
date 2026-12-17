@@ -4,6 +4,7 @@ using System.ComponentModel;
 using System.Text.Json;
 using Vertex.Cli.Files;
 using Vertex.Cli.Net;
+using Vertex.Core.Client.Workspaces;
 using Vertex.Core.Data;
 using Vertex.Core.Net.Interfaces;
 using Vertex.Core.Net.Results;

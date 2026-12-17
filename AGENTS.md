@@ -28,7 +28,7 @@ Weigh every change against these, in order:
 | `Vertex.Core.Client` | Client-side workspaces: `.vx/` config, SQLite index, scanner, `.vxignore` rules.          |
 | `Vertex.Agent`       | Background device agent (Windows Service / systemd).                                      |
 | `Vertex.Web`         | React + TypeScript + Vite UI, served by the server and embedded in the GUI.               |
-| `Vertex.Gui`         | Photino desktop host for the web UI.                                                      |
+| `Vertex.Gui`         | Photino desktop app: the web UI plus a local API for workspaces, logins and operations.   |
 | `Vertex.Tests`       | `vx-bench`: load benchmarks that drive a real deployment through the client interfaces.    |
 | `Vertex.Mirror`      | `VertexMirror`: hosted two-way mirror between a Vertex branch and git (GitHub App) / p4.   |
 
