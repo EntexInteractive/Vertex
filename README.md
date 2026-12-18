@@ -58,7 +58,7 @@ Submitted revisions are held for review, built, and then, if a build fails, Vert
 
 ## Quick start
 
-You need [Docker](https://docs.docker.com/get-docker/). Start a local server (with PostgreSQL, Redis, and RustFS) on `http://127.0.0.1:5000`:
+You need [Docker](https://docs.docker.com/get-docker/). Start a local server (with PostgreSQL, Redis, and SeaweedFS) on `http://127.0.0.1:5000`:
 
 ```sh
 git clone https://github.com/EntexInteractive/Vertex.git

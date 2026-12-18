@@ -39,7 +39,7 @@ Each project has its own AGENTS.md with details. Read it before changing that pr
 ```sh
 dotnet build Vertex.sln                                  # everything; also builds Vertex.Web via Vertex.React.targets
 docker compose up -d --build                             # full local stack: server on http://127.0.0.1:5000
-docker compose up -d postgres redis rustfs rustfs-init   # dependencies only, to run the server from an IDE
+docker compose up -d postgres redis seaweedfs   # dependencies only, to run the server from an IDE
 ```
 
 The SDK is .NET 10 (pinned in `global.json`). Building `Vertex.Server` or `Vertex.Gui` runs `npm ci` (only when

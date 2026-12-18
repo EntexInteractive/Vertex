@@ -1,7 +1,7 @@
-# Local Vertex stack: the server plus Postgres, Redis and RustFS (S3-compatible storage).
+# Local Vertex stack: the server plus Postgres, Redis and SeaweedFS (S3-compatible storage).
 #
 #   docker compose up -d --build      start everything; the CLI's default http://127.0.0.1:5000 reaches the server
-#   docker compose up -d postgres redis rustfs rustfs-init
+#   docker compose up -d postgres redis seaweedfs
 #                                     only the dependencies, to run the server from your IDE (see README)
 #   docker compose --profile mirror up -d --build
 #                                     also the git/Perforce mirror (fill in mirror/config.yml; see docs/tools/mirroring.md)
@@ -11,10 +11,6 @@
 # see .env.example. Infrastructure ports are bound to 127.0.0.1 so they aren't reachable from your network.
 
 name: vertex
-
-x-s3-credentials: &s3-credentials
-  RUSTFS_ACCESS_KEY: ${VX_S3_ACCESS_KEY:-vertexadmin}
-  RUSTFS_SECRET_KEY: ${VX_S3_SECRET_KEY:-vertexadmin}
 
 services:
   vertex:
@@ -36,7 +32,7 @@ services:
       # VX_TLS_KEY: /etc/vertex/ssl/origin-key.pem;/etc/vertex/ssl/lan-key.pem
       VX_POSTGRES_CONNECTION: Host=postgres;Port=5432;Database=vertex;Username=vertex;Password=${VX_POSTGRES_PASSWORD:-vertex}
       VX_REDIS_CONNECTION: redis:6379
-      VX_S3_ENDPOINT: http://rustfs:9000
+      VX_S3_ENDPOINT: http://seaweedfs:8333
       VX_S3_REGION: us-east-1
       VX_S3_BUCKET: ${VX_S3_BUCKET:-vertex-storage}
       VX_S3_ACCESS_KEY: ${VX_S3_ACCESS_KEY:-vertexadmin}
@@ -48,8 +44,8 @@ services:
         condition: service_healthy
       redis:
         condition: service_healthy
-      rustfs-init:
-        condition: service_completed_successfully
+      seaweedfs:
+        condition: service_healthy
 
   # Keeps Vertex branches and git repositories (and/or Perforce depot paths) in step. Only started with
   # --profile mirror. Its root folder is ./mirror next to this file (git-ignored): the first start writes a starter
@@ -99,41 +95,27 @@ services:
       timeout: 3s
       retries: 20
 
-  rustfs:
-    image: rustfs/rustfs:1.0.7
+  # All of SeaweedFS (master, volume, filer and S3 gateway) in one process. It creates the bucket the server stores
+  # chunks in on startup if it doesn't exist; the server never creates it.
+  seaweedfs:
+    image: chrislusf/seaweedfs:4.58
     restart: unless-stopped
+    command: [ "mini", "-dir=/data", "-bucket=${VX_S3_BUCKET:-vertex-storage}", "-webdav=false", "-mq.broker=false" ]
     ports:
-      - "127.0.0.1:9000:9000"   # S3 API
-      - "127.0.0.1:9001:9001"   # Web console
+      - "127.0.0.1:8333:8333"     # S3 API
+      - "127.0.0.1:12535:12535"   # Admin UI
     environment:
-      <<: *s3-credentials
-      RUSTFS_VOLUMES: /data
-      RUSTFS_ADDRESS: ":9000"
-      RUSTFS_CONSOLE_ENABLE: "true"
-    volumes:
-      - rustfs-data:/data
-
-  # Creates the bucket the server stores chunks in, then exits. Safe to rerun.
-  rustfs-init:
-    image: amazon/aws-cli:2.43.7
-    depends_on:
-      - rustfs
-    environment:
+      # The S3 gateway's admin identity.
       AWS_ACCESS_KEY_ID: ${VX_S3_ACCESS_KEY:-vertexadmin}
       AWS_SECRET_ACCESS_KEY: ${VX_S3_SECRET_KEY:-vertexadmin}
-      AWS_DEFAULT_REGION: us-east-1
-      BUCKET: ${VX_S3_BUCKET:-vertex-storage}
-    entrypoint: [ "/bin/sh", "-c" ]
-    command:
-      - |
-        for i in $$(seq 1 30); do
-          aws --endpoint-url http://rustfs:9000 s3api head-bucket --bucket "$$BUCKET" 2>/dev/null && { echo "Bucket $$BUCKET exists"; exit 0; }
-          aws --endpoint-url http://rustfs:9000 s3api create-bucket --bucket "$$BUCKET" 2>/dev/null && { echo "Created bucket $$BUCKET"; exit 0; }
-          sleep 2
-        done
-        echo "RustFS did not become ready" >&2
-        exit 1
+    volumes:
+      - seaweedfs-data:/data
+    healthcheck:
+      test: [ "CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:8333/healthz" ]
+      interval: 5s
+      timeout: 3s
+      retries: 30
 
 volumes:
   postgres-data:
-  rustfs-data:
+  seaweedfs-data:

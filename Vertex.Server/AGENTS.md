@@ -130,6 +130,6 @@ project-wide rules.
 - The `Development` environment enables Swagger and gRPC reflection.
 
 Build: `dotnet build Vertex.Server/Vertex.Server.csproj` from the repository root (this also builds `Vertex.Web`).
-Run it locally against `docker compose up -d postgres redis rustfs rustfs-init`, with the variables in
+Run it locally against `docker compose up -d postgres redis seaweedfs`, with the variables in
 `Properties/launchSettings.json` (git-ignored), and exercise changes with `vx` commands. Use
 `docker compose up -d --build` to test the containerized server.

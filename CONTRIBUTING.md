@@ -96,7 +96,7 @@ You need:
 ```sh
 git clone https://github.com/EntexInteractive/Vertex.git
 cd Vertex
-docker compose up -d postgres redis rustfs rustfs-init   # dependencies only
+docker compose up -d postgres redis seaweedfs   # dependencies only
 dotnet build Vertex.sln
 ```
 
@@ -107,7 +107,7 @@ To run the server from your IDE, set the environment variables listed in
 ```text
 VX_POSTGRES_CONNECTION = Host=127.0.0.1;Port=5432;Database=vertex;Username=vertex;Password=vertex
 VX_REDIS_CONNECTION    = 127.0.0.1:6379
-VX_S3_ENDPOINT         = http://127.0.0.1:9000
+VX_S3_ENDPOINT         = http://127.0.0.1:8333
 VX_S3_ACCESS_KEY       = vertexadmin
 VX_S3_SECRET_KEY       = vertexadmin
 ASPNETCORE_ENVIRONMENT = Development
