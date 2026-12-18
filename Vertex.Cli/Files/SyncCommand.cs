@@ -50,34 +50,11 @@ namespace Vertex.Cli.Files
         {
             Stopwatch timer = Stopwatch.StartNew();
             LinkedWorkspace linked = LinkedWorkspace.FromCurrentDirectory();
-            using WorkspaceIndex index = linked.Workspace.OpenIndex();
-
-            // Scan first so local edits are known and never overwritten.
-            WorkspaceStatus status = null!;
-            AnsiConsole.Status().Start("Scanning...", _ =>
-            {
-                status = WorkspaceScanner.Scan(linked.Workspace, index, new ScanOptions { MaxConcurrency = Math.Max(1, settings.MaxConcurrency) }, cancellationToken);
-            });
-
-            IReadOnlyList<string> restored = [];
-            if (settings.Clean && status.Changes.Count > 0)
-            {
-                // New files have no copy on the server: delete them. Everything else goes back to its base, then a new
-                // scan shows a clean workspace, so the sync below overwrites nothing and releases the discarded files' locks.
-                List<string> added = status.Changes.Where(c => c.Type == ChangeType.Created).Select(c => c.Path).ToList();
-                foreach (string path in added) WorkspaceSync.DeleteFile(linked.Workspace, path);
-                index.Apply([], added);
-                restored = await RevertCommand.RestoreAsync(linked.Workspace, index, status, status.Changes.Where(c => c.Type != ChangeType.Created).ToList(), settings, cancellationToken);
-                AnsiConsole.MarkupLine($"Discarded {status.Changes.Count:N0} local change(s): {restored.Count:N0} file(s) restored, {added.Count:N0} new file(s) deleted.");
-
-                AnsiConsole.Status().Start("Scanning...", _ =>
-                {
-                    status = WorkspaceScanner.Scan(linked.Workspace, index, new ScanOptions { MaxConcurrency = Math.Max(1, settings.MaxConcurrency) }, cancellationToken);
-                });
-            }
-
-            SyncOutcome outcome = await WorkspaceSync.RunAsync(linked, index, status, settings, settings.TargetRevision, cancellationToken, restored);
+            SyncOutcome outcome = await WorkspaceSync.RunAsync(linked, settings.Connection, settings.TargetRevision, settings.Clean, ConsoleReporter.Instance, cancellationToken);
             timer.Stop();
+
+            if (outcome.Cleaned is CleanOutcome cleaned)
+                AnsiConsole.MarkupLine($"Discarded {cleaned.Total:N0} local change(s): {cleaned.Restored:N0} file(s) restored, {cleaned.Deleted:N0} new file(s) deleted.");
 
             LockOutput.PrintError(outcome.Locks);
             HeadChanges head = outcome.Head;
@@ -90,8 +67,8 @@ namespace Vertex.Cli.Files
             }
 
             AnsiConsole.MarkupLine($"Synced to [purple]#{head.HeadRevision}[/]{behind}: {outcome.Updated:N0} updated, {outcome.Deleted:N0} deleted.");
-            WorkspaceSync.PrintTransfer(outcome, timer);
-            WorkspaceSync.PrintConflicts(linked.Workspace, outcome.Conflicts);
+            SyncOutput.PrintTransfer(outcome, timer);
+            SyncOutput.PrintConflicts(linked.Workspace, outcome.Conflicts);
             await UpstreamOutput.PrintBehindAsync(settings, linked, cancellationToken);
             return outcome.Conflicts.Count == 0 ? 0 : 1;
         }

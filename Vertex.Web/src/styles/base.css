@@ -1,0 +1,41 @@
+:root {
+  color-scheme: dark;
+  font-family: "Montserrat", sans-serif;
+  font-synthesis: none;
+  color: var(--color-text);
+  background: var(--color-bg-deepest);
+  font-size: var(--text-md);
+  line-height: 1.4;
+}
+code,
+kbd {
+  font-family: "JetBrains Mono", monospace;
+}
+@layer base {
+  * {
+    box-sizing: border-box;
+  }
+  button {
+    cursor: pointer;
+  }
+  input,
+  textarea {
+    outline: none;
+  }
+}
+button,
+input,
+textarea {
+  font: inherit;
+}
+.avatar {
+  width: 24px;
+  height: 24px;
+  display: inline-grid;
+  place-items: center;
+  flex: 0 0 auto;
+  color: #39404a;
+  border-radius: 50%;
+  font-size: 8px;
+  font-weight: 600;
+}

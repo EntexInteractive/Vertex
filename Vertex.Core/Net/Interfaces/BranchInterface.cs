@@ -91,6 +91,14 @@ namespace Vertex.Core.Net.Interfaces
             return await SendAsync<IReadOnlyList<VUpstream>>(HttpMethod.Delete, $"/api/v1/branches/upstream?projectId={projectId}&branchId={branchId}", null, cancellationToken);
         }
 
+        /// <summary>
+        /// How the project's branches relate and what waits to be merged between them (see <see cref="VBranchGraph"/>).
+        /// </summary>
+        public async Task<ServerResult<VBranchGraph>> GetGraphAsync(Guid projectId, CancellationToken cancellationToken = default)
+        {
+            return await SendAsync<VBranchGraph>(HttpMethod.Get, $"/api/v1/branches/graph?projectId={projectId}", null, cancellationToken);
+        }
+
         public async Task<ServerResult<VBranch>> GetBranchByNameAsync(Guid projectId, string branchName, CancellationToken cancellationToken = default)
         {
             return await SendAsync<VBranch>(HttpMethod.Get, $"/api/v1/branches/by-name?projectId={projectId}&name={Uri.EscapeDataString(branchName)}", null, cancellationToken);

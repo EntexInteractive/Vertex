@@ -436,3 +436,6 @@ ALTER TABLE revisions.merges ADD COLUMN IF NOT EXISTS downstream_revision BIGINT
 -- token just slides its expiry like any other.
 ALTER TABLE auth.users ADD COLUMN IF NOT EXISTS is_service BOOLEAN NOT NULL DEFAULT FALSE;
 ALTER TABLE auth.tokens ADD COLUMN IF NOT EXISTS expires_when_idle BOOLEAN NOT NULL DEFAULT TRUE;
+
+-- The desktop app's branch graph lists a project's latest merges.
+CREATE INDEX IF NOT EXISTS idx_merges_project ON revisions.merges (project_id, id DESC);

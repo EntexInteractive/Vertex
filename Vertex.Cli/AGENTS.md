@@ -8,12 +8,16 @@ The `vx` command line client, built on Spectre.Console.Cli. See the root AGENTS.
 - Commands are grouped by area: `Workspaces/` (`init`, `clone`), `Files/` (`status`, `submit`, `sync`, `fetch`, `revert`;
   `WorkspaceSettings.cs` has their shared settings, the linked-workspace lookup and path filtering), `Branches/`
   (`branch`, `switch`, `merge`, `upstream`; `MergeOutput` is shared with `submit --merge-to` and prints merge chains with `PrintAutoMerges`, and its `FindBranchAsync` resolves `upstream` and `<project>/<branch>` names; `UpstreamOutput` holds the upstream lookups and the "upstream has new revisions" hint `vx sync` prints; `vx branch` scans for unsubmitted changes before creating a branch from the workspace's branch; `vx branch -d` on the project's default branch (`VProject.DefaultBranchId`) is refused while other branches exist, otherwise it asks before deleting the whole project and then unlinks the workspace with `VWorkspace.Unlink`, keeping the files), `Projects/` (project resolution shared by `access` and `branch`; projects are created by `vx init`, with `--upstream` for one that takes its files from another project), `Profiles/`, `Net/` (`info`), `Utils/`.
-- `Files/WorkspaceSync.cs` is the sync both `vx sync` (`-r` for any revision) and `vx switch` run: one listing from
+- Submit, sync, revert and switch logic lives in `Vertex.Core.Client/Workspaces` (`WorkspaceSubmit`,
+  `WorkspaceSync`, `WorkspaceRevert`, `WorkspaceSwitch`) so the desktop app runs the same code; the commands here parse
+  options, call it with `ConsoleReporter.Instance` (spinners and progress bars) and print the outcome.
+  `Files/SyncOutput.cs` prints sync conflicts and transfer totals.
+- `WorkspaceSync` is the sync `vx sync` (`-r` for any revision), `vx switch` and `vx clone` run: one listing from
   `GetHeadChanges`, downloads only files whose content id differs from the index, and when the listing is full
   (`HeadChanges.Full`: a first sync, an older revision, or a new branch) removes tracked files that aren't in it.
-  `vx sync -c` (`--clean`) first discards local changes so the workspace matches the branch exactly: new files are
-  deleted (`WorkspaceSync.DeleteFile`, which also removes emptied folders), the rest restored with
-  `RevertCommand.RestoreAsync`, then it rescans and syncs; the sync's lock reconcile releases their locks. Ignored
+  `vx sync -c` (`--clean`, `WorkspaceSync.RunAsync` with `clean`) first discards local changes so the workspace
+  matches the branch exactly: new files are deleted (`WorkspaceSync.DeleteFile`, which also removes emptied folders),
+  the rest restored with `WorkspaceRevert.RestoreAsync`, then it rescans and syncs; the sync's lock reconcile releases their locks. Ignored
   files are never touched.
   `switch` refuses while there are local changes, forgets the old branch's locks (`WorkspaceLocks.ForgetBranch`),
   switches `.vx/config` first and then syncs from revision 0, so an interrupted switch is finished by `vx sync`.
@@ -26,8 +30,8 @@ The `vx` command line client, built on Spectre.Console.Cli. See the root AGENTS.
   (default `main`) without downloading, sharing `CloneCommand.FindAsync` with `vx clone`. The index stays empty at
   synced revision 0, so nothing counts as deleted, new files submit normally, a submit over a server file the
   workspace never had is refused as out of date (base id null), and `vx sync` later downloads the whole branch.
-- `Files/TransferDisplay.cs` draws the submit and sync progress bars from a `TransferProgress` that
-  `FilesInterface.UploadAsync`/`DownloadAsync` fill once per batch. Use it for any new command that moves content.
+- `Files/TransferDisplay.cs` formats the progress bars `ConsoleReporter` draws from an operation's phases (fed by the
+  `TransferProgress` that `FilesInterface.UploadAsync`/`DownloadAsync` fill once per batch).
 - Shared options live in settings classes: `NetworkSettings` (`--server`, default `http://127.0.0.1:5000`),
   `ProjectSettings`, `BranchSettings` and `FilesSettings`. Extend these instead of redeclaring options.
 - Server calls go through the interfaces in `Vertex.Core/Net/Interfaces`, and workspace logic belongs in

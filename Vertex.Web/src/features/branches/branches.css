@@ -1,0 +1,225 @@
+/* Branches: the flow graph on the left, the selected branch on the right. */
+.branches-pane {
+  height: 100%;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+.branch-graph-scroll {
+  min-height: 0;
+  flex: 1;
+  overflow: auto;
+  background:
+    radial-gradient(circle, var(--color-border-subtle) 1px, transparent 1px) 0 0 / 20px 20px,
+    var(--color-bg-pane);
+}
+.branch-graph {
+  position: relative;
+}
+.branch-graph > svg {
+  position: absolute;
+  inset: 0;
+  overflow: visible;
+}
+
+.graph-edge {
+  fill: none;
+  stroke: var(--color-border-strong);
+  stroke-width: 1.6;
+}
+.graph-edge.mergeTo {
+  stroke: var(--color-violet);
+  stroke-dasharray: 6 4;
+}
+.graph-edge.upstream {
+  stroke: var(--color-blue);
+  stroke-dasharray: 3 4;
+}
+.graph-edge.lit {
+  stroke: var(--color-accent);
+  stroke-width: 2.2;
+}
+.graph-edge.mergeTo.lit {
+  stroke: var(--color-violet);
+}
+.graph-arrowhead {
+  fill: var(--color-text-muted);
+}
+
+.graph-node {
+  position: absolute;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 3px;
+  padding: 0 12px;
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-lg);
+  color: var(--color-text);
+  background: var(--color-bg-panel);
+  box-shadow: 0 1px 0 var(--color-edge-light) inset, 0 4px 14px var(--color-scrim);
+  text-align: left;
+}
+button.graph-node:hover {
+  border-color: var(--color-text-muted);
+}
+.graph-node.active {
+  border-color: var(--color-accent);
+  box-shadow: 0 0 0 3px var(--color-accent-haze);
+}
+.graph-node.current {
+  background: linear-gradient(180deg, color-mix(in srgb, var(--color-accent-surface) 55%, var(--color-bg-panel)), var(--color-bg-panel));
+}
+.graph-node.upstream {
+  border-style: dashed;
+  border-color: var(--color-blue);
+  background: color-mix(in srgb, var(--color-blue-surface) 45%, var(--color-bg-panel));
+}
+.graph-node-name {
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.graph-node-name > svg {
+  flex: 0 0 auto;
+  color: var(--color-text-muted);
+}
+.graph-node.current .graph-node-name > svg {
+  color: var(--color-accent-text);
+}
+.graph-node-name b {
+  min-width: 0;
+  overflow: hidden;
+  font-size: var(--text-md);
+  font-weight: 600;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.graph-node small {
+  overflow: hidden;
+  color: var(--color-text-muted);
+  font-size: var(--text-xs);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.graph-node .waiting {
+  color: var(--color-orange-text);
+}
+.you-tag {
+  margin-left: auto;
+  padding: 1px 6px;
+  border-radius: 8px;
+  color: var(--color-accent-text-bright);
+  background: var(--color-accent-surface);
+  font-size: 10px;
+  font-style: normal;
+  font-weight: 600;
+}
+
+.edge-pills {
+  position: absolute;
+  z-index: 1;
+  display: flex;
+  gap: 4px;
+  transform: translate(-50%, -50%);
+  pointer-events: auto;
+}
+.edge-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 1px 7px;
+  border: 1px solid var(--color-border);
+  border-radius: 9px;
+  color: var(--color-text-soft);
+  background: var(--color-bg-panel);
+  font-size: 10px;
+  font-style: normal;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.edge-pill.pending {
+  border-color: color-mix(in srgb, var(--color-orange) 50%, transparent);
+  color: var(--color-orange-text);
+  background: var(--color-orange-surface);
+}
+.edge-pill.auto {
+  border-color: color-mix(in srgb, var(--color-violet) 50%, transparent);
+  color: var(--color-violet);
+  background: var(--color-bg-panel);
+}
+
+.graph-legend {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-4);
+  flex: 0 0 auto;
+  padding: 6px var(--space-3);
+  border-top: 1px solid var(--color-divider);
+  color: var(--color-text-muted);
+  background: var(--color-bg-app);
+  font-size: var(--text-xs);
+}
+.graph-legend > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.legend-line {
+  width: 22px;
+  height: 0;
+  border-top: 2px solid var(--color-border-strong);
+}
+.legend-line.auto {
+  border-top: 2px dashed var(--color-violet);
+}
+.legend-line.upstream {
+  border-top: 2px dotted var(--color-blue);
+}
+
+.flow-list,
+.merge-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0 0 var(--space-3);
+  padding: 0;
+  list-style: none;
+}
+.flow-list li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: var(--text-sm);
+}
+.merge-list {
+  padding: var(--space-3);
+}
+.merge-list li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 10px;
+  border: 1px solid var(--color-border-subtle);
+  border-radius: var(--radius);
+}
+.merge-text {
+  min-width: 0;
+}
+.merge-text b,
+.merge-text small {
+  display: block;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.merge-text b {
+  font-size: var(--text-sm);
+  font-weight: 600;
+}
+.merge-text small {
+  color: var(--color-text-muted);
+  font-size: var(--text-xs);
+}
