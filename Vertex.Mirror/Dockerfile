@@ -46,4 +46,7 @@ RUN dotnet publish "./Vertex.Mirror.csproj" -c $BUILD_CONFIGURATION -a $TARGETAR
 FROM base AS final
 COPY --from=publish /app/publish .
 COPY LICENSE /app/LICENSE
+# The mirror keeps <root>/.health fresh; this reads it. Unhealthy when the process is stuck, can't write its root
+# folder, or has no valid config.yml to run (docker inspect shows the reason).
+HEALTHCHECK --interval=30s --timeout=5s --start-period=30s --retries=3 CMD ["dotnet", "VertexMirror.dll", "health"]
 ENTRYPOINT ["dotnet", "VertexMirror.dll"]

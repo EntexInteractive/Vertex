@@ -39,6 +39,11 @@ services:
       VX_S3_SECRET_KEY: ${VX_S3_SECRET_KEY:-vertexadmin}
       # Creates the "admin" account on first start; log in with: vx login -u admin
       VX_ADMIN_PASSWORD: ${VX_ADMIN_PASSWORD:-vertexadmin}
+    # The check itself is the image's HEALTHCHECK ('VertexServer health'); here it's only probed faster while starting,
+    # so services that wait for it don't sit out a whole 30 s interval.
+    healthcheck:
+      start_period: 60s
+      start_interval: 2s
     depends_on:
       postgres:
         condition: service_healthy
@@ -60,8 +65,10 @@ services:
     restart: unless-stopped
     volumes:
       - ./mirror:/var/lib/vertex-mirror
+    # The image's HEALTHCHECK ('VertexMirror health'): unhealthy until mirror/config.yml is filled in.
     depends_on:
-      - vertex
+      vertex:
+        condition: service_healthy
 
   postgres:
     image: postgres:18-alpine

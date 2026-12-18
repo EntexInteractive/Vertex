@@ -42,6 +42,14 @@ namespace Vertex.Mirror
                 string? seen = null;
                 CancellationTokenSource? running = null;
                 Task mirrors = Task.CompletedTask;
+
+                // Kept fresh for 'VertexMirror health' (see MirrorHealth): rewritten when the state changes, and every
+                // MirrorHealth.Interval otherwise.
+                MirrorConfig? current = null;
+                string? problem = null;
+                string status = "Starting.";
+                string? written = null;
+                DateTime writtenAt = DateTime.MinValue;
                 try
                 {
                     while (!stoppingToken.IsCancellationRequested)
@@ -51,31 +59,51 @@ namespace Vertex.Mirror
                         {
                             bool first = seen is null;
                             seen = stamp;
-                            MirrorConfig config;
+                            MirrorConfig? config = null;
                             try
                             {
                                 config = MirrorConfig.Load(_root);
                             }
                             catch (MirrorConfigException ex)
                             {
-                                if (running is null) _logger.LogError("{Problem}", ex.Message);
-                                else _logger.LogError("{Problem}{NewLine}The mirrors keep running with the settings from before.", ex.Message, Environment.NewLine);
-                                await DelayAsync(ConfigCheck, stoppingToken);
-                                continue;
+                                if (running is null)
+                                {
+                                    _logger.LogError("{Problem}", ex.Message);
+                                    problem = ex.Message;
+                                }
+                                else
+                                {
+                                    _logger.LogError("{Problem}{NewLine}The mirrors keep running with the settings from before.", ex.Message, Environment.NewLine);
+                                    status = $"{Running(current!)} {MirrorConfig.FileName} has a problem (see the log); running with the settings from before.";
+                                }
                             }
 
-                            if (running is not null)
+                            if (config is not null)
                             {
-                                _logger.LogInformation("{Config} changed: restarting the mirrors with it.", path);
-                                await StopAsync(running, mirrors);
-                            }
-                            else if (!first)
-                            {
-                                _logger.LogInformation("{Config} is ready.", path);
-                            }
+                                if (running is not null)
+                                {
+                                    _logger.LogInformation("{Config} changed: restarting the mirrors with it.", path);
+                                    await StopAsync(running, mirrors);
+                                }
+                                else if (!first)
+                                {
+                                    _logger.LogInformation("{Config} is ready.", path);
+                                }
 
-                            running = CancellationTokenSource.CreateLinkedTokenSource(stoppingToken);
-                            mirrors = StartAsync(config, running.Token);
+                                running = CancellationTokenSource.CreateLinkedTokenSource(stoppingToken);
+                                mirrors = StartAsync(config, running.Token);
+                                current = config;
+                                problem = null;
+                                status = Running(config);
+                            }
+                        }
+
+                        string state = problem ?? status;
+                        if (state != written || DateTime.UtcNow - writtenAt >= MirrorHealth.Interval)
+                        {
+                            MirrorHealth.Write(_root, problem, status);
+                            written = state;
+                            writtenAt = DateTime.UtcNow;
                         }
 
                         await DelayAsync(ConfigCheck, stoppingToken);
@@ -86,6 +114,12 @@ namespace Vertex.Mirror
                     if (running is not null) await StopAsync(running, mirrors);
                 }
             }
+        }
+
+        /// <summary>The healthy status line for <paramref name="config"/>.</summary>
+        private static string Running(MirrorConfig config)
+        {
+            return $"Running {config.Mirrors.Count} mirror(s): {string.Join(", ", config.Mirrors.Select(m => m.Name))}.";
         }
 
         private Task StartAsync(MirrorConfig config, CancellationToken ct)

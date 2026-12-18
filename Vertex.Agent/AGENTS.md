@@ -12,4 +12,9 @@ The agent is meant to run as a Windows Service and as a systemd unit (the hostin
 so keep it cross-platform. Reconnects and retries must survive the server or network going away; exercise those paths
 when changing synchronization.
 
+When the agent runs build jobs and gets a Docker image, give it a HEALTHCHECK like the server's and the mirror's: a
+`VertexAgent health` command the image runs (the .NET images have no curl), unhealthy when the agent can't reach the
+server or has stopped taking jobs. `Vertex.Mirror/MirrorHealth.cs` is the pattern for a process with no port: the
+service keeps a status file fresh and the command reads it. Document it in the wiki's agent page.
+
 Build: `dotnet build Vertex.Agent/Vertex.Agent.csproj` from the repository root.
