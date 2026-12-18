@@ -55,12 +55,14 @@
         </ItemGroup>
     </Target>
 
-    <!-- Embed the shared Vite output for Photino's static file server. -->
+    <!-- Embed the shared Vite output, served by the Gui through a ManifestEmbeddedFileProvider rooted at
+         Resources/wwwroot. The Link uses forward slashes: on Linux and macOS a backslash would become part of each file
+         name, leaving no Resources/wwwroot folder in the manifest. -->
     <Target Name="EmbedVertexReactInGui" AfterTargets="BuildVertexReact" Condition="'$(MSBuildProjectName)' == 'Vertex.Gui'">
         <ItemGroup>
             <VertexReactEmbeddedFile Include="$(ReactDist)**\*"/>
             <EmbeddedResource Include="@(VertexReactEmbeddedFile)">
-                <Link>Resources\wwwroot\%(VertexReactEmbeddedFile.RecursiveDir)%(VertexReactEmbeddedFile.Filename)%(VertexReactEmbeddedFile.Extension)</Link>
+                <Link>Resources/wwwroot/%(VertexReactEmbeddedFile.RecursiveDir)%(VertexReactEmbeddedFile.Filename)%(VertexReactEmbeddedFile.Extension)</Link>
             </EmbeddedResource>
         </ItemGroup>
     </Target>
