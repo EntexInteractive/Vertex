@@ -2,6 +2,7 @@
 
 using System.Diagnostics;
 using Npgsql;
+using Vertex.Core.Storage;
 using Vertex.Server.Database;
 using Vertex.Server.Storage;
 using Vertex.Server.Telemetry;
@@ -190,6 +191,7 @@ namespace Vertex.Server.FileServices
             await using NpgsqlConnection reader = await OpenAsync(ct);
             await using NpgsqlConnection writer = await OpenAsync(ct);
             List<string> legacy = new();
+            List<string> invalid = new();
             await using (NpgsqlBinaryImporter importer = await writer.BeginBinaryImportAsync("COPY files.gc_live_chunks (id) FROM STDIN (FORMAT BINARY)", ct))
             {
                 await using (NpgsqlCommand command = new("SELECT l.file_id, m.manifest FROM files.gc_live_files l LEFT JOIN files.manifests m ON m.file_id = l.file_id;", reader))
@@ -198,10 +200,17 @@ namespace Vertex.Server.FileServices
                     await using NpgsqlDataReader rows = await command.ExecuteReaderAsync(ct);
                     while (await rows.ReadAsync(ct))
                     {
-                        if (rows.IsDBNull(1)) legacy.Add(rows.GetString(0));
-                        else stats.LiveChunks += await WriteChunksAsync(importer, FileManifest.Parser.ParseFrom(rows.GetFieldValue<byte[]>(1)), ct);
+                        if (!rows.IsDBNull(1)) stats.LiveChunks += await WriteChunksAsync(importer, FileManifest.Parser.ParseFrom(rows.GetFieldValue<byte[]>(1)), ct);
+                        else if (ContentId.IsValidFileId(rows.GetString(0))) legacy.Add(rows.GetString(0));
+                        else invalid.Add(rows.GetString(0));
                     }
                 }
+
+                // Not a content id (e.g. a checksum from before content-addressed storage): no manifest can exist for
+                // it in S3 or the index, so it names no chunks and can't stop the rest from being collected.
+                if (invalid.Count > 0)
+                    _logger.LogWarning("Garbage collection: {Count:N0} file id(s) that revisions reference aren't SHA-256 content ids and have no manifest, e.g. {Example}",
+                        invalid.Count, invalid[0]);
 
                 // Manifests from before the content index are only in S3.
                 int missing = 0;
