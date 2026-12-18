@@ -56,13 +56,17 @@
     </Target>
 
     <!-- Embed the shared Vite output, served by the Gui through a ManifestEmbeddedFileProvider rooted at
-         Resources/wwwroot. The Link uses forward slashes: on Linux and macOS a backslash would become part of each file
-         name, leaving no Resources/wwwroot folder in the manifest. -->
+         Resources/wwwroot. The embedded files manifest splits each Link on the build machine's own directory separator,
+         so the Link must use it: with a hard-coded \ (Linux, macOS) or / (Windows) the whole path becomes one file name
+         and the provider finds no Resources/wwwroot folder. -->
     <Target Name="EmbedVertexReactInGui" AfterTargets="BuildVertexReact" Condition="'$(MSBuildProjectName)' == 'Vertex.Gui'">
+        <PropertyGroup>
+            <ReactEmbedRoot>Resources$([System.IO.Path]::DirectorySeparatorChar)wwwroot$([System.IO.Path]::DirectorySeparatorChar)</ReactEmbedRoot>
+        </PropertyGroup>
         <ItemGroup>
             <VertexReactEmbeddedFile Include="$(ReactDist)**\*"/>
             <EmbeddedResource Include="@(VertexReactEmbeddedFile)">
-                <Link>Resources/wwwroot/%(VertexReactEmbeddedFile.RecursiveDir)%(VertexReactEmbeddedFile.Filename)%(VertexReactEmbeddedFile.Extension)</Link>
+                <Link>$(ReactEmbedRoot)%(VertexReactEmbeddedFile.RecursiveDir)%(VertexReactEmbeddedFile.Filename)%(VertexReactEmbeddedFile.Extension)</Link>
             </EmbeddedResource>
         </ItemGroup>
     </Target>
