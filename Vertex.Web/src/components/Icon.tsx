@@ -40,6 +40,9 @@ export type IconName =
     | 'copy'
     | 'command'
     | 'unlock'
+    | 'terminal'
+    | 'up'
+    | 'down'
 
 const iconPaths: Record<IconName, ReactNode> = {
     archive: (
@@ -217,6 +220,14 @@ const iconPaths: Record<IconName, ReactNode> = {
         </>
     ),
     command: <path d="M9 6a3 3 0 1 0-3 3h12a3 3 0 1 0-3-3v12a3 3 0 1 0 3-3H6a3 3 0 1 0 3 3z" />,
+    terminal: (
+        <>
+            <rect x="3" y="4" width="18" height="16" rx="2" />
+            <path d="m7 9 3 3-3 3M13 15h4" />
+        </>
+    ),
+    up: <path d="M12 19V5M6 11l6-6 6 6" />,
+    down: <path d="M12 5v14M6 13l6 6 6-6" />,
     unlock: (
         <>
             <path d="M5 11h14v10H5z" />

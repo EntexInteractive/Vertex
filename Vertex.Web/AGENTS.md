@@ -4,9 +4,13 @@ React + TypeScript + Tailwind CSS web UI, built with Vite. See the root AGENTS.m
 
 - `README.md` describes the folder layout: the shell in `src/app/`, shared components in `src/components/`, one folder
   per area in `src/features/`, each with its own stylesheet imported from `src/styles/index.css` in cascade order.
-- The sidebar holds the project switcher and the sections (Workspace, History, Branches). Workspace is desktop only:
-  it never shows in the browser, and everything about the local workspace (changes, files, locks, sync) lives in it.
-  Server sections show the selected project (`useSession().project`), not the open workspace's.
+- The shell is an app-wide top bar (`app/layout/TopBar.tsx`: project with its workspaces, branch, Sync with server,
+  then Refresh / Terminal / Explorer while a workspace of the project is open) and an icon rail of sections
+  (Workspace, History, Branches) named in hover tooltips. Workspace is desktop only: it never shows in the browser,
+  and everything about the local workspace (changes, files, locks) lives in its Changes and Files tabs. Server
+  sections show the selected project (`useSession().project`) and the top bar's branch (`useShownBranch()`).
+- Detail panes use `DetailTabs` from `components/ui.tsx`, with **Diff** first where files are shown
+  (`DiffPlaceholder` until diffs exist).
 - Colors come from the variables in `src/styles/tokens.css`; don't add new hex values. Server terms follow the root
   AGENTS.md and the CLI: revisions (`#1234`), submit, sync, fetch (preview incoming revisions, like `vx fetch`) and
   switch; never commits, push, pull or checkout.

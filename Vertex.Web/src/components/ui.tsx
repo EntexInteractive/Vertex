@@ -1,4 +1,5 @@
-import {type ReactNode, useEffect, useRef} from 'react'
+import {type ReactNode, useEffect, useRef, useState} from 'react'
+import {EmptyState} from './EmptyState'
 import {Icon, type IconName} from './Icon'
 
 /** A compact header at the top of a pane: title, a count, and actions on the right. */
@@ -125,6 +126,48 @@ export function ContextMenu({x, y, items, onClose}: {x: number; y: number; items
                         {item.label}
                     </button>
                 ))}
+        </div>
+    )
+}
+
+export type DetailTab = {id: string; label: string; content: ReactNode}
+
+/**
+ * Tabs across the top of a detail pane (Diff, Details, ...). The chosen tab stays chosen while the selection on the
+ * left changes; every page opens on its first tab.
+ */
+export function DetailTabs({tabs, label}: {tabs: DetailTab[]; label: string}) {
+    const [chosen, setChosen] = useState(tabs[0]?.id)
+    const active = tabs.find(t => t.id === chosen) ?? tabs[0]
+    return (
+        <div className="detail-tabs">
+            <div className="detail-tab-strip" role="tablist" aria-label={label}>
+                {tabs.map(tab => (
+                    <button key={tab.id} type="button" role="tab" aria-selected={tab.id === active?.id} className={tab.id === active?.id ? 'active' : ''}
+                            onClick={() => setChosen(tab.id)}>
+                        {tab.label}
+                    </button>
+                ))}
+            </div>
+            <div className="detail-tab-body" role="tabpanel">{active?.content}</div>
+        </div>
+    )
+}
+
+/** The Diff tab until diffs exist: names what would be compared and says it's coming. */
+export function DiffPlaceholder({path, detail}: {path: string | undefined; detail?: string}) {
+    return (
+        <div className="diff-placeholder">
+            {path && (
+                <header>
+                    <code>{path}</code>
+                    {detail && <small>{detail}</small>}
+                    <em className="preview-tag" title="Diffs aren't built yet.">Coming soon</em>
+                </header>
+            )}
+            <EmptyState icon="code" title={path ? 'Diffs are coming soon' : 'Select a file to see its diff'}>
+                {path ? 'Side-by-side diffs of text files, and previews of images and other assets, will show here.' : undefined}
+            </EmptyState>
         </div>
     )
 }

@@ -1,5 +1,5 @@
 import {type FormEvent, useState} from 'react'
-import {Link, useNavigate} from 'react-router'
+import {useNavigate} from 'react-router'
 import {useSession} from '../../app/session'
 import {Icon} from '../../components/Icon'
 import {call, hasDesktopHost, host, HostError} from '../../host/client'
@@ -143,6 +143,7 @@ function LoginForm() {
 }
 
 function SignedIn() {
+    const navigate = useNavigate()
     const {session, setSession} = useSession()
     const [busy, setBusy] = useState(false)
     const [error, setError] = useState<string>()
@@ -166,9 +167,9 @@ function SignedIn() {
                 <h2>Logged in as {session?.username}</h2>
                 <p>On {session?.server}. The vx command line uses the same login.</p>
             </div>
-            <Link className="login-submit" to="/changes">
+            <button type="button" className="login-submit" onClick={() => navigate('/')}>
                 Continue to Vertex <Icon name="chevron" size={15}/>
-            </Link>
+            </button>
             {error && <p className="login-error" role="alert">{error}</p>}
             <div className="login-sso">
                 <button type="button" onClick={logOut} disabled={busy}>

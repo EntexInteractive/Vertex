@@ -5,13 +5,14 @@ import {CommandPalette} from './layout/CommandPalette'
 import {Rail} from './layout/Rail'
 import {ResultToast} from './layout/ResultToast'
 import {StatusBar} from './layout/StatusBar'
+import {TopBar} from './layout/TopBar'
 import {useSession} from './session'
 import {ShellContext, type ShellDialog, type ShellState} from './shell'
 import {useWorkspace} from './workspace'
 
 /**
- * The frame around every page except login: the sidebar (project, search, sections), the section, and the status
- * bar. Each section brings its own header; the Workspace section's is the toolbar with Get latest and Submit.
+ * The frame around every page except login: the top bar (project, branch, Sync with server, workspace tools), the
+ * icon rail (search, sections, account), the section, and the status bar.
  */
 export function AppLayout() {
     const {session} = useSession()
@@ -47,6 +48,7 @@ export function AppLayout() {
     return (
         <ShellContext.Provider value={shell}>
             <div className="desktop-app">
+                <TopBar/>
                 <Rail/>
                 <main className="app-main">{ready ? <Outlet/> : null}</main>
                 <StatusBar/>

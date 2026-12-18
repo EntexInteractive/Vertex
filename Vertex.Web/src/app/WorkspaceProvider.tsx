@@ -258,6 +258,13 @@ export function WorkspaceProvider({children}: {children: ReactNode}) {
                 fail(toHostError(error).message)
             }
         },
+        openTerminal: async () => {
+            try {
+                await call(host.POST('/api/workspaces/current/terminal'))
+            } catch (error) {
+                fail(toHostError(error).message)
+            }
+        },
         fail,
     }), [ready, current, recent, status, statusError, scanning, operation, result, activity, unreadActivity, monitorProblem, loadWorkspaces, loadStatus, start, fail])
 

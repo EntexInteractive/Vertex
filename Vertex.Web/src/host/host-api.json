@@ -276,6 +276,36 @@
         }
       }
     },
+    "/api/projects/{projectId}/branches/graph": {
+      "get": {
+        "tags": [
+          "Projects"
+        ],
+        "parameters": [
+          {
+            "name": "projectId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BranchGraphDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/projects/{projectId}/branches/{branchId}/revisions": {
       "get": {
         "tags": [
@@ -831,6 +861,18 @@
           }
         }
       }
+    },
+    "/api/workspaces/current/terminal": {
+      "post": {
+        "tags": [
+          "Workspaces"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
     }
   },
   "components": {
@@ -864,6 +906,118 @@
               "string"
             ],
             "format": "uuid"
+          }
+        }
+      },
+      "BranchFlowDto": {
+        "required": [
+          "sourceId",
+          "targetId",
+          "lastMergedRevision",
+          "pending"
+        ],
+        "type": "object",
+        "properties": {
+          "sourceId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "targetId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "lastMergedRevision": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int64"
+          },
+          "pending": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "BranchGraphDto": {
+        "required": [
+          "branches",
+          "flows",
+          "merges",
+          "upstreams"
+        ],
+        "type": "object",
+        "properties": {
+          "branches": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BranchNodeDto"
+            }
+          },
+          "flows": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BranchFlowDto"
+            }
+          },
+          "merges": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MergeRecordDto"
+            }
+          },
+          "upstreams": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/UpstreamLinkDto"
+            }
+          }
+        }
+      },
+      "BranchNodeDto": {
+        "required": [
+          "id",
+          "name",
+          "parentId",
+          "baseRevision",
+          "mergeTo",
+          "createdAt",
+          "head"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          },
+          "parentId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "baseRevision": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "mergeTo": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "createdAt": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "head": {
+            "type": "integer",
+            "format": "int64"
           }
         }
       },
@@ -1164,6 +1318,54 @@
           },
           "password": {
             "type": "string"
+          }
+        }
+      },
+      "MergeRecordDto": {
+        "required": [
+          "sourceBranchId",
+          "sourceProjectId",
+          "sourceBranch",
+          "targetBranchId",
+          "sourceRevision",
+          "targetRevision",
+          "username",
+          "createdAt"
+        ],
+        "type": "object",
+        "properties": {
+          "sourceBranchId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "sourceProjectId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "sourceBranch": {
+            "type": "string"
+          },
+          "targetBranchId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "sourceRevision": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "targetRevision": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int64"
+          },
+          "username": {
+            "type": "string"
+          },
+          "createdAt": {
+            "type": "integer",
+            "format": "int64"
           }
         }
       },
@@ -1634,6 +1836,58 @@
             "items": {
               "type": "string"
             }
+          }
+        }
+      },
+      "UpstreamLinkDto": {
+        "required": [
+          "branchId",
+          "upstreamProjectId",
+          "upstreamProject",
+          "upstreamBranchId",
+          "upstreamBranch",
+          "readOnly",
+          "takenRevision",
+          "upstreamHead",
+          "behind"
+        ],
+        "type": "object",
+        "properties": {
+          "branchId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "upstreamProjectId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "upstreamProject": {
+            "type": "string"
+          },
+          "upstreamBranchId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "upstreamBranch": {
+            "type": "string"
+          },
+          "readOnly": {
+            "type": "boolean"
+          },
+          "takenRevision": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int64"
+          },
+          "upstreamHead": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "behind": {
+            "type": "integer",
+            "format": "int32"
           }
         }
       },

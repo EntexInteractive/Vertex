@@ -61,5 +61,61 @@ namespace Vertex.Gui.Hosting
 
             using Process? _ = Process.Start(start);
         }
+
+        /// <summary>
+        /// Opens a terminal window in <paramref name="folder"/>: Windows Terminal or PowerShell on Windows, Terminal on
+        /// macOS, and the first terminal found on Linux.
+        /// </summary>
+        /// <exception cref="HostProblemException">No terminal could be found.</exception>
+        public void OpenTerminal(string folder)
+        {
+            ProcessStartInfo start;
+            if (OperatingSystem.IsWindows())
+            {
+                if (FindOnPath("wt.exe") is string terminal)
+                {
+                    start = new ProcessStartInfo(terminal) { UseShellExecute = false };
+                    start.ArgumentList.Add("-d");
+                    start.ArgumentList.Add(folder);
+                }
+                else
+                {
+                    // UseShellExecute gives the shell its own console window.
+                    start = new ProcessStartInfo("powershell.exe") { UseShellExecute = true, WorkingDirectory = folder };
+                }
+            }
+            else if (OperatingSystem.IsMacOS())
+            {
+                start = new ProcessStartInfo("open") { UseShellExecute = false };
+                start.ArgumentList.Add("-a");
+                start.ArgumentList.Add("Terminal");
+                start.ArgumentList.Add(folder);
+            }
+            else
+            {
+                (string Name, string? Flag)[] candidates = [("x-terminal-emulator", null), ("gnome-terminal", "--working-directory="), ("konsole", "--workdir="), ("xterm", null)];
+                (string Name, string? Flag)? found = candidates.Select(c => ((string Name, string? Flag)?)c).FirstOrDefault(c => FindOnPath(c!.Value.Name) is not null);
+                if (found is not { } terminal)
+                    throw new HostProblemException("No terminal was found. Install one (for example gnome-terminal or konsole), or open a terminal in the workspace folder yourself.",
+                        StatusCodes.Status409Conflict);
+
+                start = new ProcessStartInfo(terminal.Name) { UseShellExecute = false, WorkingDirectory = folder };
+                if (terminal.Flag is not null) start.ArgumentList.Add(terminal.Flag + folder);
+            }
+
+            using Process? _ = Process.Start(start);
+        }
+
+        private static string? FindOnPath(string name)
+        {
+            string[] folders = (Environment.GetEnvironmentVariable("PATH") ?? string.Empty).Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries);
+            foreach (string folder in folders)
+            {
+                string candidate = Path.Combine(folder.Trim(), name);
+                if (File.Exists(candidate)) return candidate;
+            }
+
+            return null;
+        }
     }
 }

@@ -1,0 +1,136 @@
+/* History: P4V's revision list, newest first, each revision expanding into its files. */
+.history-pane {
+  height: 100%;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+.history-columns,
+.history-row {
+  display: grid;
+  grid-template-columns: 22px 64px minmax(0, 1fr) 170px 110px;
+  align-items: center;
+  gap: 8px;
+  padding: 0 var(--space-3) 0 var(--space-2);
+}
+.history-columns {
+  height: 30px;
+  flex: 0 0 auto;
+  border-bottom: 1px solid var(--color-divider);
+  color: var(--color-text-muted);
+  background: var(--color-bg-app);
+  font-size: var(--text-xs);
+  font-weight: 600;
+}
+.history-columns .right,
+.history-row .right {
+  text-align: right;
+}
+.history-row {
+  height: 100%;
+  border-bottom: 1px solid var(--color-border-subtle);
+  font-size: var(--text-sm);
+  cursor: default;
+}
+.history-row:hover {
+  background: var(--row-hover);
+}
+.history-row.active {
+  background: var(--color-bg-hover);
+  box-shadow: inset 2px 0 0 var(--color-accent);
+}
+.history-row.fresh {
+  background: color-mix(in srgb, var(--color-orange-surface) 40%, transparent);
+}
+.history-row.fresh.active {
+  background: var(--color-bg-hover);
+}
+.history-row .twisty {
+  margin-left: 0;
+}
+.history-row code {
+  color: var(--color-accent-text);
+  font-size: var(--text-xs);
+}
+.history-row code.new {
+  color: var(--color-orange);
+}
+.history-description {
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  overflow: hidden;
+  font-weight: 500;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.history-description .here-tag {
+  flex: 0 0 auto;
+}
+.history-author {
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  overflow: hidden;
+  color: var(--color-text-soft);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.history-author .avatar {
+  width: 22px;
+  height: 22px;
+  flex: 0 0 auto;
+  font-size: 9px;
+}
+.history-row time {
+  overflow: hidden;
+  color: var(--color-text-muted);
+  white-space: nowrap;
+}
+.history-row.file,
+.history-row.note {
+  background: color-mix(in srgb, var(--color-bg-app) 60%, transparent);
+}
+.history-row.file.active {
+  background: var(--color-bg-hover);
+}
+.history-row.file > .history-file,
+.history-row.note > span:last-child {
+  grid-column: 3 / -1;
+}
+.history-file {
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  overflow: hidden;
+  white-space: nowrap;
+}
+.history-file small {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--color-text-dim);
+  font-size: var(--text-xs);
+  text-overflow: ellipsis;
+}
+.history-file .deleted-name {
+  color: var(--color-text-muted);
+  text-decoration: line-through;
+}
+.viewing-chip {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: var(--space-2) var(--space-3) 0;
+  padding: 5px 10px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius);
+  color: var(--color-text-soft);
+  background: var(--color-bg-raised);
+  font-size: var(--text-sm);
+}
+.viewing-chip .link-button {
+  margin-left: auto;
+}

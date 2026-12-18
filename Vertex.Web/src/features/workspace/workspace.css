@@ -123,10 +123,7 @@
   color: var(--color-red);
 }
 
-/* History tab: where your files are, and what Get latest would bring. */
-.revision-row.fresh {
-  background: color-mix(in srgb, var(--color-orange-surface) 40%, transparent);
-}
+/* History: the revision your files are at. */
 .here-tag {
   flex: 0 0 auto;
   padding: 1px 7px;

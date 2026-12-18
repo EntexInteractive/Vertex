@@ -6,16 +6,29 @@
 
         <!-- Where Vite generates its production files -->
         <ReactDist>$(ReactRoot)dist/</ReactDist>
+
+        <!-- Written after a successful npm ci. It lives inside node_modules, so deleting node_modules forces a fresh
+             install too. -->
+        <ReactInstallStamp>$(ReactRoot)node_modules/.vertex-install-stamp</ReactInstallStamp>
     </PropertyGroup>
+
+    <!-- Install dependencies from package-lock.json, only when it (or package.json) changed since the last install.
+         npm ci deletes node_modules first, which is slow and fails on Windows whenever an editor, language server or
+         dev server holds a file in it open (EPERM), leaving a half-installed tree. MSBuild skips this target while the
+         stamp is newer than both files. -->
+    <Target Name="InstallVertexReact" Condition="'$(SkipVertexReact)' != 'true'"
+            Inputs="$(ReactRoot)package-lock.json;$(ReactRoot)package.json" Outputs="$(ReactInstallStamp)">
+        <Message Text="Installing Vertex.Web dependencies..." Importance="high"/>
+        <Delete Files="$(ReactInstallStamp)"/>
+        <Exec WorkingDirectory="$(ReactRoot)" Command="npm ci --include=dev"/>
+        <Touch Files="$(ReactInstallStamp)" AlwaysCreate="true"/>
+    </Target>
 
     <!-- Build the shared React app before either host compiles or publishes. Pass -p:SkipVertexReact=true to reuse
          the last build, e.g. to regenerate Vertex.Gui's OpenAPI document after changing a controller. -->
-    <Target Name="BuildVertexReact" BeforeTargets="PrepareForBuild" Condition="'$(SkipVertexReact)' != 'true'">
+    <Target Name="BuildVertexReact" BeforeTargets="PrepareForBuild" DependsOnTargets="InstallVertexReact" Condition="'$(SkipVertexReact)' != 'true'">
 
         <Message Text="Building Vertex.Web..." Importance="high"/>
-
-        <!-- Install dependencies from package-lock.json -->
-        <Exec WorkingDirectory="$(ReactRoot)" Command="npm ci --include=dev"/>
 
         <!-- Run the Vite production build -->
         <Exec WorkingDirectory="$(ReactRoot)" Command="npm run build"/>

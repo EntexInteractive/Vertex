@@ -386,6 +386,17 @@ namespace Vertex.Gui.Controllers
             return NoContent();
         }
 
+        /// <summary>
+        /// Opens a terminal in the open workspace's root folder.
+        /// </summary>
+        [HttpPost("current/terminal")]
+        public async Task<IActionResult> Terminal(CancellationToken cancellationToken)
+        {
+            LinkedWorkspace linked = await registry.RequiredAsync(cancellationToken);
+            shell.OpenTerminal(linked.Workspace.Root);
+            return NoContent();
+        }
+
         /// <summary>The last status scanned, returned while an operation holds the workspace and read by the Files tab.</summary>
         internal static StatusDto? LastStatus { get; private set; }
 

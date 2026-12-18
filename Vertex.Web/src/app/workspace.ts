@@ -1,4 +1,5 @@
 import {createContext, useContext} from 'react'
+import {useSession} from './session'
 import type {HostError, HostSchemas} from '../host/client'
 
 export type Workspace = HostSchemas['WorkspaceDto']
@@ -74,6 +75,8 @@ export type WorkspaceState = {
     switchBranch: (branchId: string) => Promise<void>
     cancel: () => Promise<void>
     reveal: (path: string) => Promise<void>
+    /** Opens a terminal in the workspace's root folder. */
+    openTerminal: () => Promise<void>
     /** Shows a failure from an action as a result banner. */
     fail: (message: string) => void
 }
@@ -94,4 +97,22 @@ export function useWorkspace(): WorkspaceState {
 export function workspacesOf(recent: readonly RecentWorkspace[], project: {id: string; name: string} | undefined): RecentWorkspace[] {
     if (!project) return []
     return recent.filter(r => r.projectId ? r.projectId === project.id : r.project === project.name)
+}
+
+/** The open workspace when it's a copy of the selected project (the desktop app only), else undefined. */
+export function useProjectWorkspace(): Workspace | undefined {
+    const {current} = useWorkspace()
+    const {project} = useSession()
+    return current && (!project || current.projectId === project.id) ? current : undefined
+}
+
+/**
+ * The branch the app is about, as the top bar shows it: the workspace's branch when a workspace of the project is
+ * open, else the branch picked in the top bar.
+ */
+export function useShownBranch(): {id: string; name: string} | undefined {
+    const own = useProjectWorkspace()
+    const {branch} = useSession()
+    if (own) return {id: own.branchId, name: own.branch}
+    return branch ? {id: branch.id, name: branch.name} : undefined
 }

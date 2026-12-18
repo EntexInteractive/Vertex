@@ -465,3 +465,80 @@ select {
   letter-spacing: 0.3px;
   text-transform: uppercase;
 }
+
+/* Tabs at the top of a detail pane. */
+.detail-tabs {
+  min-height: 100%;
+  display: flex;
+  flex-direction: column;
+}
+.detail-tab-strip {
+  position: sticky;
+  z-index: 2;
+  top: 0;
+  height: 38px;
+  display: flex;
+  align-items: stretch;
+  flex: 0 0 auto;
+  gap: 2px;
+  padding: 0 var(--space-3);
+  border-bottom: 1px solid var(--color-divider);
+  background: var(--color-bg-app);
+}
+.detail-tab-strip button {
+  position: relative;
+  padding: 0 var(--space-3);
+  color: var(--color-text-muted);
+  font-size: var(--text-sm);
+  font-weight: 500;
+}
+.detail-tab-strip button:hover {
+  color: var(--color-text);
+}
+.detail-tab-strip button.active {
+  color: var(--color-text);
+}
+.detail-tab-strip button.active::after {
+  content: "";
+  position: absolute;
+  left: 8px;
+  right: 8px;
+  bottom: -1px;
+  height: 2px;
+  border-radius: 2px 2px 0 0;
+  background: var(--color-accent);
+}
+.detail-tab-body {
+  min-height: 0;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+}
+.diff-placeholder {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+}
+.diff-placeholder > header {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-4);
+  border-bottom: 1px solid var(--color-divider);
+}
+.diff-placeholder > header code {
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.diff-placeholder > header small {
+  color: var(--color-text-muted);
+  white-space: nowrap;
+}
+.diff-placeholder > header .preview-tag {
+  margin-left: auto;
+}
+.diff-placeholder > .empty-state {
+  flex: 1;
+}

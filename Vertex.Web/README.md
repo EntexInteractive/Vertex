@@ -51,5 +51,5 @@ New areas get a section in `app/layout/Rail.tsx` (only once they work; Agents on
 actions in `app/layout/CommandPalette.tsx`; actions that don't need a page only go in the palette.
 
 Styles are plain CSS next to the components that use them, all imported in cascade order from `styles/index.css`.
-Use the variables in `styles/tokens.css` (colors, type scale, spacing, radii) rather than new hex values or sizes. Fonts (Inter, JetBrains Mono) are bundled
+Use the variables in `styles/tokens.css` (colors, type scale, spacing, radii) rather than new hex values or sizes. Fonts (Montserrat, JetBrains Mono) are bundled
 with `@fontsource`, so the desktop app works offline.

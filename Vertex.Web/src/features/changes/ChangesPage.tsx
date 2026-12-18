@@ -4,7 +4,7 @@ import {type Change, useWorkspace} from '../../app/workspace'
 import {EmptyState} from '../../components/EmptyState'
 import {Icon} from '../../components/Icon'
 import {SplitPane} from '../../components/SplitPane'
-import {Banner, ContextMenu, type MenuItem, PaneHeader} from '../../components/ui'
+import {Banner, ContextMenu, DetailTabs, DiffPlaceholder, type MenuItem, PaneHeader} from '../../components/ui'
 import {VirtualList} from '../../components/VirtualList'
 import {hasDesktopHost} from '../../host/client'
 import {fileName, folderOf, plural} from '../../lib/format'
@@ -12,6 +12,7 @@ import {buildRows, type ChangeRow, folderStats, isEligible} from './changeRows'
 import {ChangeBadge, FileDetail, SummaryDetail} from './FileDetail'
 import {RevertDialog} from './RevertDialog'
 import {SubmitBox} from './SubmitBox'
+import {WorkspaceTabs} from '../workspace/WorkspaceTabs'
 
 const ROW_HEIGHT = 30
 const MODE_KEY = 'vertex.changes.mode'
@@ -166,7 +167,12 @@ export function ChangesPage() {
 
     const list = (
         <div className="changes-pane">
+            <WorkspaceTabs/>
             <PaneHeader title="Changed files" count={status ? all.length : undefined}>
+                <button type="button" className="icon-button danger" title="Revert all your changes…" aria-label="Revert all changes" disabled={all.length === 0 || operation !== undefined}
+                        onClick={() => setRevert(all.map(c => c.path))}>
+                    <Icon name="undo" size={15}/>
+                </button>
                 <button type="button" className="icon-button" title={mode === 'tree' ? 'Show as a flat list' : 'Show as folders'} aria-label="Toggle tree view"
                         onClick={() => {
                             const next = mode === 'tree' ? 'flat' : 'tree'
@@ -259,9 +265,17 @@ export function ChangesPage() {
             <SplitPane
                 id="changes"
                 list={list}
-                detail={selectedChange
-                    ? <FileDetail change={selectedChange} onRevert={() => setRevert([selectedChange.path])}/>
-                    : <SummaryDetail folder={selectedFolder} changes={selectedFolder ? inFolder(selectedFolder) : all} onRevertFolder={selectedFolder ? () => setRevert([selectedFolder]) : undefined}/>}
+                detail={<DetailTabs label="Change" tabs={[
+                    {
+                        id: 'diff', label: 'Diff', content: <DiffPlaceholder path={selectedChange?.path}
+                                                                             detail={selectedChange ? `${selectedChange.kind}${selectedChange.previousPath ? ` from ${selectedChange.previousPath}` : ''}` : undefined}/>,
+                    },
+                    {
+                        id: 'details', label: 'Details', content: selectedChange
+                            ? <FileDetail change={selectedChange} onRevert={() => setRevert([selectedChange.path])}/>
+                            : <SummaryDetail folder={selectedFolder} changes={selectedFolder ? inFolder(selectedFolder) : all} onRevertFolder={selectedFolder ? () => setRevert([selectedFolder]) : undefined}/>,
+                    },
+                ]}/>}
             />
             {menu && <ContextMenu x={menu.x} y={menu.y} items={menu.items} onClose={() => setMenu(undefined)}/>}
             {revert && <RevertDialog paths={revert} changes={all} onClose={() => setRevert(undefined)}/>}

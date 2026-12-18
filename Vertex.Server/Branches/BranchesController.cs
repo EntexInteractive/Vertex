@@ -19,10 +19,13 @@ namespace Vertex.Server.Projects
         private readonly AccessService _access;
         private readonly UpstreamsRepository _upstreams;
         private readonly UpstreamLinks _links;
+        private readonly BranchGraphRepository _graph;
         private readonly ILogger<BranchesController> _logger;
 
-        public BranchesController(BranchesRepository branches, AccessService access, UpstreamsRepository upstreams, UpstreamLinks links, ILogger<BranchesController> logger)
+        public BranchesController(BranchesRepository branches, AccessService access, UpstreamsRepository upstreams, UpstreamLinks links, BranchGraphRepository graph,
+            ILogger<BranchesController> logger)
         {
+            _graph = graph;
             _logger = logger;
             _branches = branches;
             _access = access;
@@ -199,6 +202,18 @@ namespace Vertex.Server.Projects
 
             IReadOnlyList<VBranch> branches = await _branches.ListBranchesAsync(projectId, cancellationToken);
             return Ok(branches);
+        }
+
+        /// <summary>
+        /// How the project's branches relate: each branch with its head, the revisions waiting to be merged between
+        /// related branches in each direction, the latest merges and the upstreams (for the desktop app's branch graph).
+        /// </summary>
+        [HttpGet("graph")]
+        [ProducesResponseType(StatusCodes.Status200OK)]
+        public async Task<ActionResult<VBranchGraph>> GetGraphAsync([FromQuery] Guid projectId, CancellationToken cancellationToken)
+        {
+            if (await DenyAsync(projectId, AccessLevel.Read, cancellationToken) is ActionResult denied) return denied;
+            return Ok(await _graph.GetAsync(projectId, cancellationToken));
         }
 
         [HttpGet("by-id")]

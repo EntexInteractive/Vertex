@@ -5,11 +5,12 @@ import {Avatar} from '../../components/Avatar'
 import {EmptyState} from '../../components/EmptyState'
 import {Icon} from '../../components/Icon'
 import {SplitPane} from '../../components/SplitPane'
-import {Banner, ContextMenu, type MenuItem, Modal} from '../../components/ui'
+import {Banner, ContextMenu, DetailTabs, DiffPlaceholder, type MenuItem, Modal} from '../../components/ui'
 import {VirtualList} from '../../components/VirtualList'
 import {call, host, HostError, type HostSchemas} from '../../host/client'
 import {folderOf, formatBytes, plural} from '../../lib/format'
 import {RevertDialog} from '../changes/RevertDialog'
+import {WorkspaceTabs} from './WorkspaceTabs'
 
 type Listing = HostSchemas['FolderListingDto']
 type FileEntry = HostSchemas['FileEntryDto']
@@ -188,7 +189,7 @@ export function FilesTab() {
     const fileActions = (file: FileEntry): MenuItem[] => {
         const onDisk = file.local !== 'Deleted' && file.server !== 'New'
         return [
-            ...(file.server !== 'Current' ? [{label: 'Get latest', icon: 'download' as const, onClick: () => void sync(), disabled: operation !== undefined}] : []),
+            ...(file.server !== 'Current' ? [{label: 'Sync with server', icon: 'download' as const, onClick: () => void sync(), disabled: operation !== undefined}] : []),
             {label: 'Show in file manager', icon: 'external', onClick: () => void reveal(onDisk ? file.path : folderOf(file.path))},
             {label: 'Copy path', icon: 'copy', onClick: () => void navigator.clipboard?.writeText(file.path)},
             ...(file.lockedBy ? ['separator' as const, {label: 'Release lock…', icon: 'unlock' as const, danger: true, onClick: () => setRelease(file)}] : []),
@@ -217,6 +218,7 @@ export function FilesTab() {
 
     const list = (
         <div className="files-pane">
+            <WorkspaceTabs/>
             <div className="filter-chips" role="tablist" aria-label="Show">
                 {FILTERS.map(item => {
                     const count = item.id === 'Locked' ? (filter === 'Locked' ? flat?.files.length : undefined) : totals ? item.count(totals) : undefined
@@ -246,11 +248,17 @@ export function FilesTab() {
         </div>
     )
 
-    const detail = selectedFile ? (
+    const info = selectedFile ? (
         <FileInfo file={selectedFile} actions={fileActions(selectedFile)}/>
     ) : (
-        <FolderInfo folder={selectedFolder} totals={totals} onGetLatest={() => void sync()} busy={operation !== undefined}
+        <FolderInfo folder={selectedFolder} totals={totals} onSync={() => void sync()} busy={operation !== undefined}
                     onReveal={() => void reveal(selectedFolder?.path ?? '')}/>
+    )
+    const detail = (
+        <DetailTabs label="File" tabs={[
+            {id: 'diff', label: 'Diff', content: <DiffPlaceholder path={selectedFile?.path} detail={selectedFile ? describeShort(selectedFile) : undefined}/>},
+            {id: 'details', label: 'Details', content: info},
+        ]}/>
     )
 
     return (
@@ -301,7 +309,7 @@ function emptyText(filter: Filter): string {
         case 'Locked':
             return 'Files are locked while someone changes them, and released when they submit or revert.'
         default:
-            return 'Add files to the workspace folder, or get the latest revision.'
+            return 'Add files to the workspace folder, or sync with the server.'
     }
 }
 
@@ -364,6 +372,11 @@ function FileStateIcon({file}: {file: FileEntry}) {
     return <span className={`change-badge ${file.local.toLowerCase()}`} title={localLabels[file.local]}>{letter}</span>
 }
 
+function describeShort(file: FileEntry): string {
+    if (file.local !== 'Unchanged') return localLabels[file.local]
+    return serverLabels[file.server]
+}
+
 function describe(file: FileEntry): string {
     const lines = [file.path]
     if (file.local !== 'Unchanged') lines.push(localLabels[file.local])
@@ -391,7 +404,7 @@ function FileInfo({file, actions}: {file: FileEntry; actions: MenuItem[]}) {
                 <Banner tone="warning" icon="lock"><b>{holder.username}</b> is working on this file. It's read-only here until they submit or revert it.</Banner>
             )}
             {file.server !== 'Current' && file.local !== 'Unchanged' && (
-                <Banner tone="warning" icon="cloud">Someone changed this file on the server since your last sync. Getting the latest leaves your version alone; revert it to take theirs.</Banner>
+                <Banner tone="warning" icon="cloud">Someone changed this file on the server since your last sync. Syncing leaves your version alone; revert it to take theirs.</Banner>
             )}
             <dl className="detail-facts">
                 <dt>Your copy</dt>
@@ -415,7 +428,7 @@ function FileInfo({file, actions}: {file: FileEntry; actions: MenuItem[]}) {
             </dl>
             <div className="detail-actions">
                 {actions.filter((a): a is Exclude<MenuItem, 'separator'> => a !== 'separator').map(action => (
-                    <button key={action.label} type="button" className={`button ${action.danger ? 'danger' : ''} ${action.label === 'Get latest' ? 'primary' : ''}`} disabled={action.disabled}
+                    <button key={action.label} type="button" className={`button ${action.danger ? 'danger' : ''} ${action.label === 'Sync with server' ? 'primary' : ''}`} disabled={action.disabled}
                             onClick={action.onClick}>
                         {action.icon && <Icon name={action.icon} size={14}/>}
                         {action.label}
@@ -426,7 +439,7 @@ function FileInfo({file, actions}: {file: FileEntry; actions: MenuItem[]}) {
     )
 }
 
-function FolderInfo({folder, totals, onGetLatest, onReveal, busy}: {folder: FolderEntry | undefined; totals: FolderEntry | undefined; onGetLatest: () => void; onReveal: () => void; busy: boolean}) {
+function FolderInfo({folder, totals, onSync, onReveal, busy}: {folder: FolderEntry | undefined; totals: FolderEntry | undefined; onSync: () => void; onReveal: () => void; busy: boolean}) {
     const shown = folder ?? totals
     if (!shown) return <EmptyState icon="folder" title="Select a file"/>
     return (
@@ -446,9 +459,9 @@ function FolderInfo({folder, totals, onGetLatest, onReveal, busy}: {folder: Fold
             </div>
             <div className="detail-actions">
                 {shown.outOfDate > 0 && (
-                    <button type="button" className="button primary" onClick={onGetLatest} disabled={busy}>
+                    <button type="button" className="button primary" onClick={onSync} disabled={busy}>
                         <Icon name="download" size={14}/>
-                        Get latest
+                        Sync with server
                     </button>
                 )}
                 <button type="button" className="button" onClick={onReveal}>
