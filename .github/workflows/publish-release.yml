@@ -33,7 +33,7 @@ env:
   APPS: |
     Vertex.Cli/Vertex.Cli.csproj        vx
     Vertex.Server/Vertex.Server.csproj  VertexServer
-    # Vertex.Gui/Vertex.Gui.csproj      Vertex
+    Vertex.Gui/Vertex.Gui.csproj        Vertex
   RELEASE_TITLE_PREFIX: Vertex                # release title is "<prefix> <version>"
   # ------------------------------------------------------------------------------------------------------------------
   DOTNET_NOLOGO: true

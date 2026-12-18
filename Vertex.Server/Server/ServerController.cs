@@ -28,7 +28,9 @@ namespace Vertex.Server.Server
             
             return Ok(new InfoResponse
             {
-                Address = HttpContext.Connection.LocalIpAddress?.ToString(),
+                // The caller's address, after UseForwardedHeaders has taken it from a trusted proxy's X-Forwarded-For.
+                // IPv4 clients of a dual-stack socket arrive as ::ffff:a.b.c.d, so show them as plain IPv4.
+                Address = HttpContext.Connection.RemoteIpAddress is { } remote ? (remote.IsIPv4MappedToIPv6 ? remote.MapToIPv4() : remote).ToString() : null,
                 Architecture = RuntimeInformation.ProcessArchitecture.ToString(),
                 BuildTimeUtc = assembly.GetCustomAttributes<AssemblyMetadataAttribute>().FirstOrDefault(x => x.Key == "BuildTimeUtc")?.Value,
                 Date = DateTime.UtcNow,
