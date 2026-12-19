@@ -23,6 +23,12 @@ namespace Vertex.Core.Net.Interfaces
     public class FilesInterface : BaseInterface
     {
         /// <summary>
+        /// Suffix of a download in progress, next to the file it will replace. It stays after a failed or cancelled
+        /// download, so the next one resumes from the chunks it holds; workspaces never treat it as a file.
+        /// </summary>
+        public const string TemporarySuffix = ".vxtmp";
+
+        /// <summary>
         /// Parallel upload/download streams per operation.
         /// </summary>
         public int MaxConcurrency { get; set; } = 4;
@@ -128,8 +134,9 @@ namespace Vertex.Core.Net.Interfaces
 
         /// <summary>
         /// Downloads a file by id. Chunks that already exist in the current file at <paramref name="destinationPath"/>
-        /// are reused, so pulling a new version of a file only transfers the changed chunks. The file is published
-        /// only after every chunk has been verified.
+        /// are reused, so pulling a new version of a file only transfers the changed chunks, and so are the chunks an
+        /// interrupted download left in its temporary file, so running it again resumes. The file is published only
+        /// after every chunk has been verified.
         /// </summary>
         /// <param name="progress">Receives the file's size as total once its manifest arrives, then the bytes reused
         /// from the local copy and each downloaded batch.</param>
@@ -147,37 +154,36 @@ namespace Vertex.Core.Net.Interfaces
             Dictionary<string, PendingChunk> needed = PlanChunks(fileId, manifest);
             progress?.AddTotal(manifest.Size);
 
-            string temporaryPath = destination + ".vxtmp";
+            string temporaryPath = destination + TemporarySuffix;
             long reused = 0, rawDownloaded = 0, compressedDownloaded = 0;
-            try
+            using (SafeFileHandle output = File.OpenHandle(temporaryPath, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None, FileOptions.Asynchronous))
             {
-                using (SafeFileHandle output = File.OpenHandle(temporaryPath, FileMode.Create, FileAccess.ReadWrite, FileShare.None, FileOptions.Asynchronous))
+                // Left by an interrupted download: keep the chunks that are already in place.
+                long existing = RandomAccess.GetLength(output);
+                if (existing > 0 && needed.Count > 0)
+                    reused += await ReusePartialChunksAsync(output, existing, needed, ct);
+
+                RandomAccess.SetLength(output, manifest.Size);
+                if (File.Exists(destination) && needed.Count > 0)
+                    reused += await ReuseLocalChunksAsync(destination, needed, output, ct);
+                progress?.AddDone(reused);
+
+                await Parallel.ForEachAsync(BatchDownloads(needed.Values), new ParallelOptions { MaxDegreeOfParallelism = MaxConcurrency, CancellationToken = ct }, async (batch, token) =>
                 {
-                    RandomAccess.SetLength(output, manifest.Size);
-                    if (File.Exists(destination) && needed.Count > 0)
-                        reused = await ReuseLocalChunksAsync(destination, needed, output, ct);
-                    progress?.AddDone(reused);
-
-                    await Parallel.ForEachAsync(BatchDownloads(needed.Values), new ParallelOptions { MaxDegreeOfParallelism = MaxConcurrency, CancellationToken = ct }, async (batch, token) =>
-                    {
-                        (long raw, long compressed) = await DownloadBatchAsync(batch, output, token);
-                        progress?.AddDone(raw);
-                        Interlocked.Add(ref rawDownloaded, raw);
-                        Interlocked.Add(ref compressedDownloaded, compressed);
-                    });
-                }
-
-                // A read-only destination (e.g. a file locked by someone else) can't be replaced on Windows.
-                if (OperatingSystem.IsWindows() && File.Exists(destination) && new FileInfo(destination).IsReadOnly)
-                    File.SetAttributes(destination, File.GetAttributes(destination) & ~FileAttributes.ReadOnly);
-
-                File.Move(temporaryPath, destination, true);
-                return new DownloadResult(manifest.Size, rawDownloaded, compressedDownloaded, reused);
+                    (long raw, long compressed) = await DownloadBatchAsync(batch, output, token);
+                    progress?.AddDone(raw);
+                    Interlocked.Add(ref rawDownloaded, raw);
+                    Interlocked.Add(ref compressedDownloaded, compressed);
+                });
             }
-            finally
-            {
-                if (File.Exists(temporaryPath)) File.Delete(temporaryPath);
-            }
+
+            // A read-only destination (e.g. a file locked by someone else) can't be replaced on Windows.
+            if (OperatingSystem.IsWindows() && File.Exists(destination) && new FileInfo(destination).IsReadOnly)
+                File.SetAttributes(destination, File.GetAttributes(destination) & ~FileAttributes.ReadOnly);
+
+            // On failure the temporary file stays for the next download to resume from.
+            File.Move(temporaryPath, destination, true);
+            return new DownloadResult(manifest.Size, rawDownloaded, compressedDownloaded, reused);
         }
 
         private sealed class PendingChunk(byte[] id, int size)
@@ -210,6 +216,43 @@ namespace Vertex.Core.Net.Interfaces
 
             if (offset != manifest.Size) throw new InvalidDataException("Manifest chunk sizes do not add up to the file size.");
             return chunks;
+        }
+
+        /// <summary>
+        /// Keeps the chunks an interrupted download already wrote: each needed chunk whose bytes at its offset in the
+        /// temporary file hash to its id is in place, and is copied to its other offsets. Anything else there (never
+        /// written, half written, another version) fails the hash and is downloaded.
+        /// </summary>
+        private static async Task<long> ReusePartialChunksAsync(SafeFileHandle partial, long length, Dictionary<string, PendingChunk> needed, CancellationToken ct)
+        {
+            long reused = 0;
+            byte[] buffer = ArrayPool<byte>.Shared.Rent(ContentChunker.MaximumChunkSize);
+            try
+            {
+                // In file order, so the reads are sequential.
+                foreach (KeyValuePair<string, PendingChunk> entry in needed.OrderBy(e => e.Value.Offsets[0]).ToList())
+                {
+                    PendingChunk chunk = entry.Value;
+                    long first = chunk.Offsets[0];
+                    if (first + chunk.Size > length) continue;
+
+                    Memory<byte> data = buffer.AsMemory(0, chunk.Size);
+                    await ReadExactlyAsync(partial, data, first, ct);
+                    if (!SHA256.HashData(data.Span).AsSpan().SequenceEqual(chunk.Id)) continue;
+
+                    foreach (long offset in chunk.Offsets.Skip(1))
+                        await RandomAccess.WriteAsync(partial, data, offset, ct);
+
+                    needed.Remove(entry.Key);
+                    reused += (long)chunk.Size * chunk.Offsets.Count;
+                }
+            }
+            finally
+            {
+                ArrayPool<byte>.Shared.Return(buffer);
+            }
+
+            return reused;
         }
 
         /// <summary>
