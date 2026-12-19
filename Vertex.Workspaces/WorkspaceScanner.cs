@@ -277,7 +277,7 @@ namespace Vertex.Workspaces
             bool hash = true)
         {
             // Ignore rules only apply to untracked files.
-            if (entry?.BaseId is null && ignore.IsIgnored(file.RelativePath, isDirectory: false)) return Skipped;
+            if (entry?.BaseId is null && (FileSystemUtility.IsTemporaryDownload(file.RelativePath) || ignore.IsIgnored(file.RelativePath, isDirectory: false))) return Skipped;
 
             string fileId;
             ChunkedFile? chunks = null;
