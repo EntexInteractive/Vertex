@@ -149,6 +149,21 @@ namespace Vertex.Core.Net.Interfaces
         }
 
         /// <summary>
+        /// The latest <paramref name="limit"/> revisions on a branch, newest first, in one call; null when the server
+        /// predates newest-first listing, so the caller pages with <see cref="GetRevisionsAsync"/> instead.
+        /// </summary>
+        /// <param name="limit">At most 1,000.</param>
+        public async Task<IReadOnlyList<RevisionSummary>?> GetLatestRevisionsAsync(Guid projectId, Guid branchId, int limit = 100, CancellationToken ct = default)
+        {
+            GetRevisionsRequest request = new() { ProjectId = projectId.ToString(), BranchId = branchId.ToString(), Limit = limit, NewestFirst = true };
+            GetRevisionsResponse response = await RevisionsClient.GetRevisionsAsync(request, cancellationToken: ct);
+            if (!response.NewestFirst) return null;
+            return response.Revisions
+                .Select(r => new RevisionSummary(r.Number, r.Message, r.Username, r.DisplayName.Length == 0 ? null : r.DisplayName, DateTimeOffset.FromUnixTimeMilliseconds(r.CreatedAt), r.Files))
+                .ToList();
+        }
+
+        /// <summary>
         /// Reads every page of the files one revision on a branch changed.
         /// </summary>
         public async Task<IReadOnlyList<RevisionChange>> GetRevisionChangesAsync(Guid projectId, Guid branchId, long revision, CancellationToken ct = default)

@@ -208,12 +208,15 @@ namespace Vertex.Server.History
             Guid branchId = ParseId(request.BranchId, "branch");
             if (request.AfterRevision < 0) throw Invalid("after_revision can't be negative.");
             if (request.Limit < 0) throw Invalid("limit can't be negative.");
+            if (request.NewestFirst && request.AfterRevision != 0) throw Invalid("after_revision must be 0 with newest_first.");
             int limit = request.Limit == 0 ? DefaultRevisionsPerPage : Math.Min(request.Limit, MaximumRevisionsPerPage);
 
             await RequireAsync(context.GetHttpContext().User, projectId, branchId, AccessLevel.Read, ct);
 
-            IReadOnlyList<RevisionRow> rows = await _revisions.GetRevisionsAsync(branchId, request.AfterRevision, limit, ct);
-            GetRevisionsResponse response = new();
+            IReadOnlyList<RevisionRow> rows = request.NewestFirst
+                ? await _revisions.GetLatestRevisionsAsync(branchId, limit, ct)
+                : await _revisions.GetRevisionsAsync(branchId, request.AfterRevision, limit, ct);
+            GetRevisionsResponse response = new() { NewestFirst = request.NewestFirst };
             response.Revisions.AddRange(rows.Select(row => new RevisionInfo
             {
                 Number = row.Number,

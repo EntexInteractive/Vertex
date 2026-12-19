@@ -61,8 +61,10 @@ namespace Vertex.Gui.Controllers
             limit = Math.Clamp(limit, 1, PageSize);
             using RevisionInterface revisions = session.Connect((server, token) => new RevisionInterface(server, token));
 
-            // The server lists oldest first from a starting revision, so page to the end and keep the last ones.
-            // TODO: add a newest-first query to GetRevisions so this is one call on long histories.
+            IReadOnlyList<RevisionSummary>? newest = await revisions.GetLatestRevisionsAsync(projectId, branchId, limit, cancellationToken);
+            if (newest is not null) return newest.Select(ToDto).ToList();
+
+            // Servers before newest-first listing go oldest first from a starting revision, so page to the end and keep the last ones.
             Queue<RevisionSummary> latest = new(limit + 1);
             long after = 0;
             while (true)
@@ -78,9 +80,12 @@ namespace Vertex.Gui.Controllers
                 after = page[^1].Number;
             }
 
-            return latest.Reverse()
-                .Select(r => new RevisionDto(r.Number, r.Message, r.Username, r.DisplayName, r.CreatedAt.ToUnixTimeMilliseconds(), r.Files))
-                .ToList();
+            return latest.Reverse().Select(ToDto).ToList();
+        }
+
+        private static RevisionDto ToDto(RevisionSummary r)
+        {
+            return new RevisionDto(r.Number, r.Message, r.Username, r.DisplayName, r.CreatedAt.ToUnixTimeMilliseconds(), r.Files);
         }
 
         /// <summary>
