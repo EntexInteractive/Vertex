@@ -4,6 +4,7 @@ using Microsoft.AspNetCore.Mvc;
 using Vertex.Core.Data;
 using Vertex.Core.Net.Requests;
 using Vertex.Core.Security;
+using Vertex.Server.Auth;
 
 namespace Vertex.Server.Access
 {
@@ -30,6 +31,19 @@ namespace Vertex.Server.Access
             AccessCheck check = await _access.CheckAsync(User, projectId, AccessLevel.Read, cancellationToken);
             if (!check.Allowed) return StatusCode(check.StatusCode, check.Message);
             return Ok(await _access.ListGrantsAsync(projectId, cancellationToken));
+        }
+
+        /// <summary>
+        /// The caller's own level in the project: admin for server admins, otherwise the highest of their grant and
+        /// their groups' grants, or none.
+        /// </summary>
+        [HttpGet("me")]
+        [ProducesResponseType(StatusCodes.Status200OK)]
+        [ProducesResponseType(StatusCodes.Status404NotFound)]
+        public async Task<ActionResult<AccessLevel>> GetOwnLevelAsync([FromQuery] Guid projectId, CancellationToken cancellationToken)
+        {
+            AccessDecision? decision = await _access.GetDecisionAsync(User.GetUserId(), projectId, cancellationToken);
+            return decision is null ? NotFound("The project does not exist.") : Ok(decision.Level);
         }
 
         /// <summary>

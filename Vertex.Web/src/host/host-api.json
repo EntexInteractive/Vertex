@@ -5,6 +5,122 @@
     "version": "1.0.0"
   },
   "paths": {
+    "/api/projects/{projectId}/access": {
+      "get": {
+        "tags": [
+          "Access"
+        ],
+        "parameters": [
+          {
+            "name": "projectId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/AccessGrantDto"
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "Access"
+        ],
+        "parameters": [
+          {
+            "name": "projectId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/GrantAccessDto"
+              }
+            },
+            "text/json": {
+              "schema": {
+                "$ref": "#/components/schemas/GrantAccessDto"
+              }
+            },
+            "application/*+json": {
+              "schema": {
+                "$ref": "#/components/schemas/GrantAccessDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccessGrantDto"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "Access"
+        ],
+        "parameters": [
+          {
+            "name": "projectId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "name",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "boolean"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/events": {
       "get": {
         "tags": [
@@ -575,6 +691,162 @@
         }
       }
     },
+    "/api/permissions": {
+      "get": {
+        "tags": [
+          "Users"
+        ],
+        "parameters": [
+          {
+            "name": "projectId",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PermissionsDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/users": {
+      "get": {
+        "tags": [
+          "Users"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/UserDto"
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Users"
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateUserDto"
+              }
+            },
+            "text/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateUserDto"
+              }
+            },
+            "application/*+json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateUserDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UserDto"
+                }
+              }
+            }
+          }
+        }
+      },
+      "patch": {
+        "tags": [
+          "Users"
+        ],
+        "parameters": [
+          {
+            "name": "username",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateUserDto"
+              }
+            },
+            "text/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateUserDto"
+              }
+            },
+            "application/*+json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateUserDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UserDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/groups": {
+      "get": {
+        "tags": [
+          "Users"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/GroupDto"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/workspaces": {
       "get": {
         "tags": [
@@ -967,6 +1239,36 @@
   },
   "components": {
     "schemas": {
+      "AccessGrantDto": {
+        "required": [
+          "name",
+          "kind",
+          "level"
+        ],
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/PrincipalKind"
+          },
+          "level": {
+            "$ref": "#/components/schemas/AccessLevel"
+          }
+        },
+        "description": "One user's or group's level in a project, like a line of `vx access`."
+      },
+      "AccessLevel": {
+        "enum": [
+          "None",
+          "Read",
+          "Write",
+          "Manage",
+          "Admin"
+        ],
+        "description": "What a user may do in a project. Levels are ordered: each one includes everything below it."
+      },
       "BranchDto": {
         "required": [
           "id",
@@ -1197,6 +1499,41 @@
           }
         }
       },
+      "CreateUserDto": {
+        "required": [
+          "username",
+          "password",
+          "displayName",
+          "email",
+          "isAdmin"
+        ],
+        "type": "object",
+        "properties": {
+          "username": {
+            "type": "string"
+          },
+          "password": {
+            "type": "string"
+          },
+          "displayName": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "The name shown to other people, or null for the username."
+          },
+          "email": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "isAdmin": {
+            "type": "boolean"
+          }
+        },
+        "description": "A new user, like `vx user add`."
+      },
       "FileEntryDto": {
         "required": [
           "path",
@@ -1318,6 +1655,39 @@
           "buildMilliseconds": {
             "type": "integer",
             "format": "int64"
+          }
+        }
+      },
+      "GrantAccessDto": {
+        "required": [
+          "name",
+          "level"
+        ],
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "level": {
+            "description": "Read, Write or Manage.",
+            "$ref": "#/components/schemas/AccessLevel"
+          }
+        },
+        "description": "Gives a user or group a level, like `vx access grant`."
+      },
+      "GroupDto": {
+        "required": [
+          "name",
+          "members"
+        ],
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "members": {
+            "type": "integer",
+            "format": "int32"
           }
         }
       },
@@ -1536,6 +1906,24 @@
           }
         }
       },
+      "PermissionsDto": {
+        "required": [
+          "serverAdmin",
+          "level"
+        ],
+        "type": "object",
+        "properties": {
+          "serverAdmin": {
+            "type": "boolean",
+            "description": "True for a server admin, who manages users (`vx user`)."
+          },
+          "level": {
+            "description": "Their level in the project asked about (`Manage` or `Admin` can change its access), or `None` without one.",
+            "$ref": "#/components/schemas/AccessLevel"
+          }
+        },
+        "description": "What the logged-in user may manage, for showing the Users section only to those who can use it."
+      },
       "PhaseDto": {
         "required": [
           "name",
@@ -1610,6 +1998,13 @@
             ]
           }
         }
+      },
+      "PrincipalKind": {
+        "enum": [
+          "User",
+          "Group"
+        ],
+        "description": "Whether an access grant names a user or a group."
       },
       "ProjectDto": {
         "required": [
@@ -1988,6 +2383,28 @@
           }
         }
       },
+      "UpdateUserDto": {
+        "required": [
+          "disabled",
+          "isAdmin"
+        ],
+        "type": "object",
+        "properties": {
+          "disabled": {
+            "type": [
+              "null",
+              "boolean"
+            ]
+          },
+          "isAdmin": {
+            "type": [
+              "null",
+              "boolean"
+            ]
+          }
+        },
+        "description": "A change to a user, like `vx user disable`/`enable`/`admin`. Null leaves a flag as it is."
+      },
       "UpstreamLinkDto": {
         "required": [
           "branchId",
@@ -2050,6 +2467,53 @@
           "pushState": {
             "description": "What sending the branch's changes up to the upstream would do now.",
             "$ref": "#/components/schemas/VMergeState"
+          }
+        }
+      },
+      "UserDto": {
+        "required": [
+          "username",
+          "displayName",
+          "email",
+          "isAdmin",
+          "disabled",
+          "isService",
+          "createdAt",
+          "lastLoginAt"
+        ],
+        "type": "object",
+        "properties": {
+          "username": {
+            "type": "string"
+          },
+          "displayName": {
+            "type": "string"
+          },
+          "email": {
+            "type": "string"
+          },
+          "isAdmin": {
+            "type": "boolean"
+          },
+          "disabled": {
+            "type": "boolean"
+          },
+          "isService": {
+            "type": "boolean",
+            "description": "A service account (`vx service`), used by a program rather than a person."
+          },
+          "createdAt": {
+            "type": "integer",
+            "description": "When the user was added, in Unix milliseconds.",
+            "format": "int64"
+          },
+          "lastLoginAt": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "description": "Their last login, in Unix milliseconds, or null if they never logged in.",
+            "format": "int64"
           }
         }
       },
@@ -2129,6 +2593,9 @@
   },
   "tags": [
     {
+      "name": "Access"
+    },
+    {
       "name": "Events"
     },
     {
@@ -2139,6 +2606,9 @@
     },
     {
       "name": "Session"
+    },
+    {
+      "name": "Users"
     },
     {
       "name": "Workspaces"

@@ -3,7 +3,6 @@
 using Microsoft.AspNetCore.Mvc;
 using Vertex.Core.Data;
 using Vertex.Core.Net.Requests;
-using Vertex.Server.Access;
 using Vertex.Server.Auth;
 
 namespace Vertex.Server.Users
@@ -14,17 +13,15 @@ namespace Vertex.Server.Users
     [Route("api/v1/users")]
     public class UsersController : Controller
     {
-        private const string AdminOnly = "Only server admins can manage users.";
-
         private readonly UsersRepository _users;
         private readonly TokensRepository _tokens;
-        private readonly AccessService _access;
+        private readonly UserAccounts _accounts;
 
-        public UsersController(UsersRepository users, TokensRepository tokens, AccessService access)
+        public UsersController(UsersRepository users, TokensRepository tokens, UserAccounts accounts)
         {
             _users = users;
             _tokens = tokens;
-            _access = access;
+            _accounts = accounts;
         }
 
         [HttpGet]
@@ -32,7 +29,7 @@ namespace Vertex.Server.Users
         [ProducesResponseType(StatusCodes.Status403Forbidden)]
         public async Task<ActionResult<IReadOnlyList<VUser>>> ListUsersAsync(CancellationToken cancellationToken)
         {
-            if (!User.IsServerAdmin()) return StatusCode(StatusCodes.Status403Forbidden, AdminOnly);
+            if (!User.IsServerAdmin()) return StatusCode(StatusCodes.Status403Forbidden, UserAccounts.AdminOnly);
             return Ok(await _users.ListUsersAsync(cancellationToken));
         }
 
@@ -47,18 +44,8 @@ namespace Vertex.Server.Users
         [ProducesResponseType(StatusCodes.Status409Conflict)]
         public async Task<ActionResult<VUser>> CreateUserAsync([FromBody] CreateUserRequest request, CancellationToken cancellationToken)
         {
-            if (!User.IsServerAdmin()) return StatusCode(StatusCodes.Status403Forbidden, AdminOnly);
-
-            string? nameError = PrincipalNames.Validate(request.Username);
-            if (nameError is not null) return BadRequest(nameError);
-
-            string? passwordError = PasswordHasher.Validate(request.Password);
-            if (passwordError is not null) return BadRequest(passwordError);
-
-            string username = request.Username.Trim();
-            VUser? user = await _users.CreateUserAsync(username, PasswordHasher.Hash(request.Password), request.IsAdmin, request.DisplayName?.Trim(), request.Email?.Trim(), cancellationToken);
-            if (user is null) return Conflict($"A user or group named '{username}' already exists.");
-            return StatusCode(StatusCodes.Status201Created, user);
+            UserChange change = await _accounts.CreateAsync(User, request, cancellationToken);
+            return change.Succeeded ? StatusCode(change.StatusCode, change.User) : StatusCode(change.StatusCode, change.Error);
         }
 
         /// <summary>
@@ -66,29 +53,14 @@ namespace Vertex.Server.Users
         /// </summary>
         [HttpPatch]
         [ProducesResponseType(StatusCodes.Status200OK)]
+        [ProducesResponseType(StatusCodes.Status400BadRequest)]
         [ProducesResponseType(StatusCodes.Status403Forbidden)]
         [ProducesResponseType(StatusCodes.Status404NotFound)]
         [ProducesResponseType(StatusCodes.Status409Conflict)]
         public async Task<ActionResult<VUser>> UpdateUserAsync([FromQuery] string username, [FromBody] UpdateUserRequest request, CancellationToken cancellationToken)
         {
-            if (!User.IsServerAdmin()) return StatusCode(StatusCodes.Status403Forbidden, AdminOnly);
-
-            VUser? existing = await _users.GetUserByNameAsync(username, cancellationToken);
-            if (existing is null) return NotFound($"User '{username}' does not exist.");
-            if (existing.IsService && request.IsAdmin == true)
-                return BadRequest($"'{existing.Username}' is a service account, which can't be a server admin. Give it access to the projects it needs with 'vx access grant {existing.Username} write --project <project>'.");
-
-            // Never leave the server without an admin who can log in: nobody could manage users again.
-            bool losesAdmin = existing is { IsAdmin: true, Disabled: false } && (request.Disabled == true || request.IsAdmin == false);
-            if (losesAdmin && await _users.CountActiveAdminsAsync(cancellationToken) <= 1)
-                return Conflict($"'{existing.Username}' is the last server admin. Make someone else an admin first with 'vx user admin <name>'.");
-
-            VUser? user = await _users.UpdateUserAsync(username, request.Disabled, request.IsAdmin, cancellationToken);
-            if (user is null) return NotFound($"User '{username}' does not exist.");
-
-            await _tokens.EvictUserSessionsAsync(user.Id, cancellationToken);
-            if (request.IsAdmin is not null) await _access.InvalidateAllAsync();
-            return Ok(user);
+            UserChange change = await _accounts.UpdateAsync(User, username, request, cancellationToken);
+            return change.Succeeded ? Ok(change.User) : StatusCode(change.StatusCode, change.Error);
         }
 
         /// <summary>

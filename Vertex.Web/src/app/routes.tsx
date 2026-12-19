@@ -4,7 +4,7 @@ import {AppLayout} from './AppLayout'
 
 // Hash routes (#/history) work in both hosts without server-side fallbacks: the desktop app's local server and
 // Vertex.Server, which serves the same build from its wwwroot. The sidebar's sections are the top-level routes;
-// Workspace is desktop only. Tasks and Bugs are previews with sample data, reachable from the command palette.
+// Workspace is desktop only, and Users only for server admins and people who manage the project's access. Tasks and Bugs are previews with sample data, reachable from the command palette.
 export const router = createHashRouter([
     {
         path: '/account',
@@ -27,6 +27,15 @@ export const router = createHashRouter([
             },
             {path: 'history', lazy: async () => ({Component: (await import('../features/history/HistoryPage')).HistoryPage})},
             {path: 'branches', lazy: async () => ({Component: (await import('../features/branches/BranchesPage')).BranchesPage})},
+            {
+                path: 'users',
+                lazy: async () => ({Component: (await import('../features/users/UsersLayout')).UsersLayout}),
+                children: [
+                    {index: true, lazy: async () => ({Component: (await import('../features/users/UsersLayout')).UsersIndex})},
+                    {path: 'accounts', lazy: async () => ({Component: (await import('../features/users/AccountsTab')).AccountsTab})},
+                    {path: 'access', lazy: async () => ({Component: (await import('../features/users/AccessTab')).AccessTab})},
+                ],
+            },
             {path: 'tasks', lazy: async () => ({Component: (await import('../features/tasks/TasksPage')).TasksPage})},
             {path: 'bugs', lazy: async () => ({Component: (await import('../features/bugs/BugsPage')).BugsPage})},
             {path: 'graph', element: <Navigate to="/branches" replace/>},

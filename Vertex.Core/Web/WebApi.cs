@@ -1,6 +1,7 @@
 // Copyright 2026 Entex Interactive
 
 using Vertex.Core.Data;
+using Vertex.Core.Security;
 
 namespace Vertex.Core.Web
 {
@@ -74,4 +75,43 @@ namespace Vertex.Core.Web
 
     /// <param name="Deleted">True when the revision deleted the file.</param>
     public sealed record RevisionFileDto(string Path, bool Deleted);
+
+    /// <summary>What the logged-in user may manage, for showing the Users section only to those who can use it.</summary>
+    /// <param name="ServerAdmin">True for a server admin, who manages users (<c>vx user</c>).</param>
+    /// <param name="Level">Their level in the project asked about (<c>Manage</c> or <c>Admin</c> can change its access), or <c>None</c> without one.</param>
+    public sealed record PermissionsDto(bool ServerAdmin, AccessLevel Level);
+
+    /// <param name="CreatedAt">When the user was added, in Unix milliseconds.</param>
+    /// <param name="LastLoginAt">Their last login, in Unix milliseconds, or null if they never logged in.</param>
+    /// <param name="IsService">A service account (<c>vx service</c>), used by a program rather than a person.</param>
+    public sealed record UserDto(string Username, string DisplayName, string Email, bool IsAdmin, bool Disabled, bool IsService, long CreatedAt, long? LastLoginAt)
+    {
+        public static UserDto From(VUser user)
+        {
+            return new UserDto(user.Username, user.DisplayName, user.Email, user.IsAdmin, user.Disabled, user.IsService, (long)user.CreatedAt.TotalMilliseconds,
+                user.LastLoginAt is { } last ? (long)last.TotalMilliseconds : null);
+        }
+    }
+
+    /// <summary>A new user, like <c>vx user add</c>.</summary>
+    /// <param name="DisplayName">The name shown to other people, or null for the username.</param>
+    public sealed record CreateUserDto(string Username, string Password, string? DisplayName, string? Email, bool IsAdmin);
+
+    /// <summary>A change to a user, like <c>vx user disable</c>/<c>enable</c>/<c>admin</c>. Null leaves a flag as it is.</summary>
+    public sealed record UpdateUserDto(bool? Disabled, bool? IsAdmin);
+
+    public sealed record GroupDto(string Name, int Members);
+
+    /// <summary>One user's or group's level in a project, like a line of <c>vx access</c>.</summary>
+    public sealed record AccessGrantDto(string Name, PrincipalKind Kind, AccessLevel Level)
+    {
+        public static AccessGrantDto From(VAccessGrant grant)
+        {
+            return new AccessGrantDto(grant.Name, grant.Kind, grant.Level);
+        }
+    }
+
+    /// <summary>Gives a user or group a level, like <c>vx access grant</c>.</summary>
+    /// <param name="Level">Read, Write or Manage.</param>
+    public sealed record GrantAccessDto(string Name, AccessLevel Level);
 }

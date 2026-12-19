@@ -11,7 +11,7 @@ namespace Vertex.Server.Web
     /// Logging in from the browser: the same routes and shapes as the desktop app's <c>/api/session</c>, with the login
     /// kept in an HttpOnly cookie (<see cref="WebSession"/>) instead of the CLI's credentials file.
     /// </summary>
-    [ApiController]
+    [ApiController, WebJson]
     [Route("api/session")]
     public sealed class WebSessionController : ControllerBase
     {

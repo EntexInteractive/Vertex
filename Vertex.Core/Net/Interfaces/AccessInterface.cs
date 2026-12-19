@@ -14,6 +14,14 @@ namespace Vertex.Core.Net.Interfaces
             return SendAsync<IReadOnlyList<VAccessGrant>>(HttpMethod.Get, $"api/v1/access?projectId={projectId}", cancellationToken: ct);
         }
 
+        /// <summary>
+        /// The caller's own level in the project (<see cref="AccessLevel.Admin"/> for server admins).
+        /// </summary>
+        public Task<ServerResult<AccessLevel>> GetOwnLevelAsync(Guid projectId, CancellationToken ct = default)
+        {
+            return SendAsync<AccessLevel>(HttpMethod.Get, $"api/v1/access/me?projectId={projectId}", cancellationToken: ct);
+        }
+
         public Task<ServerResult<VAccessGrant>> GrantAsync(Guid projectId, string name, AccessLevel level, CancellationToken ct = default)
         {
             return SendAsync<VAccessGrant>(HttpMethod.Put, $"api/v1/access?projectId={projectId}", new GrantAccessRequest(name, level), ct);

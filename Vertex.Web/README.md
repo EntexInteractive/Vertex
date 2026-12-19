@@ -32,8 +32,8 @@ src/
   components/            shared UI: Icon, Avatar, SplitPane, VirtualList, ui.tsx (PaneHeader, Banner, Modal,
                          ContextMenu, ProgressBar, Kbd), EmptyState, and the legacy ViewFrame/DataTable for previews
   features/<name>/       one folder per area with its stylesheet: workspace (the Workspace section's toolbar, tabs and
-                         Files tab), changes and history (also its tabs), welcome (no workspace yet), branches, auth,
-                         and the tasks, bugs and graph previews
+                         Files tab), changes and history (also its tabs), welcome (no workspace yet), branches, users
+                         (vx user and vx access), auth, and the tasks, bugs and graph previews
   host/                  typed client for the desktop app's local API (host-api.* are generated, don't edit)
   lib/                   small helpers such as date and revision formatting
   mocks/sampleData.ts    made-up data for features that aren't built yet; pages using it show a "Preview" tag
@@ -43,7 +43,8 @@ src/
 The app is organized like GitHub Desktop and P4V. The sidebar picks the **project** at the top, and its entries
 are the **sections** of Vertex about that project. **Workspace** (desktop only) is this computer's copy: a toolbar
 with the workspace and branch pickers, Get latest and Submit, then the Changes, Files and History tabs. History and
-Branches are server sections that work the same in the browser. Each section brings its own header (`section-header`)
+Branches are server sections that work the same in the browser, and so is Users, which only server admins
+(Users tab) and people with manage access to the project (Access tab) see. Each section brings its own header (`section-header`)
 or toolbar; inside it, a list on the left and the selected item's details on the right (`SplitPane`). Long lists use
 `VirtualList`, which only renders the rows in view, so 100,000 files scroll smoothly.
 
