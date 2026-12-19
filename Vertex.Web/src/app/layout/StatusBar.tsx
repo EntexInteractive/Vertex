@@ -1,13 +1,14 @@
 import {useState} from 'react'
 import {Icon} from '../../components/Icon'
 import {ProgressBar} from '../../components/ui'
-import {hasDesktopHost} from '../../host/client'
+import {call, hasDesktopHost, host} from '../../host/client'
+import {useHostQuery} from '../../host/useHost'
 import {formatBytes, formatRevision} from '../../lib/format'
 import {useSession} from '../session'
 import {type Operation, useWorkspace} from '../workspace'
 import {ActivityPanel} from './ActivityPanel'
 
-/** The strip along the bottom: connection, synced revision, the running operation with Cancel, and activity. */
+/** The strip along the bottom: connection, synced revision, the running operation with Cancel, activity, and versions. */
 export function StatusBar() {
     const {session, project} = useSession()
     const workspace = useWorkspace()
@@ -49,7 +50,23 @@ export function StatusBar() {
                 </button>
             )}
             {activityOpen && <ActivityPanel onClose={() => setActivityOpen(false)}/>}
+            <Versions server={session?.server}/>
         </footer>
+    )
+}
+
+/** This app's version and the server's, asked again when the server changes. In the browser the UI is the server's own. */
+function Versions({server}: {server: string | undefined}) {
+    const versions = useHostQuery(signal => call(host.GET('/api/version', {signal})), [server])
+    if (!versions.data) return null
+    const {client, server: serverVersion} = versions.data
+    const desktop = hasDesktopHost()
+    const differ = desktop && client && serverVersion && client !== serverVersion
+    return (
+        <span className="versions" title={differ ? 'The app and the server are on different versions.' : undefined}>
+            {client && <span>{desktop ? 'Client' : 'Web'} {client}</span>}
+            <span>Server {serverVersion ?? 'unreachable'}</span>
+        </span>
     )
 }
 

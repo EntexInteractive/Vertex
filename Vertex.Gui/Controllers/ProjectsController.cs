@@ -41,6 +41,20 @@ namespace Vertex.Gui.Controllers
         }
 
         /// <summary>
+        /// Creates a branch, like <c>vx branch</c>: a copy of its parent's files, or empty without one. Needs manage access.
+        /// </summary>
+        [HttpPost("{projectId:guid}/branches")]
+        public async Task<BranchDto> CreateBranch(Guid projectId, CreateBranchDto request, CancellationToken cancellationToken)
+        {
+            string name = request.Name?.Trim() ?? string.Empty;
+            if (name.Length == 0) throw new HostProblemException("Name the branch.");
+
+            using BranchInterface branches = session.Connect((server, token) => new BranchInterface(server, token));
+            VBranch branch = ServerResults.Unwrap(await branches.CreateBranchAsync(projectId, name, request.ParentId, cancellationToken, request.MergeToId), "create the branch");
+            return new BranchDto(branch.Id, branch.Name, branch.ParentId, branch.MergeTo);
+        }
+
+        /// <summary>
         /// How the project's branches relate: heads, revisions waiting to be merged each way, recent merges, upstreams.
         /// </summary>
         [HttpGet("{projectId:guid}/branches/graph")]

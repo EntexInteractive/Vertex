@@ -155,6 +155,9 @@ namespace Vertex.Server
             builder.Services.AddScoped<UsersRepository>();
             builder.Services.AddScoped<UserAccounts>();
             builder.Services.AddScoped<GroupsRepository>();
+            builder.Services.AddScoped<GroupAdmin>();
+            builder.Services.AddScoped<ServiceAccounts>();
+            builder.Services.AddScoped<BranchCreation>();
             builder.Services.AddScoped<TokensRepository>();
             builder.Services.AddScoped<AccessService>();
             builder.Services.AddScoped<RevisionsRepository>();

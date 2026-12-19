@@ -8,13 +8,31 @@
 .branch-graph-scroll {
   min-height: 0;
   flex: 1;
+  display: flex;
   overflow: auto;
   background:
     radial-gradient(circle, var(--color-border-subtle) 1px, transparent 1px) 0 0 / 20px 20px,
     var(--color-bg-pane);
 }
-.branch-graph {
+/* Auto margins centre the graph while it's smaller than the pane, without clipping it once it's bigger. */
+.branch-graph-scroll > .empty-state {
+  margin: auto;
+}
+.branch-graph-stage {
   position: relative;
+  flex: 0 0 auto;
+  margin: auto;
+  cursor: grab;
+}
+.branch-graph-stage.panning {
+  cursor: grabbing;
+  user-select: none;
+}
+.branch-graph {
+  position: absolute;
+  top: 0;
+  left: 0;
+  transform-origin: 0 0;
 }
 .branch-graph > svg {
   position: absolute;
@@ -24,9 +42,13 @@
 }
 
 /* Two arrows between related branches, one each way: green ready to merge, red conflicts, grey nothing to merge;
-   dashed when the merge runs by itself (a merge target). */
+   dashed when the merge runs by itself (a merge target). The head is its own filled triangle, so the line never
+   shows through its tip. */
 .graph-arrow {
   --arrow-color: var(--color-border-strong);
+}
+.graph-arrow.idle {
+  --arrow-color: color-mix(in srgb, var(--color-text-muted) 55%, var(--color-border-strong));
 }
 .graph-arrow.ready {
   --arrow-color: var(--color-green);
@@ -37,31 +59,29 @@
 .graph-arrow-line {
   fill: none;
   stroke: var(--arrow-color);
-  stroke-width: 1.8;
+  stroke-width: 1.6;
+  stroke-linejoin: round;
+}
+.graph-arrowhead {
+  fill: var(--arrow-color);
+  stroke: var(--arrow-color);
+  stroke-width: 0.8;
+  stroke-linejoin: round;
 }
 .graph-arrow.auto .graph-arrow-line {
-  stroke-dasharray: 6 4;
+  stroke-dasharray: 5 4;
 }
 .graph-arrow.lit .graph-arrow-line {
-  stroke-width: 2.6;
+  stroke-width: 2.2;
 }
-.graph-arrow.idle:not(.lit) .graph-arrow-line {
-  opacity: 0.8;
+.graph-arrow.idle:not(.lit) {
+  opacity: 0.75;
 }
 .graph-arrow-hit {
   fill: none;
   stroke: transparent;
   stroke-width: 10;
   pointer-events: stroke;
-}
-.graph-arrowhead {
-  fill: var(--color-border-strong);
-}
-.graph-arrowhead.ready {
-  fill: var(--color-green);
-}
-.graph-arrowhead.conflicts {
-  fill: var(--color-red);
 }
 
 .graph-node {
@@ -80,6 +100,9 @@
 }
 button.graph-node:hover {
   border-color: var(--color-text-muted);
+}
+.graph-node.dim {
+  opacity: 0.5;
 }
 .graph-node.active {
   border-color: var(--color-accent);
@@ -205,6 +228,10 @@ button.graph-node.project:hover {
   background: var(--color-bg-app);
   font-size: var(--text-xs);
 }
+.graph-legend .legend-hint {
+  margin-left: auto;
+  color: var(--color-text-dim);
+}
 .graph-legend > span {
   display: inline-flex;
   align-items: center;
@@ -213,7 +240,7 @@ button.graph-node.project:hover {
 .legend-line {
   width: 22px;
   height: 0;
-  border-top: 2px solid var(--color-border-strong);
+  border-top: 2px solid color-mix(in srgb, var(--color-text-muted) 55%, var(--color-border-strong));
 }
 .legend-line.ready {
   border-top-color: var(--color-green);
@@ -285,4 +312,41 @@ button.graph-node.project:hover {
 }
 .flow-list code {
   white-space: nowrap;
+}
+
+/* The graph pane with its zoom buttons floating in the corner: out, the level (click for 100%), in, fit. */
+.branch-graph-frame {
+  position: relative;
+  min-height: 0;
+  flex: 1;
+  display: flex;
+}
+.zoom-controls {
+  position: absolute;
+  right: var(--space-3);
+  bottom: var(--space-3);
+  z-index: 2;
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 3px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius);
+  background: var(--color-bg-panel);
+  box-shadow: 0 4px 14px var(--color-scrim);
+}
+.zoom-level {
+  min-width: 44px;
+  height: 24px;
+  padding: 0 4px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  color: var(--color-text-muted);
+  background: transparent;
+  font-size: var(--text-xs);
+  font-variant-numeric: tabular-nums;
+}
+.zoom-level:hover:not(:disabled) {
+  color: var(--color-text);
+  background: var(--color-bg-raised);
 }

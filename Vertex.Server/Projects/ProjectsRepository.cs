@@ -51,7 +51,7 @@ namespace Vertex.Server.Projects
                     new { defaultBranch.Id, CreatedAt = (long)defaultBranch.CreatedAt.TotalMilliseconds, defaultBranch.Name, defaultBranch.ProjectId },
                     transaction, cancellationToken: cancellationToken));
 
-                await AccessService.GrantAsync(connection, transaction, project.Id, project.OwnerId, PrincipalKind.User, AccessLevel.Manage, cancellationToken);
+                await AccessService.GrantAsync(connection, transaction, project.Id, project.OwnerId, PrincipalKind.User, AccessLevel.Manage, project.OwnerId, cancellationToken);
                 await transaction.CommitAsync(cancellationToken);
 
                 // A lookup before the project existed may have cached "not found".

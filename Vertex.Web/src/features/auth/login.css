@@ -65,7 +65,7 @@
   align-items: center;
   gap: var(--space-2);
   padding: 0 10px;
-  border: 1px solid var(--color-border-strong);
+  border: 1px solid var(--color-border);
   border-radius: var(--radius);
   color: var(--color-text);
   background: var(--color-bg-input);
@@ -78,7 +78,8 @@
 }
 .login-input:focus-within,
 .login-server.open {
-  border-color: var(--color-accent);
+  border-color: var(--color-accent-deep);
+  box-shadow: 0 0 0 3px var(--color-accent-haze);
 }
 .field .login-input input {
   min-width: 0;
@@ -238,14 +239,15 @@
   height: 26px;
   flex: 1;
   padding: 0 8px;
-  border: 1px solid var(--color-border-strong);
+  border: 1px solid var(--color-border);
   border-radius: var(--radius);
   color: var(--color-text);
   background: var(--color-bg-input);
   font-size: var(--text-sm);
 }
 .login-menu-add input:focus {
-  border-color: var(--color-accent);
+  border-color: var(--color-accent-deep);
+  box-shadow: 0 0 0 3px var(--color-accent-haze);
 }
 .login-menu-error {
   margin: 4px 8px;

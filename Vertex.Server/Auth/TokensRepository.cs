@@ -73,6 +73,28 @@ namespace Vertex.Server.Auth
         }
 
         /// <summary>
+        /// The tokens of several users in one query, newest first, without their hashes.
+        /// </summary>
+        public async Task<ILookup<Guid, VToken>> ListForUsersAsync(IReadOnlyCollection<Guid> userIds, CancellationToken cancellationToken)
+        {
+            if (userIds.Count == 0) return Array.Empty<(Guid, VToken)>().ToLookup(t => t.Item1, t => t.Item2);
+
+            const string sql = "SELECT user_id, id, name, created_at, last_used_at FROM auth.tokens WHERE user_id = ANY(@UserIds) ORDER BY created_at DESC;";
+            await using NpgsqlConnection connection = (NpgsqlConnection)_database.CreateConnection();
+            IEnumerable<TokenRow> rows = await connection.QueryAsync<TokenRow>(new CommandDefinition(sql, new { UserIds = userIds.ToArray() }, cancellationToken: cancellationToken));
+            return rows.ToLookup(r => r.UserId, r => new VToken(r.Id, r.Name, r.CreatedAt, r.LastUsedAt));
+        }
+
+        private sealed class TokenRow
+        {
+            public Guid UserId { get; set; }
+            public Guid Id { get; set; }
+            public string Name { get; set; } = string.Empty;
+            public long CreatedAt { get; set; }
+            public long LastUsedAt { get; set; }
+        }
+
+        /// <summary>
         /// Resolves a token to its session.
         /// </summary>
         /// <returns>Null when the token doesn't exist or its user is disabled. Expiry is left to the caller.</returns>

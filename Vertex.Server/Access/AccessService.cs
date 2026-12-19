@@ -92,29 +92,49 @@ namespace Vertex.Server.Access
             }, LevelCacheMinutes);
         }
 
+        /// <summary>
+        /// The project's grants, highest level first, with who each principal is and when they last logged in.
+        /// </summary>
+        /// <remarks>
+        /// Not cached: last logins change on every login, and only <c>vx access</c> and the Access tab read the list.
+        /// Access decisions don't use it. A service account's last login is its tokens' latest use.
+        /// </remarks>
         public async Task<IReadOnlyList<VAccessGrant>> ListGrantsAsync(Guid projectId, CancellationToken cancellationToken)
         {
-            const string sql = "SELECT a.principal_id, a.principal_kind AS kind, COALESCE(u.username, g.name) AS name, a.level " +
+            const string sql = "SELECT a.principal_id, a.principal_kind AS kind, COALESCE(u.username, g.name) AS name, a.level, a.granted_at, " +
+                               "gb.username AS granted_by, u.display_name, COALESCE(u.is_admin, FALSE) AS is_admin, COALESCE(u.is_service, FALSE) AS is_service, " +
+                               "COALESCE(u.disabled, FALSE) AS disabled, " +
+                               "CASE WHEN a.principal_kind = 0 THEN CASE WHEN u.is_service THEN (SELECT MAX(t.last_used_at) FROM auth.tokens t WHERE t.user_id = u.id) ELSE u.last_login_at END " +
+                               "ELSE m.last_login_at END AS last_login_at, COALESCE(m.members, 0)::INT AS members " +
                                "FROM projects.access a " +
                                "LEFT JOIN auth.users u ON a.principal_kind = 0 AND u.id = a.principal_id " +
                                "LEFT JOIN auth.groups g ON a.principal_kind = 1 AND g.id = a.principal_id " +
+                               "LEFT JOIN auth.users gb ON gb.id = a.granted_by " +
+                               "LEFT JOIN LATERAL (SELECT COUNT(*) AS members, MAX(mu.last_login_at) AS last_login_at FROM auth.group_members gm " +
+                               "JOIN auth.users mu ON mu.id = gm.user_id WHERE gm.group_id = g.id) m ON a.principal_kind = 1 " +
                                "WHERE a.project_id = @ProjectId ORDER BY a.level DESC, lower(COALESCE(u.username, g.name));";
 
-            // Under the global generation too: deleting a group removes its grants in every project.
-            string global = await _cache.GetGenerationAsync(CacheKeys.AccessGeneration);
-            string project = await _cache.GetGenerationAsync(CacheKeys.ProjectAccessGeneration(projectId));
-            return await _cache.GetOrSetAsync<IReadOnlyList<VAccessGrant>>(CacheKeys.Grants(global, project, projectId), async ct =>
+            await using NpgsqlConnection connection = _database.CreateConnection();
+            IEnumerable<GrantRow> rows = await connection.QueryAsync<GrantRow>(new CommandDefinition(sql, new { ProjectId = projectId }, cancellationToken: cancellationToken));
+            return rows.Select(r => new VAccessGrant(r.PrincipalId, (PrincipalKind)r.Kind, r.Name, (AccessLevel)r.Level)
             {
-                await using NpgsqlConnection connection = _database.CreateConnection();
-                return (await connection.QueryAsync<VAccessGrant>(new CommandDefinition(sql, new { ProjectId = projectId }, cancellationToken: ct))).ToReadOnly();
-            }, LevelCacheMinutes, cancellationToken) ?? [];
+                GrantedAt = r.GrantedAt,
+                GrantedBy = r.GrantedBy,
+                DisplayName = r.Kind == (short)PrincipalKind.User ? r.DisplayName ?? r.Name : null,
+                IsAdmin = r.IsAdmin,
+                IsService = r.IsService,
+                Disabled = r.Disabled,
+                LastLoginAt = r.LastLoginAt,
+                Members = r.Members
+            }).ToList();
         }
 
         /// <summary>
-        /// Gives a user or group a level in a project, replacing any level it had.
+        /// Gives a user or group a level in a project, replacing any level it had, and records who did it and when.
         /// </summary>
+        /// <param name="grantedBy">The user giving the grant.</param>
         /// <returns>The grant, or null when no user or group has that name.</returns>
-        public async Task<VAccessGrant?> GrantAsync(Guid projectId, string name, AccessLevel level, CancellationToken cancellationToken)
+        public async Task<VAccessGrant?> GrantAsync(Guid projectId, string name, AccessLevel level, Guid grantedBy, CancellationToken cancellationToken)
         {
             await using NpgsqlConnection connection = _database.CreateConnection();
             await connection.OpenAsync(cancellationToken);
@@ -123,24 +143,27 @@ namespace Vertex.Server.Access
             VAccessGrant? principal = await FindPrincipalAsync(connection, transaction, name, cancellationToken);
             if (principal is null) return null;
 
-            const string sql = "INSERT INTO projects.access (project_id, principal_id, principal_kind, level) VALUES (@ProjectId, @PrincipalId, @Kind, @Level) " +
-                               "ON CONFLICT (project_id, principal_id) DO UPDATE SET level = EXCLUDED.level;";
-
-            await connection.ExecuteAsync(new CommandDefinition(sql, new { ProjectId = projectId, principal.PrincipalId, Kind = (short)principal.Kind, Level = (short)level }, transaction, cancellationToken: cancellationToken));
+            await GrantAsync(connection, transaction, projectId, principal.PrincipalId, principal.Kind, level, grantedBy, cancellationToken);
             await transaction.CommitAsync(cancellationToken);
             await InvalidateProjectAsync(projectId);
             return principal with { Level = level };
         }
 
         /// <summary>
-        /// Adds a grant inside an existing transaction, e.g. giving a project's creator manage access.
+        /// Adds or changes a grant inside an existing transaction, e.g. giving a project's creator manage access.
         /// </summary>
-        public static Task GrantAsync(NpgsqlConnection connection, NpgsqlTransaction transaction, Guid projectId, Guid principalId, PrincipalKind kind, AccessLevel level, CancellationToken cancellationToken)
+        /// <param name="grantedBy">The user giving the grant.</param>
+        public static Task GrantAsync(NpgsqlConnection connection, NpgsqlTransaction transaction, Guid projectId, Guid principalId, PrincipalKind kind, AccessLevel level,
+            Guid grantedBy, CancellationToken cancellationToken)
         {
-            const string sql = "INSERT INTO projects.access (project_id, principal_id, principal_kind, level) VALUES (@ProjectId, @PrincipalId, @Kind, @Level) " +
-                               "ON CONFLICT (project_id, principal_id) DO UPDATE SET level = EXCLUDED.level;";
+            const string sql = "INSERT INTO projects.access (project_id, principal_id, principal_kind, level, granted_at, granted_by) " +
+                               "VALUES (@ProjectId, @PrincipalId, @Kind, @Level, @GrantedAt, @GrantedBy) " +
+                               "ON CONFLICT (project_id, principal_id) DO UPDATE SET level = EXCLUDED.level, granted_at = EXCLUDED.granted_at, granted_by = EXCLUDED.granted_by " +
+                               "WHERE projects.access.level <> EXCLUDED.level;";
 
-            return connection.ExecuteAsync(new CommandDefinition(sql, new { ProjectId = projectId, PrincipalId = principalId, Kind = (short)kind, Level = (short)level }, transaction, cancellationToken: cancellationToken));
+            return connection.ExecuteAsync(new CommandDefinition(sql,
+                new { ProjectId = projectId, PrincipalId = principalId, Kind = (short)kind, Level = (short)level, GrantedAt = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(), GrantedBy = grantedBy },
+                transaction, cancellationToken: cancellationToken));
         }
 
         /// <summary>
@@ -183,6 +206,22 @@ namespace Vertex.Server.Access
                                "UNION ALL SELECT id, 1::SMALLINT, name, 0::SMALLINT FROM auth.groups WHERE lower(name) = lower(@Name);";
 
             return await connection.QueryFirstOrDefaultAsync<VAccessGrant>(new CommandDefinition(sql, new { Name = name }, transaction, cancellationToken: cancellationToken));
+        }
+
+        private sealed class GrantRow
+        {
+            public Guid PrincipalId { get; set; }
+            public short Kind { get; set; }
+            public string Name { get; set; } = string.Empty;
+            public short Level { get; set; }
+            public long? GrantedAt { get; set; }
+            public string? GrantedBy { get; set; }
+            public string? DisplayName { get; set; }
+            public bool IsAdmin { get; set; }
+            public bool IsService { get; set; }
+            public bool Disabled { get; set; }
+            public long? LastLoginAt { get; set; }
+            public int Members { get; set; }
         }
     }
 }

@@ -126,6 +126,178 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/groups": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["GroupDto"][];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["CreateGroupDto"];
+                    "text/json": components["schemas"]["CreateGroupDto"];
+                    "application/*+json": components["schemas"]["CreateGroupDto"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["GroupDto"];
+                    };
+                };
+            };
+        };
+        delete: {
+            parameters: {
+                query?: {
+                    name?: string;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": boolean;
+                    };
+                };
+            };
+        };
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/groups/members": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: {
+                    name?: string;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["UserDto"][];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post: {
+            parameters: {
+                query?: {
+                    name?: string;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": string[];
+                    "text/json": string[];
+                    "application/*+json": string[];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": number;
+                    };
+                };
+            };
+        };
+        delete: {
+            parameters: {
+                query?: {
+                    name?: string;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": string[];
+                    "text/json": string[];
+                    "application/*+json": string[];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": number;
+                    };
+                };
+            };
+        };
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/operations/current": {
         parameters: {
             query?: never;
@@ -596,7 +768,34 @@ export interface paths {
             };
         };
         put?: never;
-        post?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    projectId: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["CreateBranchDto"];
+                    "text/json": components["schemas"]["CreateBranchDto"];
+                    "application/*+json": components["schemas"]["CreateBranchDto"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["BranchDto"];
+                    };
+                };
+            };
+        };
         delete?: never;
         options?: never;
         head?: never;
@@ -714,6 +913,168 @@ export interface paths {
         put?: never;
         post?: never;
         delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/services": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ServiceDto"][];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["CreateServiceDto"];
+                    "text/json": components["schemas"]["CreateServiceDto"];
+                    "application/*+json": components["schemas"]["CreateServiceDto"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["NewServiceTokenDto"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/services/{name}/tokens": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    name: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["CreateServiceTokenDto"];
+                    "text/json": components["schemas"]["CreateServiceTokenDto"];
+                    "application/*+json": components["schemas"]["CreateServiceTokenDto"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["NewServiceTokenDto"];
+                    };
+                };
+            };
+        };
+        delete: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    name: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": boolean;
+                    };
+                };
+            };
+        };
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/services/{name}/tokens/{tokenId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    name: string;
+                    tokenId: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": boolean;
+                    };
+                };
+            };
+        };
         options?: never;
         head?: never;
         patch?: never;
@@ -1051,7 +1412,7 @@ export interface paths {
         };
         trace?: never;
     };
-    "/api/groups": {
+    "/api/version": {
         parameters: {
             query?: never;
             header?: never;
@@ -1073,7 +1434,7 @@ export interface paths {
                         [name: string]: unknown;
                     };
                     content: {
-                        "application/json": components["schemas"]["GroupDto"][];
+                        "application/json": components["schemas"]["VersionDto"];
                     };
                 };
             };
@@ -1763,20 +2124,52 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /** @description One user's or group's level in a project, like a line of `vx access`, with who they are. */
         AccessGrantDto: {
             name: string;
             kind: components["schemas"]["PrincipalKind"];
             level: components["schemas"]["AccessLevel"];
+            /**
+             * Format: int64
+             * @description When the grant was given or last changed, in Unix milliseconds, or null for older grants.
+             */
+            grantedAt: null | number;
+            /** @description Who gave or last changed it, or null when not recorded. */
+            grantedBy: null | string;
+            /** @description A user's display name, or null for a group. */
+            displayName: null | string;
+            isAdmin: boolean;
+            isService: boolean;
+            disabled: boolean;
+            /**
+             * Format: int64
+             * @description A user's last login (a service's latest token use), or for a group its members' latest, in Unix milliseconds.
+             */
+            lastLoginAt: null | number;
+            /**
+             * Format: int32
+             * @description A group's member count.
+             */
+            members: number;
         };
-        /** @enum {unknown} */
+        /**
+         * @description What a user may do in a project. Levels are ordered: each one includes everything below it.
+         * @enum {unknown}
+         */
         AccessLevel: "None" | "Read" | "Write" | "Manage" | "Admin";
         BranchDto: {
             /** Format: uuid */
             id: string;
             name: string;
-            /** Format: uuid */
+            /**
+             * Format: uuid
+             * @description The branch this one was created from, or null for the project's first branch.
+             */
             parentId: null | string;
-            /** Format: uuid */
+            /**
+             * Format: uuid
+             * @description The branch this one merges into by default, or null.
+             */
             mergeTo: null | string;
         };
         BranchFlowDto: {
@@ -1784,12 +2177,20 @@ export interface components {
             sourceId: string;
             /** Format: uuid */
             targetId: string;
-            /** Format: int64 */
+            /**
+             * Format: int64
+             * @description The source revision last merged into the target, or null before any merge.
+             */
             lastMergedRevision: null | number;
-            /** Format: int32 */
+            /**
+             * Format: int32
+             * @description The source's revisions the target hasn't taken yet.
+             */
             pending: number;
+            /** @description What merging the source into the target would do now. */
             state: components["schemas"]["VMergeState"];
         };
+        /** @description How a project's branches relate, for the Branches section's graph. */
         BranchGraphDto: {
             branches: components["schemas"]["BranchNodeDto"][];
             flows: components["schemas"]["BranchFlowDto"][];
@@ -1802,13 +2203,22 @@ export interface components {
             name: string;
             /** Format: uuid */
             parentId: null | string;
-            /** Format: int64 */
+            /**
+             * Format: int64
+             * @description The parent's revision the branch was made at, 0 without a parent.
+             */
             baseRevision: number;
             /** Format: uuid */
             mergeTo: null | string;
-            /** Format: int64 */
+            /**
+             * Format: int64
+             * @description When it was made, in Unix milliseconds.
+             */
             createdAt: number;
-            /** Format: int64 */
+            /**
+             * Format: int64
+             * @description Its latest revision.
+             */
             head: number;
         };
         ChangeDto: {
@@ -1828,9 +2238,40 @@ export interface components {
             folder: string;
             branch: null | string;
         };
+        /** @description A new branch, like `vx branch`. */
+        CreateBranchDto: {
+            name: string;
+            /**
+             * Format: uuid
+             * @description The branch to copy, or null to start empty.
+             */
+            parentId: null | string;
+            /**
+             * Format: uuid
+             * @description The branch every revision on it is merged into automatically, or null.
+             */
+            mergeToId: null | string;
+        };
+        /** @description A new group, like `vx group create`. */
+        CreateGroupDto: {
+            name: string;
+        };
+        /** @description A new service account and its first token, like `vx service create`. */
+        CreateServiceDto: {
+            name: string;
+            displayName: null | string;
+            /** @description What the first token is for, or null for `default`. */
+            tokenLabel: null | string;
+        };
+        /** @description Another token for a service account, like `vx service token`. */
+        CreateServiceTokenDto: {
+            label: null | string;
+        };
+        /** @description A new user, like `vx user add`. */
         CreateUserDto: {
             username: string;
             password: string;
+            /** @description The name shown to other people, or null for the username. */
             displayName: null | string;
             email: null | string;
             isAdmin: boolean;
@@ -1868,14 +2309,24 @@ export interface components {
             /** Format: int64 */
             buildMilliseconds: number;
         };
+        /** @description Gives a user or group a level, like `vx access grant`. */
         GrantAccessDto: {
             name: string;
+            /** @description Read, Write or Manage. */
             level: components["schemas"]["AccessLevel"];
         };
         GroupDto: {
             name: string;
-            /** Format: int32 */
+            /**
+             * Format: int32
+             * @description How many users are in it.
+             */
             members: number;
+            /**
+             * Format: int64
+             * @description When it was made, in Unix milliseconds.
+             */
+            createdAt: number;
         };
         InitRequest: {
             folder: string;
@@ -1898,6 +2349,7 @@ export interface components {
             sameUser: boolean;
         };
         LoginRequestDto: {
+            /** @description The desktop app's server to log in to, which becomes the default like `vx config server` (null keeps it). The browser ignores it. */
             server: null | string;
             username: string;
             password: string;
@@ -1905,18 +2357,31 @@ export interface components {
         MergeRecordDto: {
             /** Format: uuid */
             sourceBranchId: string;
-            /** Format: uuid */
+            /**
+             * Format: uuid
+             * @description The source's project: another one for a merge with an upstream.
+             */
             sourceProjectId: string;
             sourceBranch: string;
             /** Format: uuid */
             targetBranchId: string;
             /** Format: int64 */
             sourceRevision: number;
-            /** Format: int64 */
+            /**
+             * Format: int64
+             * @description The revision the merge wrote on the target, or null when it had everything.
+             */
             targetRevision: null | number;
             username: string;
             /** Format: int64 */
             createdAt: number;
+        };
+        /** @description A new token's secret, shown only this once. */
+        NewServiceTokenDto: {
+            token: string;
+            /** Format: uuid */
+            tokenId: string;
+            service: string;
         };
         OpenWorkspaceRequest: {
             path: string;
@@ -1934,8 +2399,11 @@ export interface components {
         PathRequest: {
             path: string;
         };
+        /** @description What the logged-in user may manage, for showing the Users section only to those who can use it. */
         PermissionsDto: {
+            /** @description True for a server admin, who manages users (`vx user`). */
             serverAdmin: boolean;
+            /** @description Their level in the project asked about (`Manage` or `Admin` can change its access), or `None` without one. */
             level: components["schemas"]["AccessLevel"];
         };
         PhaseDto: {
@@ -1958,7 +2426,10 @@ export interface components {
         PickFolderResponse: {
             path: null | string;
         };
-        /** @enum {unknown} */
+        /**
+         * @description Whether an access grant names a user or a group.
+         * @enum {unknown}
+         */
         PrincipalKind: "User" | "Group";
         ProjectDto: {
             /** Format: uuid */
@@ -1980,18 +2451,28 @@ export interface components {
             paths: string[];
         };
         RevisionDto: {
-            /** Format: int64 */
+            /**
+             * Format: int64
+             * @description The revision number, shown as `#1234`.
+             */
             number: number;
             message: string;
             username: string;
             displayName: null | string;
-            /** Format: int64 */
+            /**
+             * Format: int64
+             * @description When it was submitted, in Unix milliseconds.
+             */
             createdAt: number;
-            /** Format: int32 */
+            /**
+             * Format: int32
+             * @description How many files it changed.
+             */
             files: number;
         };
         RevisionFileDto: {
             path: string;
+            /** @description True when the revision deleted the file. */
             deleted: boolean;
         };
         ServerDto: {
@@ -2004,11 +2485,44 @@ export interface components {
         ServerRequestDto: {
             server: string;
         };
+        /** @description A service account (`vx service`) and its tokens, never their secrets. */
+        ServiceDto: {
+            username: string;
+            displayName: string;
+            disabled: boolean;
+            /** Format: int64 */
+            createdAt: number;
+            /**
+             * Format: int64
+             * @description Its tokens' latest use, in Unix milliseconds, or null without tokens.
+             */
+            lastUsedAt: null | number;
+            tokens: components["schemas"]["ServiceTokenDto"][];
+        };
+        ServiceTokenDto: {
+            /**
+             * Format: uuid
+             * @description The token's id, used to revoke it.
+             */
+            id: string;
+            /** @description What it's for, e.g. `github mirror`. */
+            name: string;
+            /** Format: int64 */
+            createdAt: number;
+            /** Format: int64 */
+            lastUsedAt: number;
+        };
+        /** @description The server the web UI talks to and who is logged in there. */
         SessionDto: {
+            /** @description The server address: `vx config server` or the default in the desktop app, the page's own in the browser. */
             server: string;
+            /** @description Where Server came from: `vx config`, `built-in default` or `this site`. */
             serverSource: string;
+            /** @description The logged-in user, or null when not logged in. */
             username: null | string;
+            /** @description True when logged in to Server. */
             loggedIn: boolean;
+            /** @description The CLI command that logs in, for hints. */
             loginCommand: string;
         };
         ShelfDetailsDto: {
@@ -2115,12 +2629,16 @@ export interface components {
             keep: boolean;
             force: boolean;
         };
+        /** @description A change to a user, like `vx user disable`/`enable`/`admin`. Null leaves a flag as it is. */
         UpdateUserDto: {
             disabled: null | boolean;
             isAdmin: null | boolean;
         };
         UpstreamLinkDto: {
-            /** Format: uuid */
+            /**
+             * Format: uuid
+             * @description The downstream branch, in this project.
+             */
             branchId: string;
             /** Format: uuid */
             upstreamProjectId: string;
@@ -2129,13 +2647,21 @@ export interface components {
             upstreamBranchId: string;
             upstreamBranch: string;
             readOnly: boolean;
-            /** Format: int64 */
+            /**
+             * Format: int64
+             * @description The upstream revision the branch took in last, or null before the first merge.
+             */
             takenRevision: null | number;
             /** Format: int64 */
             upstreamHead: number;
-            /** Format: int32 */
+            /**
+             * Format: int32
+             * @description Upstream revisions it hasn't taken in.
+             */
             behind: number;
+            /** @description What taking the upstream's new revisions in would do now. */
             pullState: components["schemas"]["VMergeState"];
+            /** @description What sending the branch's changes up to the upstream would do now. */
             pushState: components["schemas"]["VMergeState"];
         };
         UserDto: {
@@ -2144,13 +2670,30 @@ export interface components {
             email: string;
             isAdmin: boolean;
             disabled: boolean;
+            /** @description A service account (`vx service`), used by a program rather than a person. */
             isService: boolean;
-            /** Format: int64 */
+            /**
+             * Format: int64
+             * @description When the user was added, in Unix milliseconds.
+             */
             createdAt: number;
-            /** Format: int64 */
+            /**
+             * Format: int64
+             * @description Their last login, in Unix milliseconds, or null if they never logged in.
+             */
             lastLoginAt: null | number;
         };
-        /** @enum {unknown} */
+        /** @description The versions shown in the status bar. */
+        VersionDto: {
+            /** @description The desktop app's version, or in the browser the web UI's (the server's own). */
+            client: null | string;
+            /** @description The server's version, or null when it can't be reached. */
+            server: null | string;
+        };
+        /**
+         * @description What a merge from one branch into another would do if it ran now, worked out without writing anything.
+         * @enum {unknown}
+         */
         VMergeState: "Unknown" | "UpToDate" | "Ready" | "Conflicts" | "Behind";
         WorkspaceDto: {
             root: string;

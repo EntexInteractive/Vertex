@@ -136,6 +136,234 @@
         }
       }
     },
+    "/api/groups": {
+      "get": {
+        "tags": [
+          "Groups"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/GroupDto"
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Groups"
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateGroupDto"
+              }
+            },
+            "text/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateGroupDto"
+              }
+            },
+            "application/*+json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateGroupDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GroupDto"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "Groups"
+        ],
+        "parameters": [
+          {
+            "name": "name",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "boolean"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/groups/members": {
+      "get": {
+        "tags": [
+          "Groups"
+        ],
+        "parameters": [
+          {
+            "name": "name",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/UserDto"
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Groups"
+        ],
+        "parameters": [
+          {
+            "name": "name",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              }
+            },
+            "text/json": {
+              "schema": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              }
+            },
+            "application/*+json": {
+              "schema": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "integer",
+                  "format": "int32"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "Groups"
+        ],
+        "parameters": [
+          {
+            "name": "name",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              }
+            },
+            "text/json": {
+              "schema": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              }
+            },
+            "application/*+json": {
+              "schema": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "integer",
+                  "format": "int32"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/operations/current": {
       "get": {
         "tags": [
@@ -546,6 +774,54 @@
             }
           }
         }
+      },
+      "post": {
+        "tags": [
+          "Projects"
+        ],
+        "parameters": [
+          {
+            "name": "projectId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateBranchDto"
+              }
+            },
+            "text/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateBranchDto"
+              }
+            },
+            "application/*+json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateBranchDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BranchDto"
+                }
+              }
+            }
+          }
+        }
       }
     },
     "/api/projects/{projectId}/branches/graph": {
@@ -673,6 +949,179 @@
                   "items": {
                     "$ref": "#/components/schemas/RevisionFileDto"
                   }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/services": {
+      "get": {
+        "tags": [
+          "Services"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ServiceDto"
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Services"
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateServiceDto"
+              }
+            },
+            "text/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateServiceDto"
+              }
+            },
+            "application/*+json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateServiceDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NewServiceTokenDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/services/{name}/tokens": {
+      "post": {
+        "tags": [
+          "Services"
+        ],
+        "parameters": [
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateServiceTokenDto"
+              }
+            },
+            "text/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateServiceTokenDto"
+              }
+            },
+            "application/*+json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateServiceTokenDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NewServiceTokenDto"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "Services"
+        ],
+        "parameters": [
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "boolean"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/services/{name}/tokens/{tokenId}": {
+      "delete": {
+        "tags": [
+          "Services"
+        ],
+        "parameters": [
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "tokenId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "boolean"
                 }
               }
             }
@@ -981,10 +1430,10 @@
         }
       }
     },
-    "/api/groups": {
+    "/api/version": {
       "get": {
         "tags": [
-          "Users"
+          "Version"
         ],
         "responses": {
           "200": {
@@ -992,10 +1441,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "array",
-                  "items": {
-                    "$ref": "#/components/schemas/GroupDto"
-                  }
+                  "$ref": "#/components/schemas/VersionDto"
                 }
               }
             }
@@ -1528,7 +1974,15 @@
         "required": [
           "name",
           "kind",
-          "level"
+          "level",
+          "grantedAt",
+          "grantedBy",
+          "displayName",
+          "isAdmin",
+          "isService",
+          "disabled",
+          "lastLoginAt",
+          "members"
         ],
         "type": "object",
         "properties": {
@@ -1540,9 +1994,53 @@
           },
           "level": {
             "$ref": "#/components/schemas/AccessLevel"
+          },
+          "grantedAt": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "description": "When the grant was given or last changed, in Unix milliseconds, or null for older grants.",
+            "format": "int64"
+          },
+          "grantedBy": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "Who gave or last changed it, or null when not recorded."
+          },
+          "displayName": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "A user's display name, or null for a group."
+          },
+          "isAdmin": {
+            "type": "boolean"
+          },
+          "isService": {
+            "type": "boolean"
+          },
+          "disabled": {
+            "type": "boolean"
+          },
+          "lastLoginAt": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "description": "A user's last login (a service's latest token use), or for a group its members' latest, in Unix milliseconds.",
+            "format": "int64"
+          },
+          "members": {
+            "type": "integer",
+            "description": "A group's member count.",
+            "format": "int32"
           }
         },
-        "description": "One user's or group's level in a project, like a line of `vx access`."
+        "description": "One user's or group's level in a project, like a line of `vx access`, with who they are."
       },
       "AccessLevel": {
         "enum": [
@@ -1784,6 +2282,90 @@
           }
         }
       },
+      "CreateBranchDto": {
+        "required": [
+          "name",
+          "parentId",
+          "mergeToId"
+        ],
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "parentId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "The branch to copy, or null to start empty.",
+            "format": "uuid"
+          },
+          "mergeToId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "The branch every revision on it is merged into automatically, or null.",
+            "format": "uuid"
+          }
+        },
+        "description": "A new branch, like `vx branch`."
+      },
+      "CreateGroupDto": {
+        "required": [
+          "name"
+        ],
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          }
+        },
+        "description": "A new group, like `vx group create`."
+      },
+      "CreateServiceDto": {
+        "required": [
+          "name",
+          "displayName",
+          "tokenLabel"
+        ],
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "displayName": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "tokenLabel": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "What the first token is for, or null for `default`."
+          }
+        },
+        "description": "A new service account and its first token, like `vx service create`."
+      },
+      "CreateServiceTokenDto": {
+        "required": [
+          "label"
+        ],
+        "type": "object",
+        "properties": {
+          "label": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        },
+        "description": "Another token for a service account, like `vx service token`."
+      },
       "CreateUserDto": {
         "required": [
           "username",
@@ -1963,7 +2545,8 @@
       "GroupDto": {
         "required": [
           "name",
-          "members"
+          "members",
+          "createdAt"
         ],
         "type": "object",
         "properties": {
@@ -1972,7 +2555,13 @@
           },
           "members": {
             "type": "integer",
+            "description": "How many users are in it.",
             "format": "int32"
+          },
+          "createdAt": {
+            "type": "integer",
+            "description": "When it was made, in Unix milliseconds.",
+            "format": "int64"
           }
         }
       },
@@ -2129,6 +2718,27 @@
             "format": "int64"
           }
         }
+      },
+      "NewServiceTokenDto": {
+        "required": [
+          "token",
+          "tokenId",
+          "service"
+        ],
+        "type": "object",
+        "properties": {
+          "token": {
+            "type": "string"
+          },
+          "tokenId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "service": {
+            "type": "string"
+          }
+        },
+        "description": "A new token's secret, shown only this once."
       },
       "OpenWorkspaceRequest": {
         "required": [
@@ -2461,6 +3071,75 @@
         "properties": {
           "server": {
             "type": "string"
+          }
+        }
+      },
+      "ServiceDto": {
+        "required": [
+          "username",
+          "displayName",
+          "disabled",
+          "createdAt",
+          "lastUsedAt",
+          "tokens"
+        ],
+        "type": "object",
+        "properties": {
+          "username": {
+            "type": "string"
+          },
+          "displayName": {
+            "type": "string"
+          },
+          "disabled": {
+            "type": "boolean"
+          },
+          "createdAt": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "lastUsedAt": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "description": "Its tokens' latest use, in Unix milliseconds, or null without tokens.",
+            "format": "int64"
+          },
+          "tokens": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ServiceTokenDto"
+            }
+          }
+        },
+        "description": "A service account (`vx service`) and its tokens, never their secrets."
+      },
+      "ServiceTokenDto": {
+        "required": [
+          "id",
+          "name",
+          "createdAt",
+          "lastUsedAt"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "The token's id, used to revoke it.",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string",
+            "description": "What it's for, e.g. `github mirror`."
+          },
+          "createdAt": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "lastUsedAt": {
+            "type": "integer",
+            "format": "int64"
           }
         }
       },
@@ -3039,6 +3718,30 @@
           }
         }
       },
+      "VersionDto": {
+        "required": [
+          "client",
+          "server"
+        ],
+        "type": "object",
+        "properties": {
+          "client": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "The desktop app's version, or in the browser the web UI's (the server's own)."
+          },
+          "server": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "The server's version, or null when it can't be reached."
+          }
+        },
+        "description": "The versions shown in the status bar."
+      },
       "VMergeState": {
         "enum": [
           "Unknown",
@@ -3121,16 +3824,25 @@
       "name": "Events"
     },
     {
+      "name": "Groups"
+    },
+    {
       "name": "Operations"
     },
     {
       "name": "Projects"
     },
     {
+      "name": "Services"
+    },
+    {
       "name": "Session"
     },
     {
       "name": "Users"
+    },
+    {
+      "name": "Version"
     },
     {
       "name": "Workspaces"

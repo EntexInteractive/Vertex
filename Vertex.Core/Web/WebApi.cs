@@ -1,5 +1,6 @@
 // Copyright 2026 Entex Interactive
 
+using System.Reflection;
 using Vertex.Core.Data;
 using Vertex.Core.Security;
 
@@ -100,18 +101,89 @@ namespace Vertex.Core.Web
     /// <summary>A change to a user, like <c>vx user disable</c>/<c>enable</c>/<c>admin</c>. Null leaves a flag as it is.</summary>
     public sealed record UpdateUserDto(bool? Disabled, bool? IsAdmin);
 
-    public sealed record GroupDto(string Name, int Members);
+    /// <param name="Members">How many users are in it.</param>
+    /// <param name="CreatedAt">When it was made, in Unix milliseconds.</param>
+    public sealed record GroupDto(string Name, int Members, long CreatedAt)
+    {
+        public static GroupDto From(VGroup group)
+        {
+            return new GroupDto(group.Name, group.MemberCount, (long)group.CreatedAt.TotalMilliseconds);
+        }
+    }
 
-    /// <summary>One user's or group's level in a project, like a line of <c>vx access</c>.</summary>
-    public sealed record AccessGrantDto(string Name, PrincipalKind Kind, AccessLevel Level)
+    /// <summary>A new group, like <c>vx group create</c>.</summary>
+    public sealed record CreateGroupDto(string Name);
+
+    /// <summary>One user's or group's level in a project, like a line of <c>vx access</c>, with who they are.</summary>
+    /// <param name="GrantedAt">When the grant was given or last changed, in Unix milliseconds, or null for older grants.</param>
+    /// <param name="GrantedBy">Who gave or last changed it, or null when not recorded.</param>
+    /// <param name="DisplayName">A user's display name, or null for a group.</param>
+    /// <param name="LastLoginAt">A user's last login (a service's latest token use), or for a group its members' latest, in Unix milliseconds.</param>
+    /// <param name="Members">A group's member count.</param>
+    public sealed record AccessGrantDto(string Name, PrincipalKind Kind, AccessLevel Level, long? GrantedAt, string? GrantedBy, string? DisplayName, bool IsAdmin,
+        bool IsService, bool Disabled, long? LastLoginAt, int Members)
     {
         public static AccessGrantDto From(VAccessGrant grant)
         {
-            return new AccessGrantDto(grant.Name, grant.Kind, grant.Level);
+            return new AccessGrantDto(grant.Name, grant.Kind, grant.Level, grant.GrantedAt, grant.GrantedBy, grant.DisplayName, grant.IsAdmin, grant.IsService,
+                grant.Disabled, grant.LastLoginAt, grant.Members);
         }
     }
 
     /// <summary>Gives a user or group a level, like <c>vx access grant</c>.</summary>
     /// <param name="Level">Read, Write or Manage.</param>
     public sealed record GrantAccessDto(string Name, AccessLevel Level);
+
+    /// <summary>A new branch, like <c>vx branch</c>.</summary>
+    /// <param name="ParentId">The branch to copy, or null to start empty.</param>
+    /// <param name="MergeToId">The branch every revision on it is merged into automatically, or null.</param>
+    public sealed record CreateBranchDto(string Name, Guid? ParentId, Guid? MergeToId);
+
+    /// <param name="Id">The token's id, used to revoke it.</param>
+    /// <param name="Name">What it's for, e.g. <c>github mirror</c>.</param>
+    public sealed record ServiceTokenDto(Guid Id, string Name, long CreatedAt, long LastUsedAt);
+
+    /// <summary>A service account (<c>vx service</c>) and its tokens, never their secrets.</summary>
+    /// <param name="LastUsedAt">Its tokens' latest use, in Unix milliseconds, or null without tokens.</param>
+    public sealed record ServiceDto(string Username, string DisplayName, bool Disabled, long CreatedAt, long? LastUsedAt, IReadOnlyList<ServiceTokenDto> Tokens)
+    {
+        public static ServiceDto From(VServiceAccount account)
+        {
+            List<ServiceTokenDto> tokens = account.Tokens
+                .Select(t => new ServiceTokenDto(t.Id, t.Name, (long)t.CreatedAt.TotalMilliseconds, (long)t.LastUsedAt.TotalMilliseconds))
+                .OrderByDescending(t => t.LastUsedAt)
+                .ToList();
+            return new ServiceDto(account.User.Username, account.User.DisplayName, account.User.Disabled, (long)account.User.CreatedAt.TotalMilliseconds,
+                tokens.Count > 0 ? tokens[0].LastUsedAt : null, tokens);
+        }
+    }
+
+    /// <summary>A new service account and its first token, like <c>vx service create</c>.</summary>
+    /// <param name="TokenLabel">What the first token is for, or null for <c>default</c>.</param>
+    public sealed record CreateServiceDto(string Name, string? DisplayName, string? TokenLabel);
+
+    /// <summary>Another token for a service account, like <c>vx service token</c>.</summary>
+    public sealed record CreateServiceTokenDto(string? Label);
+
+    /// <summary>A new token's secret, shown only this once.</summary>
+    public sealed record NewServiceTokenDto(string Token, Guid TokenId, string Service);
+
+    /// <summary>The versions shown in the status bar.</summary>
+    /// <param name="Client">The desktop app's version, or in the browser the web UI's (the server's own).</param>
+    /// <param name="Server">The server's version, or null when it can't be reached.</param>
+    public sealed record VersionDto(string? Client, string? Server)
+    {
+        /// <summary>An assembly's version as people read it: the informational version without its build metadata.</summary>
+        public static string? Of(Assembly assembly)
+        {
+            string? informational = assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion;
+            if (!string.IsNullOrWhiteSpace(informational))
+            {
+                int plus = informational.IndexOf('+');
+                return plus > 0 ? informational[..plus] : informational;
+            }
+
+            return assembly.GetName().Version?.ToString();
+        }
+    }
 }

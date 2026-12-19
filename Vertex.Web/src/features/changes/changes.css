@@ -26,7 +26,8 @@
   background: var(--color-bg-input);
 }
 .filter:focus-within {
-  border-color: var(--color-accent);
+  border-color: var(--color-accent-deep);
+  box-shadow: 0 0 0 3px var(--color-accent-haze);
 }
 .filter input {
   min-width: 0;
@@ -189,7 +190,7 @@ input[type="checkbox"]:disabled {
   width: 100%;
   min-height: 64px;
   padding: 8px 10px;
-  border: 1px solid var(--color-border-strong);
+  border: 1px solid var(--color-border);
   border-radius: var(--radius);
   color: var(--color-text);
   background: var(--color-bg-input);
@@ -198,7 +199,8 @@ input[type="checkbox"]:disabled {
   resize: vertical;
 }
 .submit-box textarea:focus {
-  border-color: var(--color-accent);
+  border-color: var(--color-accent-deep);
+  box-shadow: 0 0 0 3px var(--color-accent-haze);
 }
 .submit-row {
   display: flex;

@@ -28,10 +28,12 @@ namespace Vertex.Server.Web
         private readonly BranchGraphRepository _graph;
         private readonly RevisionsRepository _revisions;
         private readonly AccessService _access;
+        private readonly BranchCreation _creation;
 
         public WebProjectsController(ProjectsRepository projects, BranchesRepository branches, BranchGraphRepository graph, RevisionsRepository revisions,
-            AccessService access)
+            AccessService access, BranchCreation creation)
         {
+            _creation = creation;
             _projects = projects;
             _branches = branches;
             _graph = graph;
@@ -58,6 +60,18 @@ namespace Vertex.Server.Web
             if (await DenyAsync(projectId, cancellationToken) is ActionResult denied) return denied;
             IReadOnlyList<VBranch> branches = await _branches.ListBranchesAsync(projectId, cancellationToken);
             return branches.OrderBy(b => b.Name, StringComparer.OrdinalIgnoreCase).Select(b => new BranchDto(b.Id, b.Name, b.ParentId, b.MergeTo)).ToList();
+        }
+
+        /// <summary>
+        /// Creates a branch, like <c>vx branch</c>: a copy of its parent's files, or empty without one. Needs manage access.
+        /// </summary>
+        [HttpPost("{projectId:guid}/branches")]
+        public async Task<ActionResult<BranchDto>> CreateBranch(Guid projectId, CreateBranchDto request, CancellationToken cancellationToken)
+        {
+            AdminResult<VBranch> result = await _creation.CreateAsync(User, projectId, request.Name, request.ParentId, request.MergeToId, cancellationToken);
+            if (!result.Succeeded) return Problem(result.Error, statusCode: result.StatusCode);
+            VBranch branch = result.Value!;
+            return new BranchDto(branch.Id, branch.Name, branch.ParentId, branch.MergeTo);
         }
 
         /// <summary>

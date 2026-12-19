@@ -3,13 +3,14 @@ import {type AccessLevel, useSession} from '../../app/session'
 import {Avatar} from '../../components/Avatar'
 import {EmptyState} from '../../components/EmptyState'
 import {Icon} from '../../components/Icon'
-import {Banner, PaneHeader} from '../../components/ui'
+import {Banner, ConfirmDialog, PaneHeader} from '../../components/ui'
 import {VirtualList} from '../../components/VirtualList'
 import {call, host, type HostSchemas} from '../../host/client'
 import {useHostQuery} from '../../host/useHost'
 import {plural} from '../../lib/format'
+import {When} from './AccountsTab'
+import {roleOf} from './roles'
 import {errorText} from './errorText'
-import {ConfirmDialog} from './shared'
 import {UsersTabs} from './UsersLayout'
 
 type Grant = HostSchemas['AccessGrantDto']
@@ -18,7 +19,7 @@ type GrantLevel = Extract<AccessLevel, 'Read' | 'Write' | 'Manage'>
 /** A change that needs a yes first: revoking a grant, or lowering your own manage (you'd lose this tab). */
 type Pending = {grant: Grant; level?: GrantLevel}
 
-const ROW_HEIGHT = 48
+const ROW_HEIGHT = 52
 
 /** The levels a grant can give, lowest first, as `vx access grant` describes them. */
 const LEVELS: ReadonlyArray<{level: GrantLevel; text: string}> = [
@@ -119,6 +120,9 @@ export function AccessTab() {
             <div className="users-columns access" aria-hidden="true">
                 <span/>
                 <span>User or group</span>
+                <span>Type</span>
+                <span>Last login</span>
+                <span>Granted</span>
                 <span>Access</span>
                 <span/>
             </div>
@@ -213,12 +217,21 @@ function GrantRow({grant, you, busy, onLevel, onRevoke}: {
     onLevel: (level: GrantLevel) => void
     onRevoke: () => void
 }) {
+    const type = grant.kind === 'Group'
+        ? {label: 'Group', tone: 'group', title: 'A group: its members get this access'}
+        : roleOf(grant)
     return (
         <div className="users-row access">
             {grant.kind === 'Group' ? <span className="group-badge"><Icon name="users" size={13}/></span> : <Avatar person={{name: grant.name}}/>}
             <span className="users-name">
                 <b>{grant.name}{you && <em className="here-tag">You</em>}</b>
-                <small>{grant.kind === 'Group' ? 'Group: applies to all its members' : 'User'}</small>
+                <small>{grant.kind === 'Group' ? `${plural(grant.members, 'member')}: applies to all of them` : grant.displayName && grant.displayName !== grant.name ? grant.displayName : 'User'}</small>
+            </span>
+            <span><span className={`role-tag ${type.tone}`} title={type.title}>{type.label}</span></span>
+            <span title={grant.kind === 'Group' ? 'The latest login of any member' : undefined}><When at={grant.lastLoginAt}/></span>
+            <span className="granted">
+                {grant.grantedAt ? <When at={grant.grantedAt}/> : <time className="muted" title="Given before Vertex recorded when">—</time>}
+                {grant.grantedBy && <small>by {grant.grantedBy}</small>}
             </span>
             <select className={`grant-level level-${grant.level.toLowerCase()}`} value={grant.level} disabled={busy} title={LEVEL_HINT}
                     aria-label={`${grant.name}'s access`} onChange={e => onLevel(e.target.value as GrantLevel)}>

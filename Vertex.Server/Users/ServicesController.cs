@@ -16,16 +16,11 @@ namespace Vertex.Server.Users
     [Route("api/v1/services")]
     public class ServicesController : Controller
     {
-        private const string AdminOnly = "Only server admins can manage service accounts.";
-        private const string DefaultLabel = "default";
+        private readonly ServiceAccounts _services;
 
-        private readonly UsersRepository _users;
-        private readonly TokensRepository _tokens;
-
-        public ServicesController(UsersRepository users, TokensRepository tokens)
+        public ServicesController(ServiceAccounts services)
         {
-            _users = users;
-            _tokens = tokens;
+            _services = services;
         }
 
         /// <summary>
@@ -36,12 +31,7 @@ namespace Vertex.Server.Users
         [ProducesResponseType(StatusCodes.Status403Forbidden)]
         public async Task<ActionResult<IReadOnlyList<VServiceAccount>>> ListAsync(CancellationToken cancellationToken)
         {
-            if (!User.IsServerAdmin()) return StatusCode(StatusCodes.Status403Forbidden, AdminOnly);
-
-            List<VServiceAccount> accounts = new();
-            foreach (VUser user in (await _users.ListUsersAsync(cancellationToken)).Where(u => u.IsService))
-                accounts.Add(new VServiceAccount(user, await _tokens.ListAsync(user.Id, cancellationToken)));
-            return Ok(accounts);
+            return Answer(await _services.ListAsync(User, cancellationToken));
         }
 
         /// <summary>
@@ -55,17 +45,7 @@ namespace Vertex.Server.Users
         [ProducesResponseType(StatusCodes.Status409Conflict)]
         public async Task<ActionResult<ServiceTokenResponse>> CreateAsync([FromBody] CreateServiceRequest request, CancellationToken cancellationToken)
         {
-            if (!User.IsServerAdmin()) return StatusCode(StatusCodes.Status403Forbidden, AdminOnly);
-
-            string? nameError = PrincipalNames.Validate(request.Name);
-            if (nameError is not null) return BadRequest(nameError);
-
-            string name = request.Name.Trim();
-            VUser? user = await _users.CreateUserAsync(name, null, false, request.DisplayName?.Trim(), null, cancellationToken, isService: true);
-            if (user is null) return Conflict($"A user or group named '{name}' already exists. Pick another name, or make a new token for an existing service with 'vx service token {name}'.");
-
-            (string token, Guid id) = await _tokens.CreateAsync(user.Id, Label(request.TokenLabel), cancellationToken, expiresWhenIdle: false);
-            return StatusCode(StatusCodes.Status201Created, new ServiceTokenResponse(token, id, user));
+            return Answer(await _services.CreateAsync(User, request.Name, request.DisplayName, request.TokenLabel, cancellationToken));
         }
 
         /// <summary>
@@ -77,13 +57,7 @@ namespace Vertex.Server.Users
         [ProducesResponseType(StatusCodes.Status404NotFound)]
         public async Task<ActionResult<ServiceTokenResponse>> CreateTokenAsync(string name, [FromBody] CreateServiceTokenRequest request, CancellationToken cancellationToken)
         {
-            if (!User.IsServerAdmin()) return StatusCode(StatusCodes.Status403Forbidden, AdminOnly);
-
-            VUser? user = await FindAsync(name, cancellationToken);
-            if (user is null) return NotFound(NotAService(name));
-
-            (string token, Guid id) = await _tokens.CreateAsync(user.Id, Label(request.Label), cancellationToken, expiresWhenIdle: false);
-            return Ok(new ServiceTokenResponse(token, id, user));
+            return Answer(await _services.CreateTokenAsync(User, name, request.Label, cancellationToken));
         }
 
         /// <summary>
@@ -95,14 +69,7 @@ namespace Vertex.Server.Users
         [ProducesResponseType(StatusCodes.Status404NotFound)]
         public async Task<ActionResult<bool>> RevokeTokenAsync(string name, Guid tokenId, CancellationToken cancellationToken)
         {
-            if (!User.IsServerAdmin()) return StatusCode(StatusCodes.Status403Forbidden, AdminOnly);
-
-            VUser? user = await FindAsync(name, cancellationToken);
-            if (user is null) return NotFound(NotAService(name));
-
-            if (!await _tokens.RevokeAsync(tokenId, cancellationToken, user.Id))
-                return NotFound($"'{user.Username}' has no token {tokenId}. See its tokens with 'vx service list'.");
-            return Ok(true);
+            return Answer(await _services.RevokeTokenAsync(User, name, tokenId, cancellationToken));
         }
 
         /// <summary>
@@ -114,29 +81,12 @@ namespace Vertex.Server.Users
         [ProducesResponseType(StatusCodes.Status404NotFound)]
         public async Task<ActionResult<bool>> RevokeAllTokensAsync(string name, CancellationToken cancellationToken)
         {
-            if (!User.IsServerAdmin()) return StatusCode(StatusCodes.Status403Forbidden, AdminOnly);
-
-            VUser? user = await FindAsync(name, cancellationToken);
-            if (user is null) return NotFound(NotAService(name));
-
-            await _tokens.RevokeAllAsync(user.Id, null, cancellationToken);
-            return Ok(true);
+            return Answer(await _services.RevokeAllTokensAsync(User, name, cancellationToken));
         }
 
-        private async Task<VUser?> FindAsync(string name, CancellationToken cancellationToken)
+        private ActionResult Answer<T>(AdminResult<T> result)
         {
-            VUser? user = await _users.GetUserByNameAsync(name, cancellationToken);
-            return user is { IsService: true } ? user : null;
-        }
-
-        private static string NotAService(string name)
-        {
-            return $"There's no service account named '{name}'. See them with 'vx service list', or make one with 'vx service create {name}'.";
-        }
-
-        private static string Label(string? label)
-        {
-            return string.IsNullOrWhiteSpace(label) ? DefaultLabel : label.Trim();
+            return result.Succeeded ? StatusCode(result.StatusCode, result.Value) : StatusCode(result.StatusCode, result.Error);
         }
     }
 }

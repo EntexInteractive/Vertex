@@ -1,6 +1,9 @@
 import {useEffect, useRef, useState} from 'react'
 import {useNavigate} from 'react-router'
 import {Icon, type IconName} from '../../components/Icon'
+import {ContextMenu} from '../../components/ui'
+import {useMenuAt} from '../../components/useMenuAt'
+import {CREATE_BRANCH_DENIED, useCanCreateBranch} from '../../features/branches/canCreateBranch'
 import {hasDesktopHost} from '../../host/client'
 import {formatRelativeTime, formatRevision} from '../../lib/format'
 import {useSession} from '../session'
@@ -61,8 +64,14 @@ function ToolButton({icon, label, detail, title, onClick, disabled, busy}: {
     )
 }
 
+/**
+ * Sync with server, like `vx sync`, with a menu beside it for Sync and Sync and clean workspace (`vx sync --clean`,
+ * which asks first).
+ */
 function SyncButton() {
     const {status, operation, sync} = useWorkspace()
+    const {openDialog} = useShell()
+    const menu = useMenuAt()
     const incoming = status?.newRevisions ?? 0
     const busy = operation?.kind === 'sync' || operation?.kind === 'switch'
     const count = incoming >= 100 ? '99+' : String(incoming)
@@ -75,16 +84,29 @@ function SyncButton() {
                 ? `${count} new ${incoming === 1 ? 'revision' : 'revisions'}`
                 : status.syncedRevision > 0 ? `Up to date at ${formatRevision(status.syncedRevision)}` : 'Up to date'
 
+    const disabled = !status || operation !== undefined
     return (
-        <button type="button" className={`toolbar-cell action sync ${incoming > 0 ? 'highlight' : ''} ${busy ? 'busy' : ''}`} disabled={!status || operation !== undefined}
-                onClick={() => void sync()} title="Download the latest revision of the branch. Your changes are kept.">
-            <Icon name={busy ? 'refresh' : 'download'} size={18}/>
-            <span>
-                <small>Sync with server</small>
-                <b>{detail}</b>
-            </span>
-            {incoming > 0 && !busy && <i className="toolbar-badge">{count}</i>}
-        </button>
+        <div className={`toolbar-cell sync-split ${incoming > 0 ? 'highlight' : ''}`}>
+            <button type="button" className={`toolbar-cell action sync ${incoming > 0 ? 'highlight' : ''} ${busy ? 'busy' : ''}`} disabled={disabled}
+                    onClick={() => void sync()} title="Download the latest revision of the branch. Your changes are kept.">
+                <Icon name={busy ? 'refresh' : 'download'} size={18}/>
+                <span>
+                    <small>Sync with server</small>
+                    <b>{detail}</b>
+                </span>
+                {incoming > 0 && !busy && <i className="toolbar-badge">{count}</i>}
+            </button>
+            <button type="button" className="toolbar-cell action sync-more" disabled={disabled} aria-label="More sync options" title="More sync options"
+                    aria-expanded={menu.at !== undefined} onClick={event => (menu.at ? menu.close() : menu.open(event))}>
+                <Icon name="chevron-down" size={14}/>
+            </button>
+            {menu.at && (
+                <ContextMenu x={menu.at.x} y={menu.at.y} onClose={menu.close} items={[
+                    {label: 'Sync', icon: 'download', onClick: () => void sync()},
+                    {label: 'Sync and clean workspace…', icon: 'eraser', danger: true, onClick: () => openDialog('sync-clean')},
+                ]}/>
+            )}
+        </div>
     )
 }
 
@@ -98,6 +120,8 @@ function BranchPicker() {
     const own = useProjectWorkspace()
     const {branches, selectBranch} = useSession()
     const shown = useShownBranch()
+    const {openDialog} = useShell()
+    const canCreate = useCanCreateBranch()
     const items = branches.map(b => ({id: b.id, label: b.name}))
 
     return (
@@ -108,6 +132,8 @@ function BranchPicker() {
                 items={own && operation ? [] : items}
                 value={shown ? {id: shown.id, label: shown.name} : undefined}
                 placeholder="No branch"
+                action={{label: 'New branch…', icon: 'plus', onClick: () => openDialog('new-branch', shown?.id), disabled: !canCreate || branches.length === 0,
+                    title: canCreate ? undefined : CREATE_BRANCH_DENIED}}
                 onSelect={id => {
                     if (!own) {
                         selectBranch(id)

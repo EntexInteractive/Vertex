@@ -84,6 +84,28 @@ export function Modal({title, children, onClose, footer}: {title: string; childr
     )
 }
 
+/** Asks before a change that takes something away, such as disabling a user, revoking access or discarding changes. */
+export function ConfirmDialog({title, confirm, danger, busy, children, onConfirm, onClose}: {
+    title: string
+    confirm: string
+    danger?: boolean
+    busy?: boolean
+    children: ReactNode
+    onConfirm: () => void
+    onClose: () => void
+}) {
+    return (
+        <Modal title={title} onClose={onClose} footer={
+            <>
+                <button type="button" className="button" onClick={onClose}>Cancel</button>
+                <button type="button" className={`button ${danger ? 'danger solid' : 'primary'}`} disabled={busy} onClick={onConfirm} autoFocus>{confirm}</button>
+            </>
+        }>
+            <p>{children}</p>
+        </Modal>
+    )
+}
+
 export type MenuItem = {label: string; icon?: IconName; onClick: () => void; danger?: boolean; disabled?: boolean} | 'separator'
 
 /** A right-click menu at the pointer. */

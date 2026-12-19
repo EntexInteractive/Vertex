@@ -3,6 +3,9 @@ import {Icon, type IconName} from '../../components/Icon'
 
 export type SelectorItem = {id: string; label: string}
 
+/** An action at the bottom of the menu, e.g. New branch… */
+export type SelectorAction = {label: string; icon: IconName; onClick: () => void; disabled?: boolean; title?: string}
+
 type SelectorProps = {
     type: string
     icon: IconName
@@ -11,10 +14,11 @@ type SelectorProps = {
     onSelect: (id: string) => void
     /** Shown in place of a value when there is none, e.g. "Not logged in". */
     placeholder: string
+    action?: SelectorAction
 }
 
 /** The toolbar's dropdowns (project, branch): a button showing the value and a filterable menu. */
-export function Selector({type, icon, items, value, onSelect, placeholder}: SelectorProps) {
+export function Selector({type, icon, items, value, onSelect, placeholder, action}: SelectorProps) {
     const [open, setOpen] = useState(false)
     const [filter, setFilter] = useState('')
     const root = useRef<HTMLDivElement>(null)
@@ -41,7 +45,7 @@ export function Selector({type, icon, items, value, onSelect, placeholder}: Sele
                 className="selector"
                 type="button"
                 aria-expanded={open}
-                disabled={items.length === 0}
+                disabled={items.length === 0 && !action}
                 onClick={() => {
                     setFilter('')
                     setOpen(current => !current)
@@ -88,6 +92,18 @@ export function Selector({type, icon, items, value, onSelect, placeholder}: Sele
                             {item.id === value?.id && <Icon name="check" size={14}/>}
                         </button>
                     ))}
+                    {action && (
+                        <>
+                            <hr/>
+                            <button type="button" disabled={action.disabled} title={action.title} onClick={() => {
+                                setOpen(false)
+                                action.onClick()
+                            }}>
+                                <Icon name={action.icon} size={14}/>
+                                {action.label}
+                            </button>
+                        </>
+                    )}
                 </div>
             )}
         </div>
