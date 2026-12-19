@@ -326,6 +326,88 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/operations/stash": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["StashRequest"];
+                    "text/json": components["schemas"]["StashRequest"];
+                    "application/*+json": components["schemas"]["StashRequest"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["OperationDto"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/operations/unstash": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["UnstashRequest"];
+                    "text/json": components["schemas"]["UnstashRequest"];
+                    "application/*+json": components["schemas"]["UnstashRequest"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["OperationDto"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/operations/switch": {
         parameters: {
             query?: never;
@@ -1344,6 +1426,76 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/workspaces/current/stashes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["StashDto"][];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/workspaces/current/stashes/{id}/drop": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: number;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/workspaces/current/reveal": {
         parameters: {
             query?: never;
@@ -1728,6 +1880,27 @@ export interface components {
             /** @description The CLI command that logs in, for hints. */
             loginCommand: string;
         };
+        StashDto: {
+            /** Format: int32 */
+            id: number;
+            message: null | string;
+            /** Format: int64 */
+            createdAt: number;
+            branch: null | string;
+            otherBranch: boolean;
+            entries: components["schemas"]["StashEntryDto"][];
+        };
+        StashEntryDto: {
+            path: string;
+            kind: components["schemas"]["ChangeKind"];
+            previousPath: null | string;
+            /** Format: int64 */
+            size: number;
+        };
+        StashRequest: {
+            paths: null | string[];
+            message: null | string;
+        };
         StatusDto: {
             workspace: components["schemas"]["WorkspaceDto"];
             changes: components["schemas"]["ChangeDto"][];
@@ -1771,6 +1944,12 @@ export interface components {
         UnlockResponse: {
             released: string[];
             refused: string[];
+        };
+        UnstashRequest: {
+            /** Format: int32 */
+            id: null | number;
+            keep: boolean;
+            force: boolean;
         };
         /** @description A change to a user, like `vx user disable`/`enable`/`admin`. Null leaves a flag as it is. */
         UpdateUserDto: {

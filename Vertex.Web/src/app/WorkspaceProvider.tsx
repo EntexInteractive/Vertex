@@ -244,6 +244,12 @@ export function WorkspaceProvider({children}: {children: ReactNode}) {
         revert: async paths => {
             await start(call(host.POST('/api/operations/revert', {body: {paths}})))
         },
+        stash: async (paths, message) => {
+            await start(call(host.POST('/api/operations/stash', {body: {paths, message}})))
+        },
+        unstash: async (id, keep, force) => {
+            await start(call(host.POST('/api/operations/unstash', {body: {id, keep, force}})))
+        },
         switchBranch: async id => {
             await start(call(host.POST('/api/operations/switch', {body: {branchId: id}})))
         },

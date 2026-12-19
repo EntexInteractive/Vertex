@@ -5,7 +5,7 @@ The `vx` command line client, built on Spectre.Console.Cli. See the root AGENTS.
 - `Program.cs` sets up logging (`-log` enables debug output) and runs a single command, or an interactive prompt
   when started without arguments. `Startup.cs` registers every command; a command class does nothing until it is
   registered there.
-- Commands are grouped by area: `Workspaces/` (`init`, `clone`), `Files/` (`status`, `submit`, `sync`, `fetch`, `revert`;
+- Commands are grouped by area: `Workspaces/` (`init`, `clone`), `Files/` (`status`, `submit`, `sync`, `fetch`, `revert`, `stash`;
   `WorkspaceSettings.cs` has their shared settings, the linked-workspace lookup and path filtering), `Branches/`
   (`branch`, `switch`, `merge`, `upstream`; `MergeOutput` is shared with `submit --merge-to` and prints merge chains with `PrintAutoMerges`, and its `FindBranchAsync` resolves `upstream` and `<project>/<branch>` names; `UpstreamOutput` holds the upstream lookups and the "upstream has new revisions" hint `vx sync` prints; `vx branch` scans for unsubmitted changes before creating a branch from the workspace's branch; `vx branch -d` on the project's default branch (`VProject.DefaultBranchId`) is refused while other branches exist, otherwise it asks before deleting the whole project and then unlinks the workspace with `VWorkspace.Unlink`, keeping the files), `Projects/` (project resolution shared by `access` and `branch`; projects are created by `vx init`, with `--upstream` for one that takes its files from another project), `Profiles/`, `Net/` (`info`), `Utils/`.
 - Submit, sync, revert and switch logic lives in `Vertex.Workspaces` (`WorkspaceSubmit`,
@@ -30,6 +30,10 @@ The `vx` command line client, built on Spectre.Console.Cli. See the root AGENTS.
   (default `main`) without downloading, sharing `CloneCommand.FindAsync` with `vx clone`. The index stays empty at
   synced revision 0, so nothing counts as deleted, new files submit normally, a submit over a server file the
   workspace never had is refused as out of date (base id null), and `vx sync` later downloads the whole branch.
+- `Files/StashCommands.cs` (`vx stash`, `push [paths]`, `list`, `show`, `pop`, `apply`, `drop`) wraps `WorkspaceStash`;
+  paths need `push` because a Spectre branch's default command can't take arguments. Pop and apply
+  return 1 when files stayed in the stash because they changed since, and name the fixes (`--force` keeps the stashed
+  version, `drop` keeps what's there). `drop` asks first unless `--force`, since a stash exists only on this machine.
 - `Files/TransferDisplay.cs` formats the progress bars `ConsoleReporter` draws from an operation's phases (fed by the
   `TransferProgress` that `FilesInterface.UploadAsync`/`DownloadAsync` fill once per batch).
 - Shared options live in settings classes: `NetworkSettings` (`--server`, default `http://127.0.0.1:5000`),

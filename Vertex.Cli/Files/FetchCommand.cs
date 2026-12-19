@@ -162,7 +162,7 @@ namespace Vertex.Cli.Files
         /// <summary>
         /// A short age, e.g. "5m ago" or "3d ago".
         /// </summary>
-        private static string Ago(TimeSpan age)
+        internal static string Ago(TimeSpan age)
         {
             if (age.TotalMinutes < 1) return "just now";
             if (age.TotalHours < 1) return $"{(int)age.TotalMinutes}m ago";

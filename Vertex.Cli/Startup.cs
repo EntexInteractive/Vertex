@@ -65,6 +65,20 @@ namespace Vertex.Cli
                 .WithExample("revert", "Content/Hero.uasset")
                 .WithExample("revert", ".");
 
+            config.AddBranch<WorkspaceSettings>("stash", branch =>
+            {
+                branch.SetDescription("Puts local changes aside on this machine and restores the files, to switch branches or try something else.");
+                branch.SetDefaultCommand<StashCommand>();
+                branch.AddCommand<StashCommand>("push").WithDescription("Stashes only the changes under the given files or folders.")
+                    .WithExample("stash", "push", "Content/Maps", "-m", "lighting test");
+                branch.AddCommand<StashListCommand>("list").WithDescription("Lists your stashes, newest first.");
+                branch.AddCommand<StashShowCommand>("show").WithDescription("Lists the changes in a stash.");
+                branch.AddCommand<StashPopCommand>("pop").WithDescription("Puts a stash's changes back and deletes it. Files changed since stay in the stash.")
+                    .WithExample("stash", "pop")
+                    .WithExample("stash", "pop", "2", "--force");
+                branch.AddCommand<StashApplyCommand>("apply").WithDescription("Puts a stash's changes back and keeps the stash.");
+                branch.AddCommand<StashDropCommand>("drop").WithDescription("Deletes a stash.");
+            });
             config.AddCommand<LoginCommand>("login").WithDescription("Logs in to a server and saves the login for later commands.")
                 .WithExample("login")
                 .WithExample("login", "https://vertex.example.com", "-u", "alice")

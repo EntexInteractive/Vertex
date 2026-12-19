@@ -80,7 +80,7 @@ namespace Vertex.Cli.Branches
             IReadOnlyList<WorkspaceChange> changes = switchOutcome.LocalChanges;
             if (changes.Count > 0)
             {
-                AnsiConsole.MarkupLine($"[red]{changes.Count:N0} file(s) changed here. Submit them ('vx submit -m \"...\"') or discard them ('vx revert .') before switching branches.[/]");
+                AnsiConsole.MarkupLine($"[red]{changes.Count:N0} file(s) changed here. Submit them ('vx submit -m \"...\"'), stash them ('vx stash') or discard them ('vx revert .') before switching branches.[/]");
                 foreach (WorkspaceChange change in changes.Take(ListedChanges))
                     AnsiConsole.MarkupLine($"[red]  {Markup.Escape(SyncCommand.CommandPath(workspace, change.Path))}[/]");
                 if (changes.Count > ListedChanges) AnsiConsole.MarkupLine($"[red]  ...and {changes.Count - ListedChanges:N0} more[/]");

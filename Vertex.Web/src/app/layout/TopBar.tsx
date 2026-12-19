@@ -114,7 +114,7 @@ function BranchPicker() {
                     if (id === own.branchId) return
                     const changes = status?.changes.length ?? 0
                     if (changes > 0) {
-                        fail(`${plural(changes, 'file')} changed here. Submit or revert them before switching branches.`)
+                        fail(`${plural(changes, 'file')} changed here. Submit, stash or revert them before switching branches.`)
                         return
                     }
                     selectBranch(id)
