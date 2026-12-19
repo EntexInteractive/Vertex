@@ -20,7 +20,7 @@ namespace Vertex.Server.FileServices
 
     /// <summary>
     /// The mark phase shared by <see cref="GarbageCollector"/> and <see cref="ContentVerifier"/>: rebuilds
-    /// <c>files.gc_live_files</c> (every file id a revision references) and <c>files.gc_live_chunks</c> (every chunk their
+    /// <c>files.gc_live_files</c> (every file id a revision or a shelf references) and <c>files.gc_live_chunks</c> (every chunk their
     /// manifests list, once per reference). Callers hold the collector's advisory lock, since the tables are shared.
     /// </summary>
     public static class LiveContent
@@ -37,7 +37,8 @@ namespace Vertex.Server.FileServices
             LiveContentResult result = new();
             await ExecuteAsync(connection, "TRUNCATE files.gc_live_files, files.gc_live_chunks;", ct);
             result.LiveFiles = await ExecuteAsync(connection,
-                "INSERT INTO files.gc_live_files (file_id) SELECT file_id FROM revisions.head UNION SELECT file_id FROM revisions.changes WHERE file_id IS NOT NULL;", ct);
+                "INSERT INTO files.gc_live_files (file_id) SELECT file_id FROM revisions.head UNION SELECT file_id FROM revisions.changes WHERE file_id IS NOT NULL " +
+                "UNION SELECT file_id FROM shelves.files WHERE file_id IS NOT NULL;", ct);
             await ExecuteAsync(connection, "ANALYZE files.gc_live_files;", ct);
 
             // Manifests stream in on one connection while their chunk ids stream out to the other.

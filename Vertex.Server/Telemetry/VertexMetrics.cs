@@ -58,6 +58,12 @@ namespace Vertex.Server.Telemetry
         /// <summary>Merges between branches, tagged with <c>result</c> (merged, up_to_date, conflicts, locked).</summary>
         public static readonly Counter<long> Merges = Meter.CreateCounter<long>("vertex.merges", "{merge}", "Merges between branches, by result.");
 
+        /// <summary>Shelves made (vx shelve).</summary>
+        public static readonly Counter<long> Shelves = Meter.CreateCounter<long>("vertex.shelves", "{shelf}", "Shelves made.");
+
+        /// <summary>Files per shelf.</summary>
+        public static readonly Histogram<long> ShelfFiles = Meter.CreateHistogram("vertex.shelves.files", "{file}", "Files per shelf.", advice: FileCounts);
+
         /// <summary>Files locked.</summary>
         public static readonly Counter<long> LocksGranted = Meter.CreateCounter<long>("vertex.locks.granted", "{file}", "Files locked.");
 

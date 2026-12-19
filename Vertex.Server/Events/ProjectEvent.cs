@@ -23,6 +23,12 @@ namespace Vertex.Server.Events
 
         /// <summary>A merge into this branch was refused because files changed on both (<see cref="MergePayload"/>).</summary>
         public const string MergeRefused = "merge.refused";
+
+        /// <summary>Changes were shelved on a branch (<see cref="ShelfPayload"/>).</summary>
+        public const string ShelfCreated = "shelf.created";
+
+        /// <summary>A shelf was deleted (<see cref="ShelfPayload"/>).</summary>
+        public const string ShelfDeleted = "shelf.deleted";
     }
 
     /// <summary>
@@ -46,6 +52,10 @@ namespace Vertex.Server.Events
     /// <param name="SourceProjectId">The source branch's project, when the merge was between a branch and its upstream
     /// in another project (<see cref="SourceRevision"/> is then that project's revision); null within the project.</param>
     public sealed record MergePayload(Guid SourceBranchId, long SourceRevision, long? Revision, int Files, string[] Conflicts, bool Auto = false, Guid? SourceProjectId = null);
+
+    /// <param name="Number">The shelf's number in the project.</param>
+    /// <param name="Owner">The user who made the shelf (for shelf.deleted, the event's user may be a project admin).</param>
+    public sealed record ShelfPayload(long Number, string? Message, int Files, Guid Owner);
 
     /// <summary>
     /// An event to record, before it has a seq.

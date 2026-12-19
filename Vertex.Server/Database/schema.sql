@@ -459,3 +459,52 @@ ALTER TABLE auth.tokens ADD COLUMN IF NOT EXISTS expires_when_idle BOOLEAN NOT N
 
 -- The desktop app's branch graph lists a project's latest merges.
 CREATE INDEX IF NOT EXISTS idx_merges_project ON revisions.merges (project_id, id DESC);
+
+-- Shelves: uncommitted changes kept on the server (vx shelve), for handing work over, review and build preflights.
+-- number is per project like a revision's, from projects.counters.shelf_counter, bumped under the counters row lock
+-- with the shelf's event. A shelf belongs to the branch it was made on and goes with it; files counts shelves.files.
+ALTER TABLE projects.counters ADD COLUMN IF NOT EXISTS shelf_counter BIGINT NOT NULL DEFAULT 0;
+
+CREATE SCHEMA IF NOT EXISTS shelves;
+CREATE TABLE IF NOT EXISTS shelves.shelves
+(
+    id           BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    project_id   UUID   NOT NULL,
+    number       BIGINT NOT NULL,
+    branch_id    UUID   NOT NULL,
+    user_id      UUID   NOT NULL,
+    workspace_id UUID   NOT NULL,
+    host         TEXT   NOT NULL,
+    message      TEXT   NULL,
+    files        INT    NOT NULL,
+    created_at   BIGINT NOT NULL,
+
+    CONSTRAINT uq_shelves_project_number UNIQUE (project_id, number),
+    CONSTRAINT fk_shelves_branch FOREIGN KEY (branch_id, project_id) REFERENCES branches.branches (id, project_id) ON DELETE CASCADE,
+    CONSTRAINT fk_shelves_user FOREIGN KEY (user_id) REFERENCES auth.users (id) ON DELETE RESTRICT
+);
+
+CREATE INDEX IF NOT EXISTS idx_shelves_project_user ON shelves.shelves (project_id, user_id, number DESC);
+CREATE INDEX IF NOT EXISTS idx_shelves_branch ON shelves.shelves (branch_id);
+CREATE INDEX IF NOT EXISTS idx_shelves_user ON shelves.shelves (user_id);
+
+-- What each shelf holds. action: 0 = created, 1 = modified, 2 = deleted, 3 = moved (from previous_path). base_file_id
+-- is the content the change was made from (NULL for a new file), so unshelving can tell when a file moved on since;
+-- file_id is the shelved content (NULL for a deletion). Shelved content stays live for garbage collection.
+CREATE TABLE IF NOT EXISTS shelves.files
+(
+    shelf_id      BIGINT   NOT NULL,
+    path_key      TEXT     NOT NULL,
+    path          TEXT     NOT NULL,
+    action        SMALLINT NOT NULL,
+    previous_path TEXT     NULL,
+    base_file_id  TEXT     NULL,
+    file_id       TEXT     NULL,
+    size          BIGINT   NOT NULL DEFAULT 0,
+
+    CONSTRAINT pk_shelf_files PRIMARY KEY (shelf_id, path_key),
+    CONSTRAINT fk_shelf_files_shelf FOREIGN KEY (shelf_id) REFERENCES shelves.shelves (id) ON DELETE CASCADE,
+    CONSTRAINT chk_shelf_files_action CHECK (action BETWEEN 0 AND 3),
+    CONSTRAINT chk_shelf_files_file_id CHECK ((action = 2) = (file_id IS NULL)),
+    CONSTRAINT chk_shelf_files_previous_path CHECK ((action = 3) = (previous_path IS NOT NULL))
+);

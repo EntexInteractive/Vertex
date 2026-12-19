@@ -24,8 +24,14 @@ project-wide rules.
   the first. That lets one port serve a Cloudflare Origin certificate to the tunnel (which verifies it) and a
   private-CA certificate to LAN clients at `https://<lan-ip>:<port>`. Keep the LAN certificate to IP addresses only,
   so it never answers for the tunnel's hostname. Certificates load at startup, and the log lists each one's names.
-- Feature folders (`Projects/`, `Branches/`, `Files/`, `History/`, `Events/`, `Server/`) each pair a controller or
+- Feature folders (`Projects/`, `Branches/`, `Files/`, `History/`, `Shelving/`, `Events/`, `Server/`) each pair a controller or
   gRPC service with a Dapper repository.
+- `Shelving/` (not `Shelves/`: the generated gRPC base is `Vertex.Server.Shelves`): shelves (`Shelves.proto`,
+  `ShelfService`, `ShelvesRepository`), uncommitted changes uploaded to the server for review, hand-off and preflight.
+  Numbers come from `projects.counters.shelf_counter`, so creating or deleting one holds the project row like any
+  write and appends `shelf.created`/`shelf.deleted`. Shelving needs write; anyone with read can list, view and
+  unshelve; only the owner or a manager can delete. Shelved content is checked stored like a submit's and stays
+  live for garbage collection while the shelf exists.
 - `Telemetry/VertexMetrics.cs`: Vertex's own OpenTelemetry metrics. With `VX_METRICS_PORT` set, `ServerApp` exports
   them plus the built-in ASP.NET Core, Kestrel, runtime and Npgsql meters for Prometheus on `/metrics`, on that port
   only. Add a counter or histogram there for anything worth graphing, and list it in the wiki's `server/monitoring.md`; never
@@ -101,7 +107,7 @@ project-wide rules.
   and positive answers are cached for `FilesRepository.CacheLifetime` (10 min) only; keep that below the minimum grace.
 - Garbage collection (`Files/GarbageCollector.cs`, `VX_GC_INTERVAL_DAYS` default 7, `VX_GC_GRACE_DAYS` default 7):
   one instance per run (PostgreSQL advisory lock), due an interval after the last successful `files.gc_runs` row.
-  Live = file ids in `revisions.head` or `revisions.changes`, and the chunks their manifests list, rebuilt every run
+  Live = file ids in `revisions.head`, `revisions.changes` or `shelves.files`, and the chunks their manifests list, rebuilt every run
   into the UNLOGGED `files.gc_live_files`/`gc_live_chunks` (binary COPY, flat memory; manifests from before the index
   are read from S3, and any read error stops the run before it deletes anything). Each run: rescue condemned content
   that is live again; delete chunks left `deleting`; delete manifests condemned longer than the grace; mark chunks

@@ -238,6 +238,7 @@ namespace Vertex.Server.FileServices
 
             string[] ids = files.ToArray();
             long historyRefs = await ScalarAsync<long>(connection, "SELECT COUNT(*) FROM revisions.changes WHERE file_id = ANY(@Ids);", ct, ("Ids", ids));
+            long shelfRefs = await ScalarAsync<long>(connection, "SELECT COUNT(DISTINCT shelf_id) FROM shelves.files WHERE file_id = ANY(@Ids);", ct, ("Ids", ids));
             // One line per branch head: how many affected files it has, and a few of their paths.
             List<string> branches = new();
             await using (NpgsqlCommand command = new("SELECT p.name, b.name, COUNT(*), (ARRAY_AGG(h.path ORDER BY h.path))[1:3] FROM revisions.head h " +
@@ -252,7 +253,8 @@ namespace Vertex.Server.FileServices
                     branches.Add($"{rows.GetString(0)}/{rows.GetString(1)}: {rows.GetInt64(2):N0} file(s), e.g. {string.Join(", ", rows.GetFieldValue<string[]>(3))}");
             }
 
-            _logger.LogError("Verify: {Files:N0} file(s) are affected, referenced by {History:N0} revision change(s). On branch heads:{Branches}", ids.Length, historyRefs,
+            _logger.LogError("Verify: {Files:N0} file(s) are affected, referenced by {History:N0} revision change(s) and {Shelves:N0} shelf(s). On branch heads:{Branches}",
+                ids.Length, historyRefs, shelfRefs,
                 branches.Count == 0 ? " none (only in history)" : Environment.NewLine + string.Join(Environment.NewLine, branches.Select(p => "  " + p)));
             return ids;
         }
