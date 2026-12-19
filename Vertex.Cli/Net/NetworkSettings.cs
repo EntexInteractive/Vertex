@@ -38,11 +38,6 @@ namespace Vertex.Cli.Net
         }
 
         /// <summary>
-        /// True when the server was named on the command line rather than taken from the workspace or config.
-        /// </summary>
-        public bool ServerFromOption => _serverAddress is not null;
-
-        /// <summary>
         /// Where <see cref="ServerAddress"/> came from, for <c>vx config</c> and <c>vx info</c>.
         /// </summary>
         public string ServerSource

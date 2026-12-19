@@ -11,6 +11,10 @@ namespace Vertex.Core.Client.Workspaces
     {
         public string Root => $"{Project}/{Branch}";
         
+        /// <summary>
+        /// The server the workspace was created against. Every new workspace stores it, so changing the default
+        /// server never points the workspace at a server without its project; null only in older workspaces.
+        /// </summary>
         public string? Address { get; init; }
         public Guid? ProjectId { get; init; }
         public Guid? BranchId { get; init; }

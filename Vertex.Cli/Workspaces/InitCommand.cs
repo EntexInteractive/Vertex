@@ -117,7 +117,7 @@ namespace Vertex.Cli.Workspaces
             {
                 workspace = VWorkspace.Initialize(root, new WorkspaceConfig
                 {
-                    Address = settings.ServerFromOption ? settings.ServerAddress : null,
+                    Address = settings.ServerAddress,
                     Project = created.Project.Name,
                     ProjectId = created.Project.Id,
                     Branch = created.DefaultBranch.Name,

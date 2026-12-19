@@ -147,7 +147,7 @@ namespace Vertex.Cli.Files
             (VProject project, VBranch branch) = found.Value;
             VWorkspace workspace = VWorkspace.Initialize(current, new WorkspaceConfig
             {
-                Address = settings.ServerFromOption ? settings.ServerAddress : null,
+                Address = settings.ServerAddress,
                 Project = project.Name,
                 ProjectId = project.Id,
                 Branch = branch.Name,

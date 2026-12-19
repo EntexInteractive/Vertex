@@ -181,6 +181,7 @@ namespace Vertex.Gui.Controllers
             {
                 VWorkspace.Initialize(root, new WorkspaceConfig
                 {
+                    Address = server,
                     Project = project.Name,
                     ProjectId = project.Id,
                     Branch = branch.Name,
@@ -230,6 +231,7 @@ namespace Vertex.Gui.Controllers
             Directory.CreateDirectory(root);
             VWorkspace.Initialize(root, new WorkspaceConfig
             {
+                Address = session.Server,
                 Project = created.Project.Name,
                 ProjectId = created.Project.Id,
                 Branch = created.DefaultBranch.Name,
