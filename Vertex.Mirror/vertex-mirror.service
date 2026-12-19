@@ -1,4 +1,4 @@
-# systemd unit for VertexMirror. See docs/tools/mirroring.md.
+# systemd unit for VertexMirror. See https://github.com/EntexInteractive/Vertex/wiki/mirroring.
 #
 #   sudo cp vertex-mirror.service /etc/systemd/system/
 #   sudo systemctl enable --now vertex-mirror

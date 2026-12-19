@@ -1,4 +1,4 @@
-# VertexMirror configuration. See docs/tools/mirroring.md for every setting.
+# VertexMirror configuration. See https://github.com/EntexInteractive/Vertex/wiki/mirroring for every setting.
 #
 # The mirror reads this file from its root folder: /var/lib/vertex-mirror on Linux and in Docker,
 # %ProgramData%\VertexMirror on Windows, or the folder given with --root or VX_MIRROR_ROOT. Paths here are relative to
