@@ -133,5 +133,16 @@ namespace Vertex.Server.Database
         {
             return $"manifest:{fileId}";
         }
+
+        // Merges
+
+        /// <summary>
+        /// What a merge from one branch into another would do (<see cref="History.MergesRepository.PreviewAsync"/>). Keyed by
+        /// everything the answer depends on, so it never needs invalidating: a new revision or merge makes a new key.
+        /// </summary>
+        public static string MergePreview(Guid sourceId, Guid targetId, long sourceHead, long targetHead, long? lastMergeId, long? agreed, long baseRevision)
+        {
+            return $"merge-preview:{sourceId:N}:{targetId:N}:{sourceHead}:{targetHead}:{lastMergeId}:{agreed}:{baseRevision}";
+        }
     }
 }

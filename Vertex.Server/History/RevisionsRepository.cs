@@ -357,6 +357,16 @@ namespace Vertex.Server.History
         }
 
         /// <summary>
+        /// The latest <paramref name="limit"/> revisions on a branch, newest first.
+        /// </summary>
+        public async Task<IReadOnlyList<RevisionRow>> GetLatestRevisionsAsync(Guid branchId, int limit, CancellationToken cancellationToken)
+        {
+            const string sql = "SELECT r.number, r.message, u.username, u.display_name AS DisplayName, r.created_at AS CreatedAt, (SELECT COUNT(*)::INT FROM revisions.changes c WHERE c.revision_id = r.id) AS Files FROM revisions.revisions r JOIN auth.users u ON u.id = r.user_id WHERE r.branch_id = @BranchId ORDER BY r.number DESC LIMIT @Limit;";
+            await using NpgsqlConnection connection = _database.CreateConnection();
+            return (await connection.QueryAsync<RevisionRow>(new CommandDefinition(sql, new { BranchId = branchId, Limit = limit }, cancellationToken: cancellationToken))).ToReadOnly();
+        }
+
+        /// <summary>
         /// One page, ordered by path, of the files a revision on a branch changed after <paramref name="cursor"/>.
         /// Empty when the revision isn't on the branch (every revision changes at least one file).
         /// </summary>

@@ -20,30 +20,48 @@
   position: absolute;
   inset: 0;
   overflow: visible;
+  pointer-events: none;
 }
 
-.graph-edge {
-  fill: none;
-  stroke: var(--color-border-strong);
-  stroke-width: 1.6;
+/* Two arrows between related branches, one each way: green ready to merge, red conflicts, grey nothing to merge;
+   dashed when the merge runs by itself (a merge target). */
+.graph-arrow {
+  --arrow-color: var(--color-border-strong);
 }
-.graph-edge.mergeTo {
-  stroke: var(--color-violet);
+.graph-arrow.ready {
+  --arrow-color: var(--color-green);
+}
+.graph-arrow.conflicts {
+  --arrow-color: var(--color-red);
+}
+.graph-arrow-line {
+  fill: none;
+  stroke: var(--arrow-color);
+  stroke-width: 1.8;
+}
+.graph-arrow.auto .graph-arrow-line {
   stroke-dasharray: 6 4;
 }
-.graph-edge.upstream {
-  stroke: var(--color-blue);
-  stroke-dasharray: 3 4;
+.graph-arrow.lit .graph-arrow-line {
+  stroke-width: 2.6;
 }
-.graph-edge.lit {
-  stroke: var(--color-accent);
-  stroke-width: 2.2;
+.graph-arrow.idle:not(.lit) .graph-arrow-line {
+  opacity: 0.8;
 }
-.graph-edge.mergeTo.lit {
-  stroke: var(--color-violet);
+.graph-arrow-hit {
+  fill: none;
+  stroke: transparent;
+  stroke-width: 10;
+  pointer-events: stroke;
 }
 .graph-arrowhead {
-  fill: var(--color-text-muted);
+  fill: var(--color-border-strong);
+}
+.graph-arrowhead.ready {
+  fill: var(--color-green);
+}
+.graph-arrowhead.conflicts {
+  fill: var(--color-red);
 }
 
 .graph-node {
@@ -67,13 +85,25 @@ button.graph-node:hover {
   border-color: var(--color-accent);
   box-shadow: 0 0 0 3px var(--color-accent-haze);
 }
+/* Project branches purple, upstream branches (another project's) blue. */
+.graph-node.project {
+  border-color: color-mix(in srgb, var(--color-accent-deep) 70%, var(--color-border-strong));
+}
+button.graph-node.project:hover {
+  border-color: var(--color-accent-text);
+}
+.graph-node.project .graph-node-name > svg {
+  color: var(--color-accent-text);
+}
 .graph-node.current {
   background: linear-gradient(180deg, color-mix(in srgb, var(--color-accent-surface) 55%, var(--color-bg-panel)), var(--color-bg-panel));
 }
 .graph-node.upstream {
-  border-style: dashed;
   border-color: var(--color-blue);
   background: color-mix(in srgb, var(--color-blue-surface) 45%, var(--color-bg-panel));
+}
+.graph-node.upstream .graph-node-name > svg {
+  color: var(--color-blue-text);
 }
 .graph-node-name {
   min-width: 0;
@@ -86,7 +116,7 @@ button.graph-node:hover {
   color: var(--color-text-muted);
 }
 .graph-node.current .graph-node-name > svg {
-  color: var(--color-accent-text);
+  color: var(--color-accent-text-bright);
 }
 .graph-node-name b {
   min-width: 0;
@@ -144,6 +174,19 @@ button.graph-node:hover {
   color: var(--color-orange-text);
   background: var(--color-orange-surface);
 }
+.edge-pill.ready {
+  border-color: color-mix(in srgb, var(--color-green) 60%, transparent);
+  color: var(--color-green-text);
+  background: var(--color-green-surface);
+}
+.edge-pill.conflicts {
+  border-color: color-mix(in srgb, var(--color-red) 60%, transparent);
+  color: var(--color-red-text);
+  background: var(--color-red-surface);
+}
+.edge-pill.idle {
+  color: var(--color-text-muted);
+}
 .edge-pill.auto {
   border-color: color-mix(in srgb, var(--color-violet) 50%, transparent);
   color: var(--color-violet);
@@ -154,7 +197,7 @@ button.graph-node:hover {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: var(--space-4);
+  gap: var(--space-1) var(--space-3);
   flex: 0 0 auto;
   padding: 6px var(--space-3);
   border-top: 1px solid var(--color-divider);
@@ -172,11 +215,28 @@ button.graph-node:hover {
   height: 0;
   border-top: 2px solid var(--color-border-strong);
 }
-.legend-line.auto {
-  border-top: 2px dashed var(--color-violet);
+.legend-line.ready {
+  border-top-color: var(--color-green);
 }
-.legend-line.upstream {
-  border-top: 2px dotted var(--color-blue);
+.legend-line.conflicts {
+  border-top-color: var(--color-red);
+}
+.legend-line.auto {
+  border-top-style: dashed;
+}
+.legend-node {
+  width: 14px;
+  height: 10px;
+  border: 1px solid;
+  border-radius: 3px;
+}
+.legend-node.project {
+  border-color: var(--color-accent-text);
+  background: var(--color-accent-surface);
+}
+.legend-node.upstream {
+  border-color: var(--color-blue);
+  background: var(--color-blue-surface);
 }
 
 .flow-list,
@@ -222,4 +282,7 @@ button.graph-node:hover {
 .merge-text small {
   color: var(--color-text-muted);
   font-size: var(--text-xs);
+}
+.flow-list code {
+  white-space: nowrap;
 }

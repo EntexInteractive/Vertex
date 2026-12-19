@@ -17,7 +17,7 @@ export function StatusBar() {
     const [activityOpen, setActivityOpen] = useState(false)
 
     const problem = monitorProblem ?? status?.serverProblem ?? undefined
-    const connection = !hasDesktopHost() ? 'Browser' : !session?.loggedIn ? 'Not logged in' : problem ? 'Offline' : 'Connected'
+    const connection = !session?.loggedIn ? 'Not logged in' : problem ? 'Offline' : 'Connected'
 
     return (
         <footer className="status-bar">

@@ -485,6 +485,96 @@
         }
       }
     },
+    "/api/session/servers": {
+      "get": {
+        "tags": [
+          "Session"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ServerDto"
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "Session"
+        ],
+        "parameters": [
+          {
+            "name": "server",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ServerDto"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/session/server": {
+      "post": {
+        "tags": [
+          "Session"
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ServerRequestDto"
+              }
+            },
+            "text/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ServerRequestDto"
+              }
+            },
+            "application/*+json": {
+              "schema": {
+                "$ref": "#/components/schemas/ServerRequestDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SessionDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/workspaces": {
       "get": {
         "tags": [
@@ -898,6 +988,7 @@
               "null",
               "string"
             ],
+            "description": "The branch this one was created from, or null for the project's first branch.",
             "format": "uuid"
           },
           "mergeTo": {
@@ -905,6 +996,7 @@
               "null",
               "string"
             ],
+            "description": "The branch this one merges into by default, or null.",
             "format": "uuid"
           }
         }
@@ -914,7 +1006,8 @@
           "sourceId",
           "targetId",
           "lastMergedRevision",
-          "pending"
+          "pending",
+          "state"
         ],
         "type": "object",
         "properties": {
@@ -931,11 +1024,17 @@
               "null",
               "integer"
             ],
+            "description": "The source revision last merged into the target, or null before any merge.",
             "format": "int64"
           },
           "pending": {
             "type": "integer",
+            "description": "The source's revisions the target hasn't taken yet.",
             "format": "int32"
+          },
+          "state": {
+            "description": "What merging the source into the target would do now.",
+            "$ref": "#/components/schemas/VMergeState"
           }
         }
       },
@@ -972,7 +1071,8 @@
               "$ref": "#/components/schemas/UpstreamLinkDto"
             }
           }
-        }
+        },
+        "description": "How a project's branches relate, for the Branches section's graph."
       },
       "BranchNodeDto": {
         "required": [
@@ -1002,6 +1102,7 @@
           },
           "baseRevision": {
             "type": "integer",
+            "description": "The parent's revision the branch was made at, 0 without a parent.",
             "format": "int64"
           },
           "mergeTo": {
@@ -1013,10 +1114,12 @@
           },
           "createdAt": {
             "type": "integer",
+            "description": "When it was made, in Unix milliseconds.",
             "format": "int64"
           },
           "head": {
             "type": "integer",
+            "description": "Its latest revision.",
             "format": "int64"
           }
         }
@@ -1311,7 +1414,8 @@
             "type": [
               "null",
               "string"
-            ]
+            ],
+            "description": "The desktop app's server to log in to, which becomes the default like `vx config server` (null keeps it). The browser ignores it."
           },
           "username": {
             "type": "string"
@@ -1340,6 +1444,7 @@
           },
           "sourceProjectId": {
             "type": "string",
+            "description": "The source's project: another one for a merge with an upstream.",
             "format": "uuid"
           },
           "sourceBranch": {
@@ -1358,6 +1463,7 @@
               "null",
               "integer"
             ],
+            "description": "The revision the merge wrote on the target, or null when it had everything.",
             "format": "int64"
           },
           "username": {
@@ -1594,6 +1700,7 @@
         "properties": {
           "number": {
             "type": "integer",
+            "description": "The revision number, shown as `#1234`.",
             "format": "int64"
           },
           "message": {
@@ -1610,10 +1717,12 @@
           },
           "createdAt": {
             "type": "integer",
+            "description": "When it was submitted, in Unix milliseconds.",
             "format": "int64"
           },
           "files": {
             "type": "integer",
+            "description": "How many files it changed.",
             "format": "int32"
           }
         }
@@ -1629,6 +1738,29 @@
             "type": "string"
           },
           "deleted": {
+            "type": "boolean",
+            "description": "True when the revision deleted the file."
+          }
+        }
+      },
+      "ServerDto": {
+        "required": [
+          "address",
+          "username",
+          "current"
+        ],
+        "type": "object",
+        "properties": {
+          "address": {
+            "type": "string"
+          },
+          "username": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "current": {
             "type": "boolean"
           }
         }
@@ -1641,6 +1773,17 @@
           "New"
         ]
       },
+      "ServerRequestDto": {
+        "required": [
+          "server"
+        ],
+        "type": "object",
+        "properties": {
+          "server": {
+            "type": "string"
+          }
+        }
+      },
       "SessionDto": {
         "required": [
           "server",
@@ -1652,24 +1795,30 @@
         "type": "object",
         "properties": {
           "server": {
-            "type": "string"
+            "type": "string",
+            "description": "The server address: `vx config server` or the default in the desktop app, the page's own in the browser."
           },
           "serverSource": {
-            "type": "string"
+            "type": "string",
+            "description": "Where Server came from: `vx config`, `built-in default` or `this site`."
           },
           "username": {
             "type": [
               "null",
               "string"
-            ]
+            ],
+            "description": "The logged-in user, or null when not logged in."
           },
           "loggedIn": {
-            "type": "boolean"
+            "type": "boolean",
+            "description": "True when logged in to Server."
           },
           "loginCommand": {
-            "type": "string"
+            "type": "string",
+            "description": "The CLI command that logs in, for hints."
           }
-        }
+        },
+        "description": "The server the web UI talks to and who is logged in there."
       },
       "StatusDto": {
         "required": [
@@ -1849,12 +1998,15 @@
           "readOnly",
           "takenRevision",
           "upstreamHead",
-          "behind"
+          "behind",
+          "pullState",
+          "pushState"
         ],
         "type": "object",
         "properties": {
           "branchId": {
             "type": "string",
+            "description": "The downstream branch, in this project.",
             "format": "uuid"
           },
           "upstreamProjectId": {
@@ -1879,6 +2031,7 @@
               "null",
               "integer"
             ],
+            "description": "The upstream revision the branch took in last, or null before the first merge.",
             "format": "int64"
           },
           "upstreamHead": {
@@ -1887,9 +2040,28 @@
           },
           "behind": {
             "type": "integer",
+            "description": "Upstream revisions it hasn't taken in.",
             "format": "int32"
+          },
+          "pullState": {
+            "description": "What taking the upstream's new revisions in would do now.",
+            "$ref": "#/components/schemas/VMergeState"
+          },
+          "pushState": {
+            "description": "What sending the branch's changes up to the upstream would do now.",
+            "$ref": "#/components/schemas/VMergeState"
           }
         }
+      },
+      "VMergeState": {
+        "enum": [
+          "Unknown",
+          "UpToDate",
+          "Ready",
+          "Conflicts",
+          "Behind"
+        ],
+        "description": "What a merge from one branch into another would do if it ran now, worked out without writing anything."
       },
       "WorkspaceDto": {
         "required": [

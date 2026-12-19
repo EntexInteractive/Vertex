@@ -7,27 +7,23 @@ using Vertex.Core.Net.Interfaces;
 using Vertex.Core.Net.Requests;
 using Vertex.Core.Net.Responses;
 using Vertex.Core.Net.Results;
+using Vertex.Core.Web;
 using Vertex.Gui.Hosting;
 
 namespace Vertex.Gui.Controllers
 {
-    /// <summary>
-    /// The server the desktop app talks to and who is logged in there.
-    /// </summary>
-    /// <param name="Server">The server address, from <c>vx config server</c> or the built-in default.</param>
-    /// <param name="ServerSource">Where <paramref name="Server"/> came from: <c>vx config</c> or <c>built-in default</c>.</param>
-    /// <param name="Username">The logged-in user, or null when not logged in.</param>
-    /// <param name="LoggedIn">True when a login for <paramref name="Server"/> is saved and readable.</param>
-    /// <param name="LoginCommand">The CLI command that logs in, for hints.</param>
-    public sealed record SessionDto(string Server, string ServerSource, string? Username, bool LoggedIn, string LoginCommand);
+    /// <summary>A server on the login screen's list.</summary>
+    /// <param name="Address">The server's address, e.g. <c>https://vertex.example.com</c>.</param>
+    /// <param name="Username">Who is logged in there, or null without a saved login.</param>
+    /// <param name="Current">True for the server the app talks to now.</param>
+    public sealed record ServerDto(string Address, string? Username, bool Current);
 
-    /// <param name="Server">The server to log in to. Becomes the default server for the app and for <c>vx</c>, like
-    /// <c>vx config server</c>. Null keeps the current one.</param>
-    public sealed record LoginRequestDto(string? Server, string Username, string Password);
+    /// <param name="Server">The server's address.</param>
+    public sealed record ServerRequestDto(string Server);
 
     [ApiController]
     [Route("api/session")]
-    public sealed class SessionController(ServerSession session) : ControllerBase
+    public sealed class SessionController(ServerSession session, ServerList servers) : ControllerBase
     {
         /// <summary>
         /// Returns the current server and login. Never returns the token.
@@ -47,9 +43,7 @@ namespace Vertex.Gui.Controllers
             string username = request.Username.Trim();
             if (username.Length == 0 || request.Password.Length == 0) throw new HostProblemException("Enter a username and password.");
 
-            string server = string.IsNullOrWhiteSpace(request.Server) ? session.Server : request.Server.Trim().TrimEnd('/');
-            if (!Uri.TryCreate(server, UriKind.Absolute, out Uri? uri) || uri.Scheme is not ("http" or "https"))
-                throw new HostProblemException($"'{server}' isn't a server address. Use one like https://vertex.example.com.");
+            string server = string.IsNullOrWhiteSpace(request.Server) ? session.Server : ParseServer(request.Server);
 
             Credential? previous = CredentialStore.Get(server);
             using AuthInterface auth = new(server);
@@ -63,13 +57,7 @@ namespace Vertex.Gui.Controllers
 
             LoginResponse login = result.Data!;
             CredentialStore.Save(server, new Credential(login.User.Username, login.Token));
-
-            if (CredentialStore.NormalizeServer(server) != CredentialStore.NormalizeServer(session.Server))
-            {
-                UserConfig config = UserConfig.Load();
-                config.Server = server;
-                config.Save();
-            }
+            MakeCurrent(server);
 
             // The new token replaces the old one, so revoke the old one rather than leave it valid until it expires.
             if (previous is not null) await RevokeQuietlyAsync(server, previous.Token, cancellationToken);
@@ -91,6 +79,62 @@ namespace Vertex.Gui.Controllers
             }
 
             return Describe();
+        }
+
+        /// <summary>
+        /// The servers on the login screen's list, most recently used first, with who is logged in to each.
+        /// </summary>
+        [HttpGet("servers")]
+        public IReadOnlyList<ServerDto> Servers()
+        {
+            string current = CredentialStore.NormalizeServer(session.Server);
+            return servers.All(session.Server)
+                .Select(address => new ServerDto(address, CredentialStore.Get(address)?.Username, string.Equals(address, current, StringComparison.OrdinalIgnoreCase)))
+                .ToList();
+        }
+
+        /// <summary>
+        /// Talks to another server from the list, like <c>vx config server</c>. Already logged in there, the app is
+        /// logged in at once; otherwise the login screen asks for a password.
+        /// </summary>
+        [HttpPost("server")]
+        public SessionDto Switch(ServerRequestDto request)
+        {
+            MakeCurrent(ParseServer(request.Server));
+            return Describe();
+        }
+
+        /// <summary>
+        /// Takes a server off the list. A saved login for it stays, so <c>vx</c> keeps working there.
+        /// </summary>
+        [HttpDelete("servers")]
+        public IReadOnlyList<ServerDto> RemoveServer([FromQuery] string server)
+        {
+            if (CredentialStore.NormalizeServer(server) == CredentialStore.NormalizeServer(session.Server))
+                throw new HostProblemException("That's the server the app is using. Pick another one first.", StatusCodes.Status409Conflict);
+            servers.Remove(server, session.Server);
+            return Servers();
+        }
+
+        private void MakeCurrent(string server)
+        {
+            if (CredentialStore.NormalizeServer(server) != CredentialStore.NormalizeServer(session.Server))
+            {
+                UserConfig config = UserConfig.Load();
+                config.Server = server;
+                config.Save();
+            }
+
+            servers.Use(server, session.Server);
+        }
+
+        private static string ParseServer(string value)
+        {
+            string server = value.Trim().TrimEnd('/');
+            if (!server.Contains("://", StringComparison.Ordinal)) server = "https://" + server;
+            if (!Uri.TryCreate(server, UriKind.Absolute, out Uri? uri) || uri.Scheme is not ("http" or "https"))
+                throw new HostProblemException($"'{value.Trim()}' isn't a server address. Use one like https://vertex.example.com.");
+            return server;
         }
 
         private SessionDto Describe()

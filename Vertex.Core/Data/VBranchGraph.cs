@@ -27,7 +27,37 @@ namespace Vertex.Core.Data
     /// step at, or null before any.</param>
     /// <param name="Pending">The source's own revisions after that (or since the child was made from its parent) that
     /// didn't come from the target: what <c>vx merge</c> would bring over.</param>
-    public sealed record VBranchFlow(Guid SourceId, Guid TargetId, long? LastMergedRevision, int Pending);
+    public sealed record VBranchFlow(Guid SourceId, Guid TargetId, long? LastMergedRevision, int Pending)
+    {
+        /// <summary>What <c>vx merge</c> from the source into the target would do now.</summary>
+        public VMergeState State { get; init; }
+    }
+
+    /// <summary>
+    /// What a merge from one branch into another would do if it ran now, worked out without writing anything.
+    /// </summary>
+    /// <remarks>
+    /// Serialized by name as written ("UpToDate") everywhere, the server's camelCase enum setting included, so the
+    /// server's and the desktop app's web APIs agree.
+    /// </remarks>
+    [JsonConverter(typeof(Newtonsoft.Json.Converters.StringEnumConverter))]
+    public enum VMergeState
+    {
+        /// <summary>Not worked out: an older server, or the comparison took too long.</summary>
+        Unknown,
+
+        /// <summary>The target has everything the source has.</summary>
+        UpToDate,
+
+        /// <summary>The merge would go through without conflicts.</summary>
+        Ready,
+
+        /// <summary>Files changed on both branches: the merge needs <c>--resolve</c>.</summary>
+        Conflicts,
+
+        /// <summary>A merge into an upstream from a branch that hasn't taken in the upstream's latest revisions yet.</summary>
+        Behind
+    }
 
     /// <param name="SourceProjectId">The source's project: another one for a merge with an upstream.</param>
     /// <param name="SourceBranch">The source branch's name.</param>

@@ -11,7 +11,10 @@ React + TypeScript + Tailwind CSS web UI, built with Vite. See the root AGENTS.m
   sections show the selected project (`useSession().project`) and the top bar's branch (`useShownBranch()`).
 - Detail panes use `DetailTabs` from `components/ui.tsx`, with **Diff** first where files are shown
   (`DiffPlaceholder` until diffs exist).
-- Colors come from the variables in `src/styles/tokens.css`; don't add new hex values. Server terms follow the root
+- Colors come from the variables in `src/styles/tokens.css`; don't add new hex values. The login screen is built from
+  the shared `.field`, `.button` and `Banner` like a dialog; its background is the app's own unless
+  `features/auth/loginBackground.ts` returns an image from `src/assets`. Hang any future per-user or per-server
+  background choice off that function. Server terms follow the root
   AGENTS.md and the CLI: revisions (`#1234`), submit, sync, fetch (preview incoming revisions, like `vx fetch`) and
   switch; never commits, push, pull or checkout.
 - Pages for features that don't exist yet use `src/mocks/sampleData.ts` and must say so with `preview` on `ViewFrame`
@@ -19,10 +22,14 @@ React + TypeScript + Tailwind CSS web UI, built with Vite. See the root AGENTS.m
 - One build serves two hosts: `Vertex.Server` serves it from `wwwroot` and `Vertex.Gui` embeds it. Keep
   `base: './'` in `vite.config.ts` so asset URLs stay relative, and don't assume a browser-only or desktop-only
   environment.
-- `src/host/` is the typed client for the desktop app's local API (`Vertex.Gui/Controllers`). `host-api.json` is
-  written by building `Vertex.Gui` and `host-api.d.ts` is generated from it by `npm run gen:host` (part of
-  `npm run build`); never edit either by hand. Call the API with `call(host.GET(...))` or `useHostQuery`, and check
-  `hasDesktopHost()` before showing desktop-only features.
+- `src/host/` is the typed client for the UI's API. Two hosts answer the same routes: the desktop app's local API
+  (`Vertex.Gui/Controllers`, per-launch token) and, in the browser, the server that served the page
+  (`Vertex.Server/Web`, login cookie plus the `X-Vertex-Client` header). The server has everything but the workspace
+  and operation routes, so the browser is the desktop app without workspaces: check `hasDesktopHost()` before
+  showing or calling anything that needs local files. `host-api.json` is written by building `Vertex.Gui` and
+  `host-api.d.ts` is generated from it by `npm run gen:host` (part of `npm run build`); never edit either by hand.
+  Call the API with `call(host.GET(...))` or `useHostQuery`. A new server-side call needs the same action in both
+  hosts.
 - Building either .NET host runs `npm ci` and `npm run build` here, so the build must pass from a clean install.
 - Keep `package-lock.json` in sync with dependency changes.
 

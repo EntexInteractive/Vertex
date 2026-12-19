@@ -5,9 +5,11 @@ import {Kbd} from '../../components/ui'
 import {fileName, folderOf, plural} from '../../lib/format'
 import {useSession} from '../session'
 import {useShell} from '../shell'
+import {hasDesktopHost} from '../../host/client'
 import {useWorkspace} from '../workspace'
 
-type Command = {id: string; label: string; hint?: string; icon: IconName; group: string; run: () => void; disabled?: boolean}
+/** `desktop`: needs a local workspace, so the browser leaves it out. */
+type Command = {id: string; label: string; hint?: string; icon: IconName; group: string; run: () => void; disabled?: boolean; desktop?: boolean}
 
 const MAX_FILES = 50
 
@@ -18,7 +20,7 @@ const MAX_FILES = 50
 export function CommandPalette({onClose}: {onClose: () => void}) {
     const navigate = useNavigate()
     const workspace = useWorkspace()
-    const {branches} = useSession()
+    const {branches, selectBranch} = useSession()
     const {openDialog, focusSubmit} = useShell()
     const [query, setQuery] = useState('')
     const [active, setActive] = useState(0)
@@ -27,21 +29,21 @@ export function CommandPalette({onClose}: {onClose: () => void}) {
     const commands = useMemo<Command[]>(() => {
         const busy = operation !== undefined
         const list: Command[] = [
-            {id: 'sync', group: 'Actions', label: 'Sync with server', hint: status?.newRevisions ? `${status.newRevisions} new` : undefined, icon: 'download', run: () => void workspace.sync(), disabled: !current || busy},
-            {id: 'submit', group: 'Actions', label: 'Submit changes…', hint: status ? plural(status.changes.length, 'change') : undefined, icon: 'upload', run: () => {
+            {id: 'sync', desktop: true, group: 'Actions', label: 'Sync with server', hint: status?.newRevisions ? `${status.newRevisions} new` : undefined, icon: 'download', run: () => void workspace.sync(), disabled: !current || busy},
+            {id: 'submit', desktop: true, group: 'Actions', label: 'Submit changes…', hint: status ? plural(status.changes.length, 'change') : undefined, icon: 'upload', run: () => {
                 navigate('/workspace/changes')
                 setTimeout(focusSubmit, 0)
             }, disabled: !current || busy},
-            {id: 'refresh', group: 'Actions', label: 'Rescan the workspace', icon: 'refresh', run: workspace.refresh, disabled: !current},
-            {id: 'reveal', group: 'Actions', label: 'Show the workspace in the file manager', icon: 'external', run: () => void workspace.reveal(''), disabled: !current},
-            {id: 'terminal', group: 'Actions', label: 'Open a terminal in the workspace', icon: 'terminal', run: () => void workspace.openTerminal(), disabled: !current},
-            {id: 'open', group: 'Workspaces', label: 'Open a workspace folder…', icon: 'folder', run: () => void workspace.browse().catch((e: unknown) => workspace.fail(String(e instanceof Error ? e.message : e)))},
-            {id: 'clone', group: 'Workspaces', label: 'Clone a project…', icon: 'download', run: () => openDialog('clone')},
-            {id: 'new', group: 'Workspaces', label: 'New project from a folder…', icon: 'plus', run: () => openDialog('new')},
-            {id: 'go-changes', group: 'Go to', label: 'Workspace: Changes', icon: 'code', run: () => navigate('/workspace/changes')},
-            {id: 'go-files', group: 'Go to', label: 'Workspace: Files', icon: 'folder', run: () => navigate('/workspace/files')},
-            {id: 'go-out-of-date', group: 'Go to', label: 'Workspace: Files out of date', icon: 'download', run: () => navigate('/workspace/files?filter=OutOfDate')},
-            {id: 'go-locks', group: 'Go to', label: 'Workspace: Locked files', icon: 'lock', run: () => navigate('/workspace/files?filter=Locked')},
+            {id: 'refresh', desktop: true, group: 'Actions', label: 'Rescan the workspace', icon: 'refresh', run: workspace.refresh, disabled: !current},
+            {id: 'reveal', desktop: true, group: 'Actions', label: 'Show the workspace in the file manager', icon: 'external', run: () => void workspace.reveal(''), disabled: !current},
+            {id: 'terminal', desktop: true, group: 'Actions', label: 'Open a terminal in the workspace', icon: 'terminal', run: () => void workspace.openTerminal(), disabled: !current},
+            {id: 'open', desktop: true, group: 'Workspaces', label: 'Open a workspace folder…', icon: 'folder', run: () => void workspace.browse().catch((e: unknown) => workspace.fail(String(e instanceof Error ? e.message : e)))},
+            {id: 'clone', desktop: true, group: 'Workspaces', label: 'Clone a project…', icon: 'download', run: () => openDialog('clone')},
+            {id: 'new', desktop: true, group: 'Workspaces', label: 'New project from a folder…', icon: 'plus', run: () => openDialog('new')},
+            {id: 'go-changes', desktop: true, group: 'Go to', label: 'Workspace: Changes', icon: 'code', run: () => navigate('/workspace/changes')},
+            {id: 'go-files', desktop: true, group: 'Go to', label: 'Workspace: Files', icon: 'folder', run: () => navigate('/workspace/files')},
+            {id: 'go-out-of-date', desktop: true, group: 'Go to', label: 'Workspace: Files out of date', icon: 'download', run: () => navigate('/workspace/files?filter=OutOfDate')},
+            {id: 'go-locks', desktop: true, group: 'Go to', label: 'Workspace: Locked files', icon: 'lock', run: () => navigate('/workspace/files?filter=Locked')},
             {id: 'go-history', group: 'Go to', label: 'History', icon: 'history', run: () => navigate('/history')},
             {id: 'go-branches', group: 'Go to', label: 'Branches', icon: 'branch', run: () => navigate('/branches')},
             {id: 'go-account', group: 'Go to', label: 'Account', icon: 'user', run: () => navigate('/account')},
@@ -49,7 +51,12 @@ export function CommandPalette({onClose}: {onClose: () => void}) {
             {id: 'go-bugs', group: 'Previews', label: 'Bugs (preview)', icon: 'bug', run: () => navigate('/bugs')},
         ]
 
+        const desktop = hasDesktopHost()
         for (const branch of branches) {
+            if (!desktop) {
+                list.push({id: `branch-${branch.id}`, group: 'Show branch', label: branch.name, icon: 'branch', run: () => selectBranch(branch.id)})
+                continue
+            }
             if (branch.id === current?.branchId) continue
             list.push({id: `branch-${branch.id}`, group: 'Switch branch', label: branch.name, icon: 'branch', run: () => void workspace.switchBranch(branch.id), disabled: !current || busy})
         }
@@ -59,8 +66,8 @@ export function CommandPalette({onClose}: {onClose: () => void}) {
             list.push({id: `ws-${item.root}`, group: 'Open workspace', label: item.project ?? item.name, hint: item.root, icon: 'folder', run: () => void workspace.open(item.root)})
         }
 
-        return list
-    }, [workspace, status, current, operation, recent, branches, navigate, openDialog, focusSubmit])
+        return desktop ? list : list.filter(c => !c.desktop)
+    }, [workspace, status, current, operation, recent, branches, selectBranch, navigate, openDialog, focusSubmit])
 
     const needle = query.trim().toLocaleLowerCase()
     const visible = useMemo(() => {

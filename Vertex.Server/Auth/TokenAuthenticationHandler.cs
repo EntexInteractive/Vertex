@@ -10,7 +10,8 @@ using Microsoft.Extensions.Options;
 namespace Vertex.Server.Auth
 {
     /// <summary>
-    /// Authenticates <c>Authorization: Bearer vxp_...</c> on REST and gRPC calls alike.
+    /// Authenticates <c>Authorization: Bearer vxp_...</c> on REST and gRPC calls alike, and the browser's login cookie
+    /// (<see cref="WebSession"/>) on calls that also carry <see cref="WebSession.ClientHeader"/>.
     /// </summary>
     /// <remarks>
     /// The session comes from the cache, so an authenticated call normally costs no database round trip. Token use is
@@ -31,10 +32,9 @@ namespace Vertex.Server.Auth
 
         protected override async Task<AuthenticateResult> HandleAuthenticateAsync()
         {
-            string? header = Request.Headers.Authorization;
-            if (string.IsNullOrEmpty(header) || !header.StartsWith("Bearer ", StringComparison.OrdinalIgnoreCase)) return AuthenticateResult.NoResult();
+            string? token = ReadToken();
+            if (token is null) return AuthenticateResult.NoResult();
 
-            string token = header["Bearer ".Length..].Trim();
             if (!token.StartsWith(AccessTokens.Prefix, StringComparison.Ordinal)) return AuthenticateResult.Fail("Unrecognized token.");
 
             TokenSession? session = await _tokens.FindSessionAsync(AccessTokens.Hash(token));
@@ -59,6 +59,21 @@ namespace Vertex.Server.Auth
 
             ClaimsPrincipal principal = new(new ClaimsIdentity(claims, VertexClaims.Scheme));
             return AuthenticateResult.Success(new AuthenticationTicket(principal, VertexClaims.Scheme));
+        }
+
+        /// <summary>
+        /// The bearer token, else the login cookie when the call says it comes from the web UI. Requiring the header
+        /// for the cookie means another site can't make the browser send it: a page can't set a custom header on a
+        /// cross-site request without a CORS preflight, which this server never allows.
+        /// </summary>
+        private string? ReadToken()
+        {
+            string? header = Request.Headers.Authorization;
+            if (!string.IsNullOrEmpty(header))
+                return header.StartsWith("Bearer ", StringComparison.OrdinalIgnoreCase) ? header["Bearer ".Length..].Trim() : null;
+
+            if (!Request.Headers.ContainsKey(WebSession.ClientHeader)) return null;
+            return Request.Cookies.TryGetValue(WebSession.CookieName, out string? cookie) && cookie.Length > 0 ? cookie : null;
         }
     }
 }

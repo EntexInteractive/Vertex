@@ -2,10 +2,9 @@
 
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
-using Vertex.Core.Data;
 using Vertex.Core.Net.Requests;
+using Vertex.Core.Data;
 using Vertex.Core.Net.Responses;
-using Vertex.Server.Telemetry;
 using Vertex.Server.Users;
 
 namespace Vertex.Server.Auth
@@ -15,13 +14,13 @@ namespace Vertex.Server.Auth
     {
         private readonly UsersRepository _users;
         private readonly TokensRepository _tokens;
-        private readonly LoginThrottle _throttle;
+        private readonly LoginService _login;
 
-        public AuthController(UsersRepository users, TokensRepository tokens, LoginThrottle throttle)
+        public AuthController(UsersRepository users, TokensRepository tokens, LoginService login)
         {
             _users = users;
             _tokens = tokens;
-            _throttle = throttle;
+            _login = login;
         }
 
         /// <summary>
@@ -34,35 +33,9 @@ namespace Vertex.Server.Auth
         [ProducesResponseType(StatusCodes.Status429TooManyRequests)]
         public async Task<ActionResult<LoginResponse>> LoginAsync([FromBody] LoginRequest request, CancellationToken cancellationToken)
         {
-            if (string.IsNullOrWhiteSpace(request.Username) || string.IsNullOrEmpty(request.Password)) return BadRequest("A username and password are required.");
-
-            string username = request.Username.Trim();
-            string? blocked = await _throttle.CheckAsync(username, HttpContext);
-            if (blocked is not null)
-            {
-                VertexMetrics.Logins.Add(1, VertexMetrics.Tag("outcome", "throttled"));
-                return StatusCode(StatusCodes.Status429TooManyRequests, blocked);
-            }
-
-            UserCredentials? credentials = await _users.GetCredentialsAsync(username, cancellationToken);
-            if (!PasswordHasher.Verify(request.Password, credentials?.PasswordHash) || credentials is null)
-            {
-                await _throttle.RecordFailureAsync(username, HttpContext);
-                VertexMetrics.Logins.Add(1, VertexMetrics.Tag("outcome", "failed"));
-                return Unauthorized("Incorrect username or password.");
-            }
-
-            if (credentials.Disabled) VertexMetrics.Logins.Add(1, VertexMetrics.Tag("outcome", "disabled"));
-            if (credentials.Disabled) return Unauthorized($"The account '{username}' is disabled. Ask a server admin to run 'vx user enable {username}'.");
-
-            await _throttle.RecordSuccessAsync(username);
-            VertexMetrics.Logins.Add(1, VertexMetrics.Tag("outcome", "success"));
-            string device = string.IsNullOrWhiteSpace(request.DeviceName) ? "unknown device" : request.DeviceName.Trim();
-            (string token, _) = await _tokens.CreateAsync(credentials.Id, device, cancellationToken);
-            await _users.SetLastLoginAsync(credentials.Id, cancellationToken);
-
-            VUser user = (await _users.GetUserByIdAsync(credentials.Id, cancellationToken))!;
-            return Ok(new LoginResponse(token, user));
+            LoginAttempt attempt = await _login.LoginAsync(request.Username, request.Password, request.DeviceName, HttpContext, cancellationToken);
+            if (!attempt.Succeeded) return StatusCode(attempt.StatusCode, attempt.Error);
+            return Ok(new LoginResponse(attempt.Token!, attempt.User!));
         }
 
         /// <summary>

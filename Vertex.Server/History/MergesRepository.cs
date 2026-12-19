@@ -3,6 +3,7 @@
 using System.Diagnostics;
 using Dapper;
 using Npgsql;
+using Vertex.Core.Data;
 using Vertex.Server.Database;
 using Vertex.Server.Events;
 using Vertex.Server.Telemetry;
@@ -270,113 +271,120 @@ namespace Vertex.Server.History
         public async Task<MergeOutcome> MergeAsync(Guid projectId, Guid sourceId, Guid targetId, Guid userId, Guid? workspaceId, string? host, string message,
             MergeResolve resolve, CancellationToken cancellationToken, bool automatic = false, Guid? sourceProjectId = null)
         {
-            if (sourceProjectId is Guid other && other != projectId)
-                return await MergeLinkedAsync(other, projectId, sourceId, targetId, userId, workspaceId, host, message, resolve, automatic, cancellationToken);
-
             for (int attempt = 1; ; attempt++)
             {
                 await using NpgsqlConnection connection = _database.CreateConnection();
                 await connection.OpenAsync(cancellationToken);
 
-                BranchPair? pair = await connection.QuerySingleOrDefaultAsync<BranchPair>(new CommandDefinition(PairSql,
-                    new { ProjectId = projectId, Source = sourceId, Target = targetId }, cancellationToken: cancellationToken));
-                if (pair is null) throw new ArgumentException("A branch doesn't exist in this project.");
-
-                // The newest state both branches contain: the source side of their latest merge, else their nearest
-                // common ancestor as of the older of the two copies (a parent, or the branch both were cut from).
-                Guid baseBranch;
-                long baseRevision;
-                if (pair.LastMergeBranch is Guid merged)
-                {
-                    (baseBranch, baseRevision) = (merged, pair.LastMergeRevision!.Value);
-                }
-                else
-                {
-                    AncestorRow? ancestor = await connection.QuerySingleOrDefaultAsync<AncestorRow>(new CommandDefinition(AncestorSql,
-                        new { Source = sourceId, Target = targetId, pair.SourceHead, pair.TargetHead }, cancellationToken: cancellationToken));
-                    if (ancestor is null) return new MergeOutcome(MergeStatus.Unrelated);
-                    (baseBranch, baseRevision) = (ancestor.BranchId, ancestor.Revision);
-                }
-
-                IReadOnlyList<MergeFileRow> files = await ReadFilesAsync(connection, sourceId, targetId, baseBranch, baseRevision, null, false, cancellationToken);
+                PlanBasis basis = await ReadBasisAsync(connection, projectId, sourceId, targetId, sourceProjectId, cancellationToken);
+                if (basis.Refused is MergeStatus refused) return new MergeOutcome(refused);
+                IReadOnlyList<MergeFileRow> files = await ReadFilesAsync(connection, sourceId, targetId, basis, cancellationToken);
 
                 MergeOutcome? outcome = await WriteAsync(connection, projectId, sourceId, targetId, userId, workspaceId, host, message, resolve, automatic,
-                    new PlanState(pair.SourceHead, pair.TargetHead, pair.LastMergeId), null, files, cancellationToken);
+                    basis.State, basis.Link, files, cancellationToken);
                 if (outcome is not null) return outcome;
                 if (attempt == Attempts) throw new TimeoutException("The branches kept changing while merging. Try again in a moment.");
             }
         }
 
         /// <summary>
-        /// A merge between a branch and its upstream, in either direction (see the class remarks).
+        /// What <see cref="MergeAsync"/> would do now, without writing anything or checking locks: the same plan,
+        /// classified the same way. The answer depends only on both heads and the merges between the two, so it is
+        /// cached under those and costs one small query until either branch moves.
         /// </summary>
-        /// <returns><see cref="MergeStatus.Unrelated"/> when neither branch is the other's upstream.</returns>
-        private async Task<MergeOutcome> MergeLinkedAsync(Guid sourceProjectId, Guid targetProjectId, Guid sourceId, Guid targetId, Guid userId, Guid? workspaceId,
-            string? host, string message, MergeResolve resolve, bool automatic, CancellationToken cancellationToken)
-        {
-            for (int attempt = 1; ; attempt++)
-            {
-                await using NpgsqlConnection connection = _database.CreateConnection();
-                await connection.OpenAsync(cancellationToken);
-
-                LinkPair? link = await connection.QuerySingleOrDefaultAsync<LinkPair>(new CommandDefinition(LinkSql,
-                    new { SourceProject = sourceProjectId, TargetProject = targetProjectId, Source = sourceId, Target = targetId }, cancellationToken: cancellationToken));
-                if (link is null) return new MergeOutcome(MergeStatus.Unrelated);
-
-                IReadOnlyList<MergeFileRow> files;
-                if (link.Pull)
-                {
-                    // The upstream project's state the downstream last took in, from that project's history: the
-                    // upstream as of the last merge, or, after 'vx upstream set' switched branches, the old upstream.
-                    // Then only files both sides changed since conflict. Before any merge, nothing: it copies every
-                    // file the downstream doesn't have and flags the ones both have with different content.
-                    files = link is { TakenBranch: Guid taken, TakenRevision: long revision }
-                        ? await ReadFilesAsync(connection, sourceId, targetId, taken, revision, null, false, cancellationToken)
-                        : await ReadFilesAsync(connection, sourceId, targetId, Guid.Empty, 0, null, false, cancellationToken);
-                }
-                else
-                {
-                    // Into the upstream: only from a downstream that has taken in its latest. Then the base is the
-                    // upstream's head, and every difference in the paths it owns is the downstream's own change.
-                    if ((link.Agreed ?? 0) != link.TargetHead) return new MergeOutcome(MergeStatus.Behind);
-                    files = (await ReadFilesAsync(connection, sourceId, targetId, Guid.Empty, 0, link.Paths, link.Paths is null, cancellationToken))
-                        .Select(f => f with { BaseFileId = f.TargetFileId }).ToList();
-                }
-
-                MergeOutcome? outcome = await WriteAsync(connection, targetProjectId, sourceId, targetId, userId, workspaceId, host, message, resolve, automatic,
-                    new PlanState(link.SourceHead, link.TargetHead, link.LastMergeId), new LinkPlan(link.Pull, link.Agreed, sourceProjectId), files, cancellationToken);
-                if (outcome is not null) return outcome;
-                if (attempt == Attempts) throw new TimeoutException("The branches kept changing while merging. Try again in a moment.");
-            }
-        }
-
-        /// <summary>
-        /// Every path whose content differs between the branches, with its id at the base (<see cref="FilesSql"/>).
-        /// </summary>
-        /// <param name="baseBranch">The branch whose history holds the base, or <see cref="Guid.Empty"/> for no base.</param>
-        /// <param name="paths">Only these prefixes and files, when <paramref name="autoScope"/> or this is set.</param>
-        /// <param name="autoScope">Only the target's top-level folders and files (plus <paramref name="paths"/>).</param>
-        private static async Task<IReadOnlyList<MergeFileRow>> ReadFilesAsync(NpgsqlConnection connection, Guid sourceId, Guid targetId, Guid baseBranch, long baseRevision,
-            string[]? paths, bool autoScope, CancellationToken cancellationToken)
-        {
-            object parameters = new
-            {
-                Source = sourceId, Target = targetId, BaseBranch = baseBranch, Base = baseRevision, Paths = paths ?? [], AutoScope = autoScope,
-                Scoped = autoScope || paths is not null, ScopeBranch = targetId
-            };
-
-            return (await connection.QueryAsync<MergeFileRow>(new CommandDefinition(FilesSql, parameters, commandTimeout: 300, cancellationToken: cancellationToken))).ToReadOnly();
-        }
-
-        /// <summary>
-        /// Classifies the planned files and writes the merge under the project's counters row.
-        /// </summary>
-        /// <param name="pair">What the plan read, to detect changes since.</param>
-        /// <param name="link">For a merge between a branch and its upstream; null within a project.</param>
-        /// <returns>Null when either branch changed since the plan was read.</returns>
-        private static async Task<MergeOutcome?> WriteAsync(NpgsqlConnection connection, Guid projectId, Guid sourceId, Guid targetId, Guid userId, Guid? workspaceId,
-            string? host, string message, MergeResolve resolve, bool automatic, PlanState pair, LinkPlan? link, IReadOnlyList<MergeFileRow> files,
+        /// <param name="projectId">The target's project.</param>
+        /// <param name="sourceProjectId">The source's project when it's another one (a branch and its upstream).</param>
+        public async Task<VMergeState> PreviewAsync(Guid projectId, Guid sourceId, Guid targetId, Guid? sourceProjectId, CacheContext cache,
             CancellationToken cancellationToken)
+        {
+            await using NpgsqlConnection connection = _database.CreateConnection();
+            await connection.OpenAsync(cancellationToken);
+
+            PlanBasis basis = await ReadBasisAsync(connection, projectId, sourceId, targetId, sourceProjectId, cancellationToken);
+            switch (basis.Refused)
+            {
+                case MergeStatus.Behind:
+                    return VMergeState.Behind;
+                case not null:
+                    return VMergeState.Unknown;
+            }
+
+            string key = CacheKeys.MergePreview(sourceId, targetId, basis.State.SourceHead, basis.State.TargetHead, basis.State.LastMergeId, basis.Link?.Agreed,
+                basis.BaseRevision);
+            VMergeState? state = await cache.GetOrSetAsync<VMergeState?>(key, async ct =>
+            {
+                IReadOnlyList<MergeFileRow> files = await ReadFilesAsync(connection, sourceId, targetId, basis, ct);
+                MergePlan plan = Classify(files, MergeResolve.None);
+                if (plan.Conflicts.Count > 0) return VMergeState.Conflicts;
+                return IsUpToDate(plan, basis.State, basis.Link) ? VMergeState.UpToDate : VMergeState.Ready;
+            }, PreviewLifetime, cancellationToken);
+            return state ?? VMergeState.Unknown;
+        }
+
+        /// <summary>How long a merge preview stays cached. Its key changes whenever either branch moves, so this only frees memory.</summary>
+        private static readonly TimeSpan PreviewLifetime = TimeSpan.FromHours(6);
+
+        /// <summary>
+        /// Everything a merge plan needs before comparing files: how the branches relate, both heads, and the base.
+        /// </summary>
+        /// <param name="projectId">The target's project.</param>
+        /// <param name="sourceProjectId">The source's project when it's another one: then one branch must be the other's
+        /// upstream (see the class remarks).</param>
+        private static async Task<PlanBasis> ReadBasisAsync(NpgsqlConnection connection, Guid projectId, Guid sourceId, Guid targetId, Guid? sourceProjectId,
+            CancellationToken cancellationToken)
+        {
+            if (sourceProjectId is Guid other && other != projectId) return await ReadLinkBasisAsync(connection, other, projectId, sourceId, targetId, cancellationToken);
+
+            BranchPair? pair = await connection.QuerySingleOrDefaultAsync<BranchPair>(new CommandDefinition(PairSql,
+                new { ProjectId = projectId, Source = sourceId, Target = targetId }, cancellationToken: cancellationToken));
+            if (pair is null) throw new ArgumentException("A branch doesn't exist in this project.");
+            PlanState state = new(pair.SourceHead, pair.TargetHead, pair.LastMergeId);
+
+            // The newest state both branches contain: the source side of their latest merge, else their nearest
+            // common ancestor as of the older of the two copies (a parent, or the branch both were cut from).
+            if (pair.LastMergeBranch is Guid merged) return new PlanBasis(null, state, null, merged, pair.LastMergeRevision!.Value);
+
+            AncestorRow? ancestor = await connection.QuerySingleOrDefaultAsync<AncestorRow>(new CommandDefinition(AncestorSql,
+                new { Source = sourceId, Target = targetId, pair.SourceHead, pair.TargetHead }, cancellationToken: cancellationToken));
+            if (ancestor is null) return new PlanBasis(MergeStatus.Unrelated, state, null, Guid.Empty, 0);
+            return new PlanBasis(null, state, null, ancestor.BranchId, ancestor.Revision);
+        }
+
+        /// <summary>
+        /// The basis of a merge between a branch and its upstream, in either direction (see the class remarks).
+        /// </summary>
+        /// <returns>Refused as <see cref="MergeStatus.Unrelated"/> when neither branch is the other's upstream.</returns>
+        private static async Task<PlanBasis> ReadLinkBasisAsync(NpgsqlConnection connection, Guid sourceProjectId, Guid targetProjectId, Guid sourceId, Guid targetId,
+            CancellationToken cancellationToken)
+        {
+            LinkPair? link = await connection.QuerySingleOrDefaultAsync<LinkPair>(new CommandDefinition(LinkSql,
+                new { SourceProject = sourceProjectId, TargetProject = targetProjectId, Source = sourceId, Target = targetId }, cancellationToken: cancellationToken));
+            if (link is null) return new PlanBasis(MergeStatus.Unrelated, new PlanState(0, 0, null), null, Guid.Empty, 0);
+
+            PlanState state = new(link.SourceHead, link.TargetHead, link.LastMergeId);
+            LinkPlan plan = new(link.Pull, link.Agreed, sourceProjectId);
+            if (link.Pull)
+            {
+                // The upstream project's state the downstream last took in, from that project's history: the
+                // upstream as of the last merge, or, after 'vx upstream set' switched branches, the old upstream.
+                // Then only files both sides changed since conflict. Before any merge, nothing: it copies every
+                // file the downstream doesn't have and flags the ones both have with different content.
+                return link is { TakenBranch: Guid taken, TakenRevision: long revision }
+                    ? new PlanBasis(null, state, plan, taken, revision)
+                    : new PlanBasis(null, state, plan, Guid.Empty, 0);
+            }
+
+            // Into the upstream: only from a downstream that has taken in its latest. Then the base is the
+            // upstream's head, and every difference in the paths it owns is the downstream's own change.
+            if ((link.Agreed ?? 0) != link.TargetHead) return new PlanBasis(MergeStatus.Behind, state, plan, Guid.Empty, 0);
+            return new PlanBasis(null, state, plan, Guid.Empty, 0, link.Paths, link.Paths is null, BaseIsTarget: true);
+        }
+
+        /// <summary>
+        /// Sorts the planned files into the changes the merge applies and the conflicts it refuses (or settles with
+        /// <paramref name="resolve"/>).
+        /// </summary>
+        private static MergePlan Classify(IReadOnlyList<MergeFileRow> files, MergeResolve resolve)
         {
             List<(SubmitChange Change, short Action)> applied = new();
             List<MergeConflictRow> conflicts = new();
@@ -400,10 +408,49 @@ namespace Vertex.Server.History
                 applied.Add((new SubmitChange(file.Path, file.PathKey, file.SourceFileId, file.TargetFileId), action));
             }
 
-            // Only the target changed things since the base: it already has everything, and there's nothing to record.
-            // Except that a downstream taking in upstream revisions it already matches still records that it's in step.
+            return new MergePlan(applied, conflicts, resolved);
+        }
+
+        /// <summary>
+        /// Only the target changed things since the base: it already has everything, and there's nothing to record.
+        /// Except that a downstream taking in upstream revisions it already matches still records that it's in step.
+        /// </summary>
+        private static bool IsUpToDate(MergePlan plan, PlanState pair, LinkPlan? link)
+        {
             bool inStep = link is not { Pull: true } || link.Agreed == pair.SourceHead;
-            if (applied.Count == 0 && conflicts.Count == 0 && resolved == 0 && inStep) return new MergeOutcome(MergeStatus.UpToDate);
+            return plan.Applied.Count == 0 && plan.Conflicts.Count == 0 && plan.Resolved == 0 && inStep;
+        }
+
+        /// <summary>
+        /// Every path whose content differs between the branches, with its id at the base (<see cref="FilesSql"/>).
+        /// </summary>
+        private static async Task<IReadOnlyList<MergeFileRow>> ReadFilesAsync(NpgsqlConnection connection, Guid sourceId, Guid targetId, PlanBasis basis,
+            CancellationToken cancellationToken)
+        {
+            object parameters = new
+            {
+                Source = sourceId, Target = targetId, BaseBranch = basis.BaseBranch, Base = basis.BaseRevision, Paths = basis.Paths ?? [], basis.AutoScope,
+                Scoped = basis.AutoScope || basis.Paths is not null, ScopeBranch = targetId
+            };
+
+            IEnumerable<MergeFileRow> rows = await connection.QueryAsync<MergeFileRow>(new CommandDefinition(FilesSql, parameters, commandTimeout: 300,
+                cancellationToken: cancellationToken));
+            return basis.BaseIsTarget ? rows.Select(f => f with { BaseFileId = f.TargetFileId }).ToList() : rows.ToReadOnly();
+        }
+
+        /// <summary>
+        /// Classifies the planned files and writes the merge under the project's counters row.
+        /// </summary>
+        /// <param name="pair">What the plan read, to detect changes since.</param>
+        /// <param name="link">For a merge between a branch and its upstream; null within a project.</param>
+        /// <returns>Null when either branch changed since the plan was read.</returns>
+        private static async Task<MergeOutcome?> WriteAsync(NpgsqlConnection connection, Guid projectId, Guid sourceId, Guid targetId, Guid userId, Guid? workspaceId,
+            string? host, string message, MergeResolve resolve, bool automatic, PlanState pair, LinkPlan? link, IReadOnlyList<MergeFileRow> files,
+            CancellationToken cancellationToken)
+        {
+            MergePlan plan = Classify(files, resolve);
+            (List<(SubmitChange Change, short Action)> applied, List<MergeConflictRow> conflicts, int resolved) = (plan.Applied, plan.Conflicts, plan.Resolved);
+            if (IsUpToDate(plan, pair, link)) return new MergeOutcome(MergeStatus.UpToDate);
 
             await using NpgsqlTransaction transaction = await connection.BeginTransactionAsync(cancellationToken);
             PlanState? current;
@@ -560,5 +607,19 @@ namespace Vertex.Server.History
         private sealed record LinkPlan(bool Pull, long? Agreed, Guid SourceProjectId);
 
         private sealed record MergeFileRow(string PathKey, string Path, string? BaseFileId, string? SourceFileId, string? TargetFileId);
+
+        /// <summary>What a merge plan rests on, read before any files are compared.</summary>
+        /// <param name="Refused">Why the merge can't run at all (unrelated branches, a downstream behind its upstream), or null.</param>
+        /// <param name="State">What the plan depends on, to detect changes before writing.</param>
+        /// <param name="Link">For a branch and its upstream; null within a project.</param>
+        /// <param name="BaseBranch">The branch whose history holds the base, or <see cref="Guid.Empty"/> for no base.</param>
+        /// <param name="Paths">Only these prefixes and files, when <paramref name="AutoScope"/> or this is set.</param>
+        /// <param name="AutoScope">Only the target's top-level folders and files (plus <paramref name="Paths"/>).</param>
+        /// <param name="BaseIsTarget">The target's head is the base (a merge into an upstream).</param>
+        private sealed record PlanBasis(MergeStatus? Refused, PlanState State, LinkPlan? Link, Guid BaseBranch, long BaseRevision, string[]? Paths = null,
+            bool AutoScope = false, bool BaseIsTarget = false);
+
+        /// <summary>The changes a merge applies, the conflicts it refuses, and how many conflicts it settled.</summary>
+        private sealed record MergePlan(List<(SubmitChange Change, short Action)> Applied, List<MergeConflictRow> Conflicts, int Resolved);
     }
 }

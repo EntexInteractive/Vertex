@@ -1,5 +1,5 @@
 import {type ReactNode, useEffect, useMemo, useState} from 'react'
-import {call, hasDesktopHost, host, HostError} from '../host/client'
+import {call, host, HostError, onNotLoggedIn} from '../host/client'
 import {type Branch, type Project, type Session, SessionContext, type SessionState} from './session'
 
 const PROJECT_KEY = 'vertex.project'
@@ -27,7 +27,8 @@ function toHostError(error: unknown): HostError {
 
 /**
  * Loads the session, then the projects once logged in, then the selected project's branches. The selection is
- * remembered per machine, and falls back to the first project and the `main` branch.
+ * remembered per machine, and falls back to the first project and the `main` branch. In the browser, a call the server
+ * answers with 401 (the login ended) shows the login page.
  */
 export function SessionProvider({children}: {children: ReactNode}) {
     const [session, setSession] = useState<Session>()
@@ -38,13 +39,14 @@ export function SessionProvider({children}: {children: ReactNode}) {
     const [error, setError] = useState<HostError>()
 
     useEffect(() => {
-        if (!hasDesktopHost()) return
         const controller = new AbortController()
         call(host.GET('/api/session', {signal: controller.signal})).then(setSession, (e: unknown) => {
             if (!controller.signal.aborted) setError(toHostError(e))
         })
         return () => controller.abort()
     }, [])
+
+    useEffect(() => onNotLoggedIn(() => setSession(current => current && current.loggedIn ? {...current, loggedIn: false, username: null} : current)), [])
 
     const loggedIn = session?.loggedIn === true
     const server = session?.server

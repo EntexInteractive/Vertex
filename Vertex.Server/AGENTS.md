@@ -7,10 +7,12 @@ project-wide rules.
   gRPC-Web, static files for the web UI, controllers and `/healthz` (Postgres and Redis checks). Start here.
 - `HealthProbe.cs`: `VertexServer health` asks `/healthz` on loopback over h2c or HTTPS. The image's HEALTHCHECK does
   the same with curl, which is cheaper than starting the runtime every 30 s; keep the two in step.
-- Web UI: the server serves `Vertex.Web`'s build from `wwwroot` next to the executable, without login. Its own
-  `dotnet build` doesn't build it (that would race Vertex.Gui's build of the same folder in a solution build); the
-  Dockerfile builds it in a Node stage and copies it into the image. Without it every page answers 401, and startup
-  logs a warning.
+- Web UI: the server serves `Vertex.Web`'s build from `wwwroot` next to the executable (the static files need no
+  login). Its own `dotnet build` doesn't build it (that would race Vertex.Gui's build of the same folder in a solution
+  build); the Dockerfile builds it in a Node stage and copies it into the image. Without it every page answers 401, and
+  startup logs a warning. `Web/` answers the UI's API for the browser: the same routes and shapes as the desktop app's
+  local API (`/api/session`, `/api/projects/...`, DTOs shared in `Vertex.Core/Web`), minus the workspace routes, read
+  straight from the repositories. Browsers can't speak h2c, so the browser UI needs TLS.
 - `ServerSettings.cs` is the only place that reads configuration (`VX_*` environment variables). It validates every
   setting at startup and reports all errors at once. Add new settings here and document them in the wiki's `server/configuration.md`.
 - TLS: `VX_TLS_CERT` and `VX_TLS_KEY` are PEM files, or several separated by `;` and paired in order.
@@ -66,7 +68,9 @@ project-wide rules.
   has taken in the upstream's head, and every merge between them records `upstream_revision`/`downstream_revision`
   even when it changes no files. Branch creation and merges within a project carry those agreements over
   (`CarryUpstreamsSql`). Read-only links are checked in `RevisionsRepository.SubmitAsync`'s read batch. A merge
-  locks only the target project's counters row.
+  locks only the target project's counters row. `MergesRepository.PreviewAsync` runs the same plan without writing
+  (no lock check) for the Branches graph's arrows (`BranchGraphRepository`: ready, conflicts, up to date, behind),
+  cached under both heads and the last merge, so a preview only compares files again after either branch moves.
 - Merge chains (`History/AutoMerger`): a branch's `merge_to` (`vx branch --merge-to`) names the branch each of its
   revisions is merged into. `RevisionService.Submit` and `Merge` run the chain right after their revision commits
   (hop by hop, no resolution, stopping at the first hop that conflicts, is locked or has nothing to do) and return
@@ -135,6 +139,10 @@ project-wide rules.
   `LoginThrottle` limits failed logins per username and per client address, with counters in Redis so the limits
   hold across instances. The client address comes from `X-Forwarded-For` only for trusted proxies (loopback and
   `VX_TRUSTED_PROXIES`).
+  The browser logs in through `Web/WebSessionController` (`LoginService`, shared with `AuthController`), which keeps
+  the token in the HttpOnly `vx_session` cookie (`WebSession`). The handler accepts that cookie only on requests that
+  also carry the `X-Vertex-Client` header, which other sites can't send without a CORS preflight; never add a CORS
+  policy that would allow it.
 - Permissions (`Access/AccessService`): fixed levels (read, write, manage) granted per project to users or groups,
   and a server-admin flag (`AccessLevel.Admin`, never granted). No custom roles and no default access. Check
   project-level actions against `Manage`, not `Admin`. Check with

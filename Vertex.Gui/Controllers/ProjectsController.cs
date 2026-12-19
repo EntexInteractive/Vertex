@@ -4,48 +4,11 @@ using Microsoft.AspNetCore.Mvc;
 using Vertex.Core.Data;
 using Vertex.Core.Net.Interfaces;
 using Vertex.Core.Net.Results;
+using Vertex.Core.Web;
 using Vertex.Gui.Hosting;
 
 namespace Vertex.Gui.Controllers
 {
-    public sealed record ProjectDto(Guid Id, string Name);
-
-    /// <param name="ParentId">The branch this one was created from, or null for the project's first branch.</param>
-    /// <param name="MergeTo">The branch this one merges into by default, or null.</param>
-    public sealed record BranchDto(Guid Id, string Name, Guid? ParentId, Guid? MergeTo);
-
-    /// <param name="BaseRevision">The parent's revision the branch was made at, 0 without a parent.</param>
-    /// <param name="CreatedAt">When it was made, in Unix milliseconds.</param>
-    /// <param name="Head">Its latest revision.</param>
-    public sealed record BranchNodeDto(Guid Id, string Name, Guid? ParentId, long BaseRevision, Guid? MergeTo, long CreatedAt, long Head);
-
-    /// <param name="LastMergedRevision">The source revision last merged into the target, or null before any merge.</param>
-    /// <param name="Pending">The source's revisions the target hasn't taken yet.</param>
-    public sealed record BranchFlowDto(Guid SourceId, Guid TargetId, long? LastMergedRevision, int Pending);
-
-    /// <param name="SourceProjectId">The source's project: another one for a merge with an upstream.</param>
-    /// <param name="TargetRevision">The revision the merge wrote on the target, or null when it had everything.</param>
-    public sealed record MergeRecordDto(Guid SourceBranchId, Guid SourceProjectId, string SourceBranch, Guid TargetBranchId, long SourceRevision, long? TargetRevision,
-        string Username, long CreatedAt);
-
-    /// <param name="BranchId">The downstream branch, in this project.</param>
-    /// <param name="TakenRevision">The upstream revision the branch took in last, or null before the first merge.</param>
-    /// <param name="Behind">Upstream revisions it hasn't taken in.</param>
-    public sealed record UpstreamLinkDto(Guid BranchId, Guid UpstreamProjectId, string UpstreamProject, Guid UpstreamBranchId, string UpstreamBranch, bool ReadOnly,
-        long? TakenRevision, long UpstreamHead, int Behind);
-
-    /// <summary>How a project's branches relate, for the Branches section's graph.</summary>
-    public sealed record BranchGraphDto(IReadOnlyList<BranchNodeDto> Branches, IReadOnlyList<BranchFlowDto> Flows, IReadOnlyList<MergeRecordDto> Merges,
-        IReadOnlyList<UpstreamLinkDto> Upstreams);
-
-    /// <param name="Number">The revision number, shown as <c>#1234</c>.</param>
-    /// <param name="CreatedAt">When it was submitted, in Unix milliseconds.</param>
-    /// <param name="Files">How many files it changed.</param>
-    public sealed record RevisionDto(long Number, string Message, string Username, string? DisplayName, long CreatedAt, int Files);
-
-    /// <param name="Deleted">True when the revision deleted the file.</param>
-    public sealed record RevisionFileDto(string Path, bool Deleted);
-
     /// <summary>
     /// Projects, branches and revisions on the server the app is logged in to.
     /// </summary>
@@ -85,13 +48,7 @@ namespace Vertex.Gui.Controllers
         {
             using BranchInterface branches = session.Connect((server, token) => new BranchInterface(server, token));
             VBranchGraph graph = Unwrap(await branches.GetGraphAsync(projectId, cancellationToken), "read the branch graph");
-            return new BranchGraphDto(
-                graph.Branches.Select(b => new BranchNodeDto(b.Id, b.Name, b.ParentId, b.BaseRevision, b.MergeTo, b.CreatedAt, b.Head)).ToList(),
-                graph.Flows.Select(f => new BranchFlowDto(f.SourceId, f.TargetId, f.LastMergedRevision, f.Pending)).ToList(),
-                graph.Merges.Select(m => new MergeRecordDto(m.SourceBranchId, m.SourceProjectId, m.SourceBranch, m.TargetBranchId, m.SourceRevision, m.TargetRevision, m.Username,
-                    m.CreatedAt)).ToList(),
-                graph.Upstreams.Select(u => new UpstreamLinkDto(u.BranchId, u.UpstreamProjectId, u.UpstreamProject, u.UpstreamBranchId, u.UpstreamBranch, u.ReadOnly,
-                    u.TakenRevision, u.UpstreamHead, u.Behind)).ToList());
+            return BranchGraphDto.From(graph);
         }
 
         /// <summary>

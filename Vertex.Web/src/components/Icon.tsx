@@ -40,6 +40,8 @@ export type IconName =
     | 'copy'
     | 'command'
     | 'unlock'
+    | 'eye'
+    | 'eye-off'
     | 'terminal'
     | 'up'
     | 'down'
@@ -228,6 +230,18 @@ const iconPaths: Record<IconName, ReactNode> = {
     ),
     up: <path d="M12 19V5M6 11l6-6 6 6" />,
     down: <path d="M12 5v14M6 13l6 6 6-6" />,
+    eye: (
+        <>
+            <path d="M2.5 12S6 5 12 5s9.5 7 9.5 7-3.5 7-9.5 7-9.5-7-9.5-7Z" />
+            <circle cx="12" cy="12" r="3" />
+        </>
+    ),
+    'eye-off': (
+        <>
+            <path d="M10.6 5.1A9.7 9.7 0 0 1 12 5c6 0 9.5 7 9.5 7a17 17 0 0 1-2.6 3.5M6.6 6.6C3.9 8.4 2.5 12 2.5 12s3.5 7 9.5 7a9 9 0 0 0 5.4-1.6" />
+            <path d="M9.9 9.9a3 3 0 0 0 4.2 4.2M3 3l18 18" />
+        </>
+    ),
     unlock: (
         <>
             <path d="M5 11h14v10H5z" />
