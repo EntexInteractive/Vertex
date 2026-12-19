@@ -13,7 +13,7 @@ using Microsoft.AspNetCore.Server.Kestrel.Core;
 using Microsoft.Extensions.Caching.Hybrid;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
 using Microsoft.Extensions.FileProviders;
-using Microsoft.OpenApi.Models;
+using Microsoft.OpenApi;
 using Newtonsoft.Json.Converters;
 using Newtonsoft.Json.Serialization;
 using Vertex.Core.Net;
@@ -268,22 +268,9 @@ namespace Vertex.Server
                     Scheme = "Bearer"
                 });
 
-                gen.AddSecurityRequirement(new OpenApiSecurityRequirement
+                gen.AddSecurityRequirement(document => new OpenApiSecurityRequirement
                 {
-                    {
-                        new OpenApiSecurityScheme
-                        {
-                            Reference = new OpenApiReference
-                            {
-                                Type = ReferenceType.SecurityScheme,
-                                Id = "Bearer"
-                            },
-                            //Scheme = "oauth2",
-                            //Name = "Bearer",
-                            //In = ParameterLocation.Header
-                        },
-                        new List<string>()
-                    }
+                    [new OpenApiSecuritySchemeReference("Bearer", document)] = new List<string>()
                 });
             });
 
