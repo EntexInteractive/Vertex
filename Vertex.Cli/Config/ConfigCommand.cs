@@ -2,7 +2,7 @@
 
 using System.ComponentModel;
 using Vertex.Cli.Net;
-using Vertex.Core.Client.Config;
+using Vertex.Workspaces.Config;
 
 namespace Vertex.Cli.Config
 {

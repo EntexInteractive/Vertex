@@ -1,7 +1,7 @@
 // Copyright 2026 Entex Interactive
 
 using System.ComponentModel;
-using Vertex.Core.Client.Workspaces;
+using Vertex.Workspaces;
 
 namespace Vertex.Cli.Files
 {

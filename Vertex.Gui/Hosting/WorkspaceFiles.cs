@@ -1,7 +1,7 @@
 // Copyright 2026 Entex Interactive
 
 using System.Diagnostics;
-using Vertex.Core.Client.Workspaces;
+using Vertex.Workspaces;
 using Vertex.Core.Net;
 using Vertex.Core.Net.Interfaces;
 using Vertex.Core.Storage;

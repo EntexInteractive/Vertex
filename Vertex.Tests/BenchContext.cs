@@ -2,8 +2,8 @@
 
 using System.Diagnostics;
 using System.Net;
-using Vertex.Core.Client.Auth;
-using Vertex.Core.Client.Config;
+using Vertex.Workspaces.Auth;
+using Vertex.Workspaces.Config;
 using Vertex.Core.Data;
 using Vertex.Core.Net;
 using Vertex.Core.Net.Interfaces;

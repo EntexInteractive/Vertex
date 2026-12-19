@@ -2,7 +2,7 @@
 
 using System.ComponentModel;
 using Vertex.Cli.Net;
-using Vertex.Core.Client.Auth;
+using Vertex.Workspaces.Auth;
 using Vertex.Core.Net.Interfaces;
 using Vertex.Core.Net.Requests;
 using Vertex.Core.Net.Responses;

@@ -22,7 +22,7 @@ for it. See the root AGENTS.md for project-wide rules and `ReadMe.md` for how th
   index runs inside `ExclusiveAsync`, which pauses the monitor. Monitor results reach the UI as `workspace.changed`
   (rescan), `workspace.activity`, `workspace.lockConflict` and `workspace.problem` events.
 - `Hosting/OperationRunner.cs` runs one long operation (submit, sync, revert, switch, clone) at a time in the
-  background and pushes `operation.progress` / `operation.done`. The operations themselves are the Core.Client ones
+  background and pushes `operation.progress` / `operation.done`. The operations themselves are the Vertex.Workspaces ones
   (`WorkspaceSubmit`, `WorkspaceSync`, ...) the CLI runs too; don't copy their logic here.
 - `Hosting/DesktopShell.cs` is the native folder picker and "show in file manager".
 - `../Vertex.React.targets` embeds the web build at build time. This project has no UI source folder of its own.

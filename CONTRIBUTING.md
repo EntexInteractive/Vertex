@@ -153,7 +153,7 @@ Push `release/<version>` (e.g. `release/0.3.0`) from `main`. Schema changes need
 | `Vertex.Server`      | ASP.NET Core server, gRPC services, PostgreSQL, Redis, S3 storage. |
 | `Vertex.Cli`         | The `vx` command line client (Spectre.Console).                    |
 | `Vertex.Core`        | Shared models, gRPC client interfaces, chunking and compression.   |
-| `Vertex.Core.Client` | Workspaces, the local SQLite index, scanning and ignore rules.     |
+| `Vertex.Workspaces`  | Workspaces, the local SQLite index, scanning and ignore rules.     |
 | `Vertex.Agent`       | Background device agent.                                           |
 | `Vertex.Web`         | React + TypeScript + Vite web UI.                                  |
 | `Vertex.Gui`         | Photino desktop app hosting the web UI.                            |

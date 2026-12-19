@@ -2,9 +2,9 @@
 
 using System.Diagnostics;
 using Microsoft.AspNetCore.Mvc;
-using Vertex.Core.Client.IO;
-using Vertex.Core.Client.IO.IgnoreTemplates;
-using Vertex.Core.Client.Workspaces;
+using Vertex.Workspaces.IO;
+using Vertex.Workspaces.IO.IgnoreTemplates;
+using Vertex.Workspaces;
 using Vertex.Core.Data;
 using Vertex.Core.Net.Interfaces;
 using Vertex.Core.Net.Responses;

@@ -1,13 +1,13 @@
 ﻿// Copyright 2026 Entex Interactive
 
 using System.Diagnostics;
-using Vertex.Core.Client.Workspaces;
+using Vertex.Workspaces;
 
 namespace Vertex.Cli.Files
 {
     /// <summary>
     /// Prints what a sync (<c>vx sync</c>, <c>vx switch</c>, <c>vx clone</c>) did. The sync itself is
-    /// <see cref="Vertex.Core.Client.Workspaces.WorkspaceSync"/>.
+    /// <see cref="Vertex.Workspaces.WorkspaceSync"/>.
     /// </summary>
     public static class SyncOutput
     {

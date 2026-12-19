@@ -9,7 +9,7 @@ Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Vertex.Server", "Vertex.Ser
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Vertex.Cli", "Vertex.Cli\Vertex.Cli.csproj", "{E84223F4-ECAF-4CD6-B14B-A421FFF9102E}"
 EndProject
-Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Vertex.Core.Client", "Vertex.Core.Client\Vertex.Core.Client.csproj", "{54872F06-DFB7-46C5-8BFC-33F1C315795D}"
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Vertex.Workspaces", "Vertex.Workspaces\Vertex.Workspaces.csproj", "{54872F06-DFB7-46C5-8BFC-33F1C315795D}"
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Vertex.Tests", "Vertex.Tests\Vertex.Tests.csproj", "{8E0890DB-B727-4D3D-8113-9501227BA65F}"
 EndProject

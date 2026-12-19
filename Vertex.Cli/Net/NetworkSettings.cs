@@ -2,9 +2,9 @@
 
 using System.ComponentModel;
 using Spectre.Console.Cli;
-using Vertex.Core.Client.Auth;
-using Vertex.Core.Client.Config;
-using Vertex.Core.Client.Workspaces;
+using Vertex.Workspaces.Auth;
+using Vertex.Workspaces.Config;
+using Vertex.Workspaces;
 
 namespace Vertex.Cli.Net
 {
