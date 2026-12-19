@@ -11,6 +11,9 @@ for it. See the root AGENTS.md for project-wide rules and `ReadMe.md` for how th
   `npm run gen:host` in `Vertex.Web`, and commit the C# change, `host-api.json` and `host-api.d.ts` together. The
   browser gets the same API from `Vertex.Server/Web`, so the DTOs of everything that doesn't need a workspace live in
   `Vertex.Core/Web/WebApi.cs`, and a change to those routes goes into both hosts.
+- `Hosting/ServerList.cs` is the login screen's server list (`servers.json` next to the CLI's credentials), served by
+  `SessionController` (`GET`/`DELETE /api/session/servers`, `POST /api/session/server` to switch). Logging in to a
+  server adds it; switching sets `vx config server`, like logging in does.
 - `Hosting/HostSecurityMiddleware.cs` guards every `/api` route (token, `Host`, `Origin`). Never bind to anything but
   loopback, never add a CORS policy, never return or log the token or a saved login token.
 - Push state changes to the UI with `HostEvents.Publish`; don't make the UI poll.

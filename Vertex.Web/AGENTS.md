@@ -11,7 +11,9 @@ React + TypeScript + Tailwind CSS web UI, built with Vite. See the root AGENTS.m
   sections show the selected project (`useSession().project`) and the top bar's branch (`useShownBranch()`).
 - Detail panes use `DetailTabs` from `components/ui.tsx`, with **Diff** first where files are shown
   (`DiffPlaceholder` until diffs exist).
-- Colors come from the variables in `src/styles/tokens.css`; don't add new hex values. Server terms follow the root
+- Colors come from the variables in `src/styles/tokens.css`; don't add new hex values. The login screen's background
+  image is `src/assets/login-background.svg`, read only through `features/auth/loginBackground.ts`: replace the file
+  (or import another asset there) to change it, and hang any future per-user or per-server choice off that function. Server terms follow the root
   AGENTS.md and the CLI: revisions (`#1234`), submit, sync, fetch (preview incoming revisions, like `vx fetch`) and
   switch; never commits, push, pull or checkout.
 - Pages for features that don't exist yet use `src/mocks/sampleData.ts` and must say so with `preview` on `ViewFrame`

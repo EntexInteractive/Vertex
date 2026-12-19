@@ -98,6 +98,14 @@ namespace Vertex.Workspaces.Auth
         }
 
         /// <summary>
+        /// The servers with a saved login, as normalized addresses.
+        /// </summary>
+        public static IReadOnlyList<string> Servers()
+        {
+            return Load().Servers.Keys.ToList();
+        }
+
+        /// <summary>
         /// Forgets the login for a server. Safe to call when there is none.
         /// </summary>
         /// <returns>True when a login was removed.</returns>

@@ -85,6 +85,7 @@ namespace Vertex.Gui
             builder.Services.AddSingleton(new HostIdentity(debug ? DevToken() : null));
             builder.Services.AddSingleton<HostEvents>();
             builder.Services.AddSingleton<ServerSession>();
+            builder.Services.AddSingleton<ServerList>();
             builder.Services.AddSingleton<WorkspaceRegistry>();
             builder.Services.AddSingleton<OperationRunner>();
             builder.Services.AddSingleton<WorkspaceFiles>();
