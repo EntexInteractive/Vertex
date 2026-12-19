@@ -39,6 +39,15 @@ rules.
   if the restore fails it moves everything back. Pop moves them back (apply copies and keeps the stash), writes index
   rows with the stashed content id so nothing is re-hashed, and takes the locks again. An entry whose base id no longer
   matches the index, or whose path changed locally, stays in the stash as a conflict unless `force`.
+- `WorkspaceShelve.cs`: shelves (`vx shelve`, `vx unshelve`), the server-side counterpart of stashes. Shelve scans,
+  uploads with `WorkspaceUpload` (the find-missing/chunk/upload step submit shares, so content the server has costs
+  nothing) and records the shelf through `ShelfInterface`. Files and locks stay unless `clear` (used by
+  `switch --shelve`), which restores bases, deletes new files and releases the locks the way a stash push does.
+  Unshelve downloads into place with index rows from the shelved content ids and uses the stash conflict rule
+  (`WorkspaceStash.CanRestore`); the shelf stays on the server.
+- `WorkspaceSwitch.RunAsync` takes a `SwitchCarry`: `Stash` stashes everything first, `Carry` also pops it on the new
+  branch, `Shelve` shelves with `clear`. Nothing is switched if putting the changes aside fails; a failed sync after
+  it throws `SwitchIncompleteException` naming the stash or shelf.
 - `WorkspaceScanner.ScanPaths`: checks only some paths (files or folders) with the same per-file logic as
   `Scan`, using the index's case-insensitive path lookups (`WorkspaceIndex.Find`) instead of reading every row.
 - `IO/IgnoreRules.cs`: `.vxignore` matching with gitignore syntax. Without a `.vxignore` it reads the root

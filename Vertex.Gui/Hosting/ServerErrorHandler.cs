@@ -27,6 +27,16 @@ namespace Vertex.Gui.Hosting
                 ProblemDetails = new ProblemDetails { Status = status, Detail = detail }
             });
         }
+        /// <summary>
+        /// Where an interrupted switch left the changes it put aside, as a sentence to append, or empty.
+        /// </summary>
+        public static string Kept(SwitchIncompleteException incomplete)
+        {
+            if (incomplete.StashId is int id) return $" Your changes are in stash {id}; restore it once the files are updated.";
+            if (incomplete.ShelfNumber is long number) return $" Your changes are in shelf {number}; unshelve it to bring them back.";
+            return string.Empty;
+        }
+
 
         /// <summary>
         /// The status code and one-line message for a failure, also used for operations that run in the background.
@@ -41,7 +51,7 @@ namespace Vertex.Gui.Hosting
                     return (problem.StatusCode, problem.Message);
                 case SwitchIncompleteException incomplete when incomplete.InnerException is not null:
                     (int status, string detail) = Describe(incomplete.InnerException, session);
-                    return (status, $"{detail} The workspace is on '{incomplete.Branch}' now; sync to finish updating its files.");
+                    return (status, $"{detail} The workspace is on '{incomplete.Branch}' now; sync to finish updating its files.{Kept(incomplete)}");
                 case InvalidOperationException or ArgumentException or IOException:
                     return (StatusCodes.Status409Conflict, exception.Message);
                 case NotLoggedInException:

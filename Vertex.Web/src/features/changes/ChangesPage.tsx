@@ -43,8 +43,8 @@ export function ChangesPage() {
     const [selection, setSelection] = useState<Selection>()
     const [menu, setMenu] = useState<Menu>()
     const [revert, setRevert] = useState<string[]>()
-    // Paths to stash, or null for every change; undefined while the dialog is closed.
-    const [stash, setStash] = useState<string[] | null>()
+    // Paths to stash or shelve (null for every change); undefined while the dialog is closed.
+    const [stash, setStash] = useState<{paths: string[] | null; mode: 'stash' | 'shelve'}>()
 
     // A file picked in the command palette: select it once, then take it out of the address.
     const pick = params.get('select')
@@ -143,7 +143,8 @@ export function ChangesPage() {
                     {label: 'Show in file manager', icon: 'external', onClick: () => void reveal(row.change.kind === 'Deleted' ? folderOf(path) : path)},
                     {label: 'Copy path', icon: 'copy', onClick: () => void navigator.clipboard?.writeText(path)},
                     'separator',
-                    {label: 'Stash…', icon: 'archive', onClick: () => setStash([path]), disabled: operation !== undefined},
+                    {label: 'Stash…', icon: 'archive', onClick: () => setStash({paths: [path], mode: 'stash'}), disabled: operation !== undefined},
+                    {label: 'Shelve…', icon: 'cloud', onClick: () => setStash({paths: [path], mode: 'shelve'}), disabled: operation !== undefined},
                     {label: 'Revert…', icon: 'undo', danger: true, onClick: () => setRevert([path]), disabled: operation !== undefined},
                 ],
             })
@@ -155,7 +156,8 @@ export function ChangesPage() {
                     {label: 'Leave it all out', icon: 'close', onClick: () => setIncluded(inFolder(folder).map(c => c.path), false)},
                     {label: 'Show in file manager', icon: 'external', onClick: () => void reveal(folder)},
                     'separator',
-                    {label: `Stash ${plural(row.total, 'change')}…`, icon: 'archive', onClick: () => setStash([folder]), disabled: operation !== undefined},
+                    {label: `Stash ${plural(row.total, 'change')}…`, icon: 'archive', onClick: () => setStash({paths: [folder], mode: 'stash'}), disabled: operation !== undefined},
+                    {label: `Shelve ${plural(row.total, 'change')}…`, icon: 'cloud', onClick: () => setStash({paths: [folder], mode: 'shelve'}), disabled: operation !== undefined},
                     {label: `Revert ${plural(row.total, 'change')}…`, icon: 'undo', danger: true, onClick: () => setRevert([folder]), disabled: operation !== undefined},
                 ],
             })
@@ -175,8 +177,12 @@ export function ChangesPage() {
             <WorkspaceTabs/>
             <PaneHeader title="Changed files" count={status ? all.length : undefined}>
                 <button type="button" className="icon-button" title="Stash all your changes…" aria-label="Stash all changes" disabled={all.length === 0 || operation !== undefined}
-                        onClick={() => setStash(null)}>
+                        onClick={() => setStash({paths: null, mode: 'stash'})}>
                     <Icon name="archive" size={15}/>
+                </button>
+                <button type="button" className="icon-button" title="Shelve all your changes on the server…" aria-label="Shelve all changes" disabled={all.length === 0 || operation !== undefined}
+                        onClick={() => setStash({paths: null, mode: 'shelve'})}>
+                    <Icon name="cloud" size={15}/>
                 </button>
                 <button type="button" className="icon-button danger" title="Revert all your changes…" aria-label="Revert all changes" disabled={all.length === 0 || operation !== undefined}
                         onClick={() => setRevert(all.map(c => c.path))}>
@@ -288,7 +294,7 @@ export function ChangesPage() {
             />
             {menu && <ContextMenu x={menu.x} y={menu.y} items={menu.items} onClose={() => setMenu(undefined)}/>}
             {revert && <RevertDialog paths={revert} changes={all} onClose={() => setRevert(undefined)}/>}
-            {stash !== undefined && <StashDialog paths={stash} changes={all} onClose={() => setStash(undefined)}/>}
+            {stash && <StashDialog paths={stash.paths} mode={stash.mode} changes={all} onClose={() => setStash(undefined)}/>}
         </>
     )
 }

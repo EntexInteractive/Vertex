@@ -250,8 +250,14 @@ export function WorkspaceProvider({children}: {children: ReactNode}) {
         unstash: async (id, keep, force) => {
             await start(call(host.POST('/api/operations/unstash', {body: {id, keep, force}})))
         },
-        switchBranch: async id => {
-            await start(call(host.POST('/api/operations/switch', {body: {branchId: id}})))
+        shelve: async (paths, message) => {
+            await start(call(host.POST('/api/operations/shelve', {body: {paths, message}})))
+        },
+        unshelve: async (number, force) => {
+            await start(call(host.POST('/api/operations/unshelve', {body: {number, force}})))
+        },
+        switchBranch: async (id, carry = 'None', message = null) => {
+            await start(call(host.POST('/api/operations/switch', {body: {branchId: id, carry, message}})))
         },
         cancel: async () => {
             const running = operationRef.current

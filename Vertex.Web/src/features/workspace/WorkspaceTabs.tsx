@@ -3,8 +3,9 @@ import {NavButton} from '../../components/NavButton'
 import {useStashes} from './stashes'
 
 /**
- * The Workspace section's Changes, Files and Stashes tabs. Each tab draws them at the top of its list pane, so they
- * share one row with the Diff and Details tabs over the detail pane.
+ * The Workspace section's Changes, Files, Stashes and Shelves tabs. Each tab draws them at the top of its list pane, so
+ * they share one row with the Diff and Details tabs over the detail pane. Shelves has no count: they live on the server,
+ * and every tab would have to ask it.
  */
 export function WorkspaceTabs() {
     const {status} = useWorkspace()
@@ -22,6 +23,7 @@ export function WorkspaceTabs() {
                 Stashes
                 {stashed > 0 && <span className="count">{stashed.toLocaleString()}</span>}
             </NavButton>
+            <NavButton to="/workspace/shelves">Shelves</NavButton>
         </nav>
     )
 }

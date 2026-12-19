@@ -2,11 +2,12 @@ import {useEffect, useRef, useState} from 'react'
 import {useNavigate} from 'react-router'
 import {Icon, type IconName} from '../../components/Icon'
 import {hasDesktopHost} from '../../host/client'
-import {formatRelativeTime, formatRevision, plural} from '../../lib/format'
+import {formatRelativeTime, formatRevision} from '../../lib/format'
 import {useSession} from '../session'
 import {useShell} from '../shell'
 import {useProjectWorkspace, useShownBranch, useWorkspace, workspacesOf} from '../workspace'
 import {Selector} from './Selector'
+import {useSwitchBranch} from '../../features/branches/useSwitchBranch'
 
 /**
  * The bar across the top of the app, like GitHub Desktop's: the project (with its workspaces on this computer), the
@@ -92,7 +93,8 @@ function SyncButton() {
  * `vx switch`); otherwise just the branch the other sections show.
  */
 function BranchPicker() {
-    const {status, switchBranch, fail, operation} = useWorkspace()
+    const {operation} = useWorkspace()
+    const {ask, dialog} = useSwitchBranch()
     const own = useProjectWorkspace()
     const {branches, selectBranch} = useSession()
     const shown = useShownBranch()
@@ -112,15 +114,10 @@ function BranchPicker() {
                         return
                     }
                     if (id === own.branchId) return
-                    const changes = status?.changes.length ?? 0
-                    if (changes > 0) {
-                        fail(`${plural(changes, 'file')} changed here. Submit, stash or revert them before switching branches.`)
-                        return
-                    }
-                    selectBranch(id)
-                    void switchBranch(id)
+                    ask(id, branches.find(b => b.id === id)?.name ?? 'the branch', () => selectBranch(id))
                 }}
             />
+            {dialog}
         </div>
     )
 }

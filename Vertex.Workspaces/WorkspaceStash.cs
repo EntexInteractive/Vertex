@@ -159,12 +159,7 @@ namespace Vertex.Workspaces
             ScanOptions options = new() { MaxConcurrency = connection.Parallel };
             WorkspaceStatus status = await reporter.ScanAsync("Scanning for changes...", workspace, index, options, cancellationToken);
 
-            HashSet<string> changedLocally = new(WorkspaceScanner.PathComparer);
-            foreach (WorkspaceChange change in status.Changes)
-            {
-                changedLocally.Add(change.Path);
-                if (change.PreviousPath is not null) changedLocally.Add(change.PreviousPath);
-            }
+            HashSet<string> changedLocally = ChangedPaths(status);
 
             List<StashEntry> restore = new();
             List<StashEntry> conflicts = new();
@@ -266,7 +261,22 @@ namespace Vertex.Workspaces
             return stash;
         }
 
-        private static string? BaseIdOf(WorkspaceChange change, WorkspaceStatus status)
+        /// <summary>
+        /// Every path a local change touches, both ends of a move included.
+        /// </summary>
+        internal static HashSet<string> ChangedPaths(WorkspaceStatus status)
+        {
+            HashSet<string> changed = new(WorkspaceScanner.PathComparer);
+            foreach (WorkspaceChange change in status.Changes)
+            {
+                changed.Add(change.Path);
+                if (change.PreviousPath is not null) changed.Add(change.PreviousPath);
+            }
+
+            return changed;
+        }
+
+        internal static string? BaseIdOf(WorkspaceChange change, WorkspaceStatus status)
         {
             return change.Type switch
             {
@@ -280,7 +290,7 @@ namespace Vertex.Workspaces
         /// True when putting <paramref name="entry"/> back loses nothing: the file it was made against is still the
         /// base here and unchanged, and nothing sits where a new or moved file goes.
         /// </summary>
-        private static bool CanRestore(VWorkspace workspace, WorkspaceStatus status, HashSet<string> changedLocally, StashEntry entry)
+        internal static bool CanRestore(VWorkspace workspace, WorkspaceStatus status, HashSet<string> changedLocally, StashEntry entry)
         {
             if (entry.BaseId is not null)
             {

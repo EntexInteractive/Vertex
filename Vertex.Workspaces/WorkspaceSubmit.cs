@@ -64,9 +64,8 @@ namespace Vertex.Workspaces
         {
             if (string.IsNullOrWhiteSpace(message)) throw new ArgumentException("Describe the revision before submitting.", nameof(message));
 
-            int parallel = connection.Parallel;
             using WorkspaceIndex index = linked.Workspace.OpenIndex();
-            WorkspaceStatus status = await reporter.ScanAsync("Scanning...", linked.Workspace, index, new ScanOptions { MaxConcurrency = parallel, KeepChunks = true },
+            WorkspaceStatus status = await reporter.ScanAsync("Scanning...", linked.Workspace, index, new ScanOptions { MaxConcurrency = connection.Parallel, KeepChunks = true },
                 cancellationToken);
 
             List<WorkspaceChange> selected = status.Changes.Where(filter.Matches).ToList();
@@ -83,36 +82,7 @@ namespace Vertex.Workspaces
 
             // Upload content the server doesn't have yet. Files hashed by this scan already have their chunk lists;
             // others are chunked now, and only when the server is missing them.
-            using FilesInterface files = new(connection.ServerAddress, connection.Token) { MaxConcurrency = parallel };
-            List<WorkspaceChange> withContent = selected.Where(c => c.Type != ChangeType.Deleted).ToList();
-            HashSet<string> missing = await reporter.StepAsync("Checking server...", () => files.FindMissingFilesAsync(withContent.Select(c => c.FileId), cancellationToken));
-
-            UploadResult? upload = null;
-            List<WorkspaceChange> toSend = withContent.Where(c => missing.Contains(c.FileId)).DistinctBy(c => c.FileId).ToList();
-            if (toSend.Count > 0)
-            {
-                // Files the scan didn't hash (their stats hadn't changed since an earlier scan) are chunked now.
-                List<WorkspaceChange> unchunked = toSend.Where(c => c.Chunks is null).ToList();
-                OperationPhase? hashing = unchunked.Count > 0 ? new OperationPhase("Hashing", PhaseUnit.Bytes) : null;
-                hashing?.SetTotal(Math.Max(1, unchunked.Sum(c => status.Entries[c.Path].Size)));
-                TransferProgress transfer = new();
-                OperationPhase uploading = new("Submitting", PhaseUnit.Bytes, started: false) { Transfer = transfer };
-                List<OperationPhase> phases = hashing is null ? [uploading] : [hashing, uploading];
-
-                await reporter.ProgressAsync(phases, async () =>
-                {
-                    ChunkedFile[] chunked = await Task.Run(() => toSend.AsParallel().WithDegreeOfParallelism(parallel).WithCancellation(cancellationToken).Select(c =>
-                    {
-                        ChunkedFile file = Chunk(linked.Workspace, c, cancellationToken);
-                        if (c.Chunks is null) hashing?.Add(status.Entries[c.Path].Size);
-                        return file;
-                    }).ToArray(), cancellationToken);
-
-                    hashing?.Complete();
-                    uploading.Start();
-                    upload = await files.UploadAsync(chunked, ct: cancellationToken, progress: transfer);
-                });
-            }
+            UploadResult? upload = await WorkspaceUpload.UploadAsync(linked.Workspace, status, selected, connection, reporter, "Submitting", "Submit", cancellationToken);
 
             List<FileChange> changes = new();
             foreach (WorkspaceChange change in selected)
@@ -176,13 +146,6 @@ namespace Vertex.Workspaces
                 Response = response,
                 Locks = after
             };
-        }
-
-        private static ChunkedFile Chunk(VWorkspace workspace, WorkspaceChange change, CancellationToken cancellationToken)
-        {
-            ChunkedFile chunked = change.Chunks ?? ContentChunker.ChunkFile(workspace.ToFullPath(change.Path), cancellationToken);
-            if (chunked.FileId != change.FileId) throw new IOException($"{change.Path} changed while it was being submitted. Submit again.");
-            return chunked;
         }
     }
 }

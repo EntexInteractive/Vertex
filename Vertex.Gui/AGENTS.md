@@ -26,7 +26,7 @@ for it. See the root AGENTS.md for project-wide rules and `ReadMe.md` for how th
   credentials, with each workspace's project id so the project switcher can find it) and the one `WorkspaceMonitor` that locks files as they're saved. Anything that touches the workspace
   index runs inside `ExclusiveAsync`, which pauses the monitor. Monitor results reach the UI as `workspace.changed`
   (rescan), `workspace.activity`, `workspace.lockConflict` and `workspace.problem` events.
-- `Hosting/OperationRunner.cs` runs one long operation (submit, sync, revert, switch, clone) at a time in the
+- `Hosting/OperationRunner.cs` runs one long operation (submit, sync, revert, stash, shelve, unshelve, switch, clone) at a time in the
   background and pushes `operation.progress` / `operation.done`. The operations themselves are the Vertex.Workspaces ones
   (`WorkspaceSubmit`, `WorkspaceSync`, ...) the CLI runs too; don't copy their logic here.
 - `Hosting/DesktopShell.cs` is the native folder picker and "show in file manager".

@@ -9,14 +9,14 @@ using Vertex.Server.Telemetry;
 namespace Vertex.Server.FileServices
 {
     /// <summary>
-    /// Deletes content no revision references any more, such as what only a deleted project or branch used, or the
+    /// Deletes content no revision or shelf references any more, such as what only a deleted project or branch used, or the
     /// leftovers of abandoned uploads. Runs every <see cref="ServerSettings.GcInterval"/> (a week by default) on one
     /// instance, and moves unreferenced content at most one stage per run:
     /// <b>live → condemned → (after <see cref="ServerSettings.GcGrace"/>) deleting → gone</b>.
     /// </summary>
     /// <remarks>
-    /// <para>A file is live if a <c>revisions.head</c> or <c>revisions.changes</c> row names it (every branch of every
-    /// project, all history); a chunk is live if a live file's manifest lists it. Liveness is rebuilt from scratch every
+    /// <para>A file is live if a <c>revisions.head</c>, <c>revisions.changes</c> or <c>shelves.files</c> row names it
+    /// (every branch of every project, all history, every shelf); a chunk is live if a live file's manifest lists it. Liveness is rebuilt from scratch every
     /// run (the mark phase), into <c>files.gc_live_files</c> and <c>files.gc_live_chunks</c>, so memory stays flat.</para>
     /// <para>The content index (<see cref="FilesRepository"/>) treats condemned content as not stored: clients upload it
     /// again, which makes it live again, and nothing can newly point at it. That, the grace period and the index's
@@ -175,7 +175,7 @@ namespace Vertex.Server.FileServices
         }
 
         /// <summary>
-        /// Rebuilds the live sets: every file id revisions reference, and every chunk their manifests list.
+        /// Rebuilds the live sets: every file id revisions and shelves reference, and every chunk their manifests list.
         /// </summary>
         /// <exception cref="InvalidOperationException">A live manifest couldn't be read; nothing may be deleted.</exception>
         private async Task MarkAsync(NpgsqlConnection connection, RunStats stats, CancellationToken ct)

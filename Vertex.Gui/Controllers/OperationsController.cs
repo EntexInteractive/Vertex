@@ -23,7 +23,26 @@ namespace Vertex.Gui.Controllers
     /// <param name="Paths">Files or folders to revert, workspace-relative.</param>
     public sealed record RevertRequest(IReadOnlyList<string> Paths);
 
-    public sealed record SwitchRequest(Guid BranchId);
+    /// <summary>What a switch does with local changes.</summary>
+    public enum SwitchCarryMode
+    {
+        /// <summary>Refuse while there are any.</summary>
+        None,
+
+        /// <summary>Stash them and leave the stash, like <c>vx switch --stash</c>.</summary>
+        Stash,
+
+        /// <summary>Stash them and restore them on the new branch, like <c>vx switch --carry</c>.</summary>
+        Carry,
+
+        /// <summary>Shelve them on the server and clear the workspace, like <c>vx switch --shelve</c>.</summary>
+        Shelve
+    }
+
+    /// <param name="BranchId">The branch to switch to.</param>
+    /// <param name="Carry">What to do with local changes. Every change is included.</param>
+    /// <param name="Message">A note for the stash or shelf, or null for "Switching to (branch)".</param>
+    public sealed record SwitchRequest(Guid BranchId, SwitchCarryMode Carry = SwitchCarryMode.None, string? Message = null);
 
     /// <param name="Paths">Files or folders to stash, workspace-relative, or null for every change.</param>
     /// <param name="Message">A note to tell the stash apart, or null.</param>
@@ -34,8 +53,16 @@ namespace Vertex.Gui.Controllers
     /// <param name="Force">Also restore files that changed here or on the server since, replacing what's there now.</param>
     public sealed record UnstashRequest(int? Id, bool Keep, bool Force);
 
+    /// <param name="Paths">Files or folders to shelve, workspace-relative, or null for every change.</param>
+    /// <param name="Message">A note for whoever unshelves it, or null.</param>
+    public sealed record ShelveRequest(IReadOnlyList<string>? Paths, string? Message);
+
+    /// <param name="Number">The shelf to bring in.</param>
+    /// <param name="Force">Also bring in files that changed here or on the server since, replacing what's there now.</param>
+    public sealed record UnshelveRequest(long Number, bool Force);
+
     /// <summary>
-    /// Long workspace operations: submit, sync, revert, stash and switch. Each starts in the background and returns at
+    /// Long workspace operations: submit, sync, revert, stash, shelve and switch. Each starts in the background and returns at
     /// once; progress and the result arrive as <c>operation.progress</c> and <c>operation.done</c> events.
     /// </summary>
     [ApiController]
@@ -220,7 +247,60 @@ namespace Vertex.Gui.Controllers
         }
 
         /// <summary>
-        /// Switches the workspace to another branch, like <c>vx switch</c>. Refused while there are local changes.
+        /// Uploads local changes to the server as a shelf, like <c>vx shelve</c>. The files and their locks stay as they are.
+        /// </summary>
+        [HttpPost("shelve")]
+        public async Task<OperationDto> Shelve(ShelveRequest request, CancellationToken cancellationToken)
+        {
+            await registry.RequiredAsync(cancellationToken);
+            PathFilter filter = request.Paths is { Count: > 0 } ? PathFilter.FromRelative(request.Paths) : PathFilter.All;
+            string? message = string.IsNullOrWhiteSpace(request.Message) ? null : request.Message.Trim();
+            return runner.Start("shelve", "Shelving changes", async (linked, reporter, ct) =>
+            {
+                ShelveOutcome outcome = await WorkspaceShelve.ShelveAsync(linked, registry.Connection(linked), filter, message, false, reporter, ct);
+                if (outcome.NothingToShelve) return OperationResultDto.Refused("Nothing to shelve: those files have no changes any more.");
+
+                List<string> warnings = WorkspacesController.Warnings(outcome.Locks).ToList();
+                if (outcome.Unreadable.Count > 0)
+                    warnings.Add($"{outcome.Unreadable.Count:N0} file(s) couldn't be read and were left out ({Names(outcome.Unreadable)}). Close the program using them and shelve again.");
+                return OperationResultDto.Success($"Shelved {outcome.Files.Count:N0} file(s) as shelf {outcome.Number}. Your files are unchanged.", warnings: warnings);
+            });
+        }
+
+        /// <summary>
+        /// Brings a shelf's changes into the workspace, like <c>vx unshelve</c>. Files that changed since are left out
+        /// and listed as conflicts unless <see cref="UnshelveRequest.Force"/>. The shelf stays on the server.
+        /// </summary>
+        [HttpPost("unshelve")]
+        public async Task<OperationDto> Unshelve(UnshelveRequest request, CancellationToken cancellationToken)
+        {
+            if (request.Number <= 0) throw new HostProblemException("Pick a shelf to unshelve.");
+            await registry.RequiredAsync(cancellationToken);
+            long number = request.Number;
+            return runner.Start("unshelve", $"Unshelving shelf {number}", async (linked, reporter, ct) =>
+            {
+                UnshelveOutcome outcome = await WorkspaceShelve.UnshelveAsync(linked, registry.Connection(linked), number, request.Force, reporter, ct);
+                List<string> warnings = WorkspacesController.Warnings(outcome.Locks).ToList();
+                List<string> conflicts = outcome.Conflicts.Select(c => c.Path).ToList();
+                if (conflicts.Count > 0)
+                {
+                    warnings.Add($"{conflicts.Count:N0} file(s) changed here or on the server since they were shelved and were left out ({Names(conflicts)}). " +
+                                 "Unshelve again with \"Replace newer files\" to put the shelved version over them.");
+                }
+
+                if (outcome.Restored.Count == 0)
+                {
+                    if (conflicts.Count > 0) return OperationResultDto.Refused(warnings[^1], warnings[..^1]);
+                    return OperationResultDto.Success($"Every file in shelf {number} is already the same here.", warnings: warnings);
+                }
+
+                return OperationResultDto.Success($"Unshelved {outcome.Restored.Count:N0} file(s) from shelf {number}.", warnings: warnings);
+            });
+        }
+
+        /// <summary>
+        /// Switches the workspace to another branch, like <c>vx switch</c>. Refused while there are local changes,
+        /// unless <see cref="SwitchRequest.Carry"/> says to stash, carry or shelve them first.
         /// </summary>
         [HttpPost("switch")]
         public async Task<OperationDto> Switch(SwitchRequest request, CancellationToken cancellationToken)
@@ -235,20 +315,63 @@ namespace Vertex.Gui.Controllers
             }
 
             VBranch branch = result.Data;
+            string? message = string.IsNullOrWhiteSpace(request.Message) ? null : request.Message.Trim();
             return runner.Start("switch", $"Switching to {branch.Name}", async (linked, reporter, ct) =>
             {
-                SwitchOutcome outcome = await WorkspaceSwitch.RunAsync(linked, registry.Connection(linked), branch, reporter, ct);
+                string from = linked.Workspace.Config.Branch ?? "the old branch";
+                SwitchOutcome outcome = await WorkspaceSwitch.RunAsync(linked, registry.Connection(linked), branch, Carry(request.Carry), message, reporter, ct);
                 if (outcome.AlreadyOnBranch) return OperationResultDto.Success($"Already on {branch.Name}.");
+
+                List<string> warnings = [];
+                string? putAside = PutAside(outcome, from);
                 if (outcome.LocalChanges.Count > 0)
                 {
+                    if (putAside is not null) warnings.Add(putAside);
                     return OperationResultDto.Refused($"{outcome.LocalChanges.Count:N0} file(s) changed here ({Names(outcome.LocalChanges.Select(c => c.Path).ToList())}). " +
-                                                      "Submit, stash or revert them before switching branches.");
+                                                      "Submit, stash, shelve or revert them before switching branches.", warnings);
                 }
 
                 SyncOutcome sync = outcome.Sync!;
-                return OperationResultDto.Success($"Switched to {branch.Name} at #{sync.Head.HeadRevision}: {sync.Updated:N0} updated, {sync.Deleted:N0} deleted.",
-                    sync.Head.HeadRevision, WorkspacesController.Warnings(sync.Locks), sync.Conflicts);
+                warnings.AddRange(WorkspacesController.Warnings(sync.Locks));
+                if (outcome.Popped is UnstashOutcome popped)
+                {
+                    warnings.AddRange(WorkspacesController.Warnings(popped.Locks));
+                    List<string> left = popped.Conflicts.Select(e => e.Path).ToList();
+                    if (left.Count > 0)
+                    {
+                        warnings.Add($"{left.Count:N0} file(s) differ on {branch.Name} and were left in stash {outcome.Stashed!.Id} ({Names(left)}). " +
+                                     "Restore it with \"Replace newer files\" to put your version over this branch's, or drop it to keep this branch's.");
+                    }
+                }
+
+                string summary = $"Switched to {branch.Name} at #{sync.Head.HeadRevision}: {sync.Updated:N0} updated, {sync.Deleted:N0} deleted.";
+                if (putAside is not null) summary = $"{putAside} {summary}";
+                if (outcome.Popped is { Restored.Count: > 0 } carried) summary += $" Brought {carried.Restored.Count:N0} changed file(s) along.";
+                return OperationResultDto.Success(summary, sync.Head.HeadRevision, warnings, sync.Conflicts);
             });
+        }
+
+        private static SwitchCarry Carry(SwitchCarryMode mode)
+        {
+            return mode switch
+            {
+                SwitchCarryMode.Stash => SwitchCarry.Stash,
+                SwitchCarryMode.Carry => SwitchCarry.Carry,
+                SwitchCarryMode.Shelve => SwitchCarry.Shelve,
+                _ => SwitchCarry.None
+            };
+        }
+
+        /// <summary>
+        /// Where a switch put the local changes, or null when it kept none aside (no changes, or they were carried).
+        /// </summary>
+        private static string? PutAside(SwitchOutcome outcome, string from)
+        {
+            if (outcome.Shelved is { NothingToShelve: false } shelved)
+                return $"Shelved {shelved.Files.Count:N0} file(s) as shelf {shelved.Number}; unshelve it to bring them back.";
+            if (outcome.Stashed is Workspaces.Stash stash && outcome.Popped is null)
+                return $"Stashed {stash.Entries.Count:N0} file(s) as stash {stash.Id}; restore it when you're back on {from}.";
+            return null;
         }
 
         private static string DescribeLock(HeldLock held)

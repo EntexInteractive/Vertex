@@ -117,7 +117,15 @@ namespace Vertex.Cli.Files
         /// </summary>
         public static void PrintEntry(StashEntry entry, string? note)
         {
-            (string label, string color) = entry.Type switch
+            PrintChange(entry.Type, entry.Path, entry.PreviousPath, note);
+        }
+
+        /// <summary>
+        /// One change, coloured the way <c>vx status</c> prints it.
+        /// </summary>
+        public static void PrintChange(ChangeType type, string path, string? previousPath, string? note)
+        {
+            (string label, string color) = type switch
             {
                 ChangeType.Created => ("Added    ", "green"),
                 ChangeType.Modified => ("Modified ", "yellow"),
@@ -125,8 +133,8 @@ namespace Vertex.Cli.Files
                 _ => ("Renamed  ", "cyan")
             };
 
-            string path = entry.PreviousPath is null ? entry.Path : $"{entry.PreviousPath} -> {entry.Path}";
-            AnsiConsole.MarkupLine($"[{color}]  {label} {Markup.Escape(path)}[/]{(note is null ? string.Empty : $"  [grey]{Markup.Escape(note)}[/]")}");
+            string shown = previousPath is null ? path : $"{previousPath} -> {path}";
+            AnsiConsole.MarkupLine($"[{color}]  {label} {Markup.Escape(shown)}[/]{(note is null ? string.Empty : $"  [grey]{Markup.Escape(note)}[/]")}");
         }
     }
 

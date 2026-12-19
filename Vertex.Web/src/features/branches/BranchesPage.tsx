@@ -9,6 +9,7 @@ import {Banner, DetailTabs, PaneHeader} from '../../components/ui'
 import {call, host} from '../../host/client'
 import {useHostEvents, useHostQuery} from '../../host/useHost'
 import {formatDateTime, formatRelativeTime, formatRevision, plural} from '../../lib/format'
+import {useSwitchBranch} from './useSwitchBranch'
 import {type Arrow, type BranchFlow, type BranchGraph, type BranchNode, type Edge, layoutGraph, type MergeState, NODE_HEIGHT, NODE_WIDTH, type PlacedNode} from './graphLayout'
 
 /**
@@ -82,15 +83,14 @@ function GraphCanvas({graph, layout, selected, current, onSelect}: {
     current: string | undefined
     onSelect: (id: string) => void
 }) {
-    const {switchBranch, status, operation, fail} = useWorkspace()
+    const {operation} = useWorkspace()
     const own = useProjectWorkspace()
+    const {ask, dialog} = useSwitchBranch()
     const touches = (edge: Edge) => edge.from === selected || edge.to === selected
 
     const switchTo = (node: BranchNode) => {
         if (!own || node.id === own.branchId || operation) return
-        const changes = status?.changes.length ?? 0
-        if (changes > 0) fail(`${plural(changes, 'file')} changed here. Submit, stash or revert them before switching branches.`)
-        else void switchBranch(node.id)
+        ask(node.id, node.name)
     }
 
     const name = (key: string) => graph.branches.find(b => b.id === key)?.name
@@ -124,6 +124,7 @@ function GraphCanvas({graph, layout, selected, current, onSelect}: {
                 ? <BranchNodeView key={node.key} node={node} branch={node.branch} graph={graph} active={node.key === selected} current={node.key === current}
                                   onSelect={() => onSelect(node.key)} onSwitch={() => switchTo(node.branch!)}/>
                 : <UpstreamNodeView key={node.key} node={node}/>)}
+            {dialog}
         </div>
     )
 }
@@ -228,8 +229,9 @@ function GraphLegend() {
 }
 
 function BranchDetails({graph, branch}: {graph: BranchGraph; branch: BranchNode}) {
-    const {status, switchBranch, operation} = useWorkspace()
+    const {status, operation} = useWorkspace()
     const own = useProjectWorkspace()
+    const {ask, dialog} = useSwitchBranch()
     const navigate = useNavigate()
     const shown = useShownBranch()
     const name = (id: string) => graph.branches.find(b => b.id === id)?.name ?? 'another branch'
@@ -293,11 +295,11 @@ function BranchDetails({graph, branch}: {graph: BranchGraph; branch: BranchNode}
             )}
 
             {own && !isCurrent && changes > 0 && (
-                <Banner tone="warning">{plural(changes, 'file')} changed here. Submit, stash or revert them before switching, so nothing is carried between branches.</Banner>
+                <Banner tone="warning">{plural(changes, 'file')} changed here. Switching asks whether to bring them along, stash them or shelve them.</Banner>
             )}
             <div className="detail-actions">
                 {own && !isCurrent && (
-                    <button type="button" className="button primary" disabled={changes > 0 || operation !== undefined} onClick={() => void switchBranch(branch.id)}>
+                    <button type="button" className="button primary" disabled={operation !== undefined} onClick={() => ask(branch.id, branch.name)}>
                         <Icon name="branch" size={14}/>
                         Switch to {branch.name}
                     </button>
@@ -308,6 +310,7 @@ function BranchDetails({graph, branch}: {graph: BranchGraph; branch: BranchNode}
                 </button>
             </div>
             {own && !isCurrent && <p className="muted">Switching downloads only the files that differ between the branches.</p>}
+            {dialog}
             <p className="muted">Create, delete and merge branches with <code>vx branch</code> and <code>vx merge</code> for now.</p>
         </article>
     )

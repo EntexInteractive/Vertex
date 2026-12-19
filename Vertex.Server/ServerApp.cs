@@ -27,6 +27,7 @@ using Vertex.Server.Events;
 using Vertex.Server.Telemetry;
 using Vertex.Server.FileServices;
 using Vertex.Server.History;
+using Vertex.Server.Shelving;
 using Vertex.Server.Groups;
 using Vertex.Server.Grpc;
 using Vertex.Server.Projects;
@@ -163,6 +164,7 @@ namespace Vertex.Server
             builder.Services.AddScoped<BranchGraphRepository>();
             builder.Services.AddScoped<UpstreamLinks>();
             builder.Services.AddScoped<LocksRepository>();
+            builder.Services.AddScoped<ShelvesRepository>();
             builder.Services.AddSingleton<ProjectWriteQueue>();
 
             // Project events: the journal, pub/sub across instances, server-side handlers and pruning.
@@ -372,6 +374,7 @@ namespace Vertex.Server
             app.MapGrpcService<FileTransferService>();
             app.MapGrpcService<RevisionService>();
             app.MapGrpcService<LockService>();
+            app.MapGrpcService<ShelfService>();
             app.MapGrpcService<EventFeedService>();
             
             // The metrics port is plain HTTP on purpose (Prometheus scrapes it inside the network), so it must not be redirected to the TLS port.

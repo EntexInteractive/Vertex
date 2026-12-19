@@ -542,3 +542,39 @@ select {
 .diff-placeholder > .empty-state {
   flex: 1;
 }
+
+/* A choice between a few options, each with a sentence under it (the switch dialog). */
+.switch-choices {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+.switch-choice {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 10px 12px;
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius);
+  cursor: pointer;
+}
+.switch-choice.active {
+  border-color: var(--color-accent);
+  background: var(--color-accent-haze);
+}
+.switch-choice input {
+  margin-top: 3px;
+  accent-color: var(--color-accent);
+}
+.switch-choice span {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  color: var(--color-text);
+  font-weight: 500;
+}
+.switch-choice small {
+  color: var(--color-text-muted);
+  font-size: var(--text-xs);
+  font-weight: 400;
+}

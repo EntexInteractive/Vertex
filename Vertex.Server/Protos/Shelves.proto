@@ -1,0 +1,95 @@
+syntax = "proto3";
+option csharp_namespace = "Vertex.Server";
+package shelves;
+
+// Shelves: uncommitted changes kept on the server (vx shelve), so others can look at them and bring them into their own
+// workspace (vx unshelve) without anything reaching a branch's history: handing work over, moving it between
+// machines, review, and later build preflights.
+//
+// A shelf is numbered per project (12, like a revision is #12) and records, for each file, what the workspace did to it
+// and the content it was based on, so unshelving can tell when the file has moved on since. Content is uploaded first
+// with the Files service, exactly as for a submit, and stays stored for as long as a shelf names it.
+//
+// Making a shelf needs write access to the project; anyone who can read the project can list, read and unshelve any
+// shelf; only its owner or a project admin can delete one. Shelving and deleting are project events (shelf.created,
+// shelf.deleted).
+service Shelves {
+  rpc Shelve(ShelveRequest) returns (ShelveResponse);
+  rpc ListShelves(ListShelvesRequest) returns (ListShelvesResponse);
+  rpc GetShelf(GetShelfRequest) returns (GetShelfResponse);
+  rpc DeleteShelf(DeleteShelfRequest) returns (DeleteShelfResponse);
+}
+
+enum ShelfAction {
+  SHELF_ACTION_CREATED = 0;   // A file new to the workspace.
+  SHELF_ACTION_MODIFIED = 1;
+  SHELF_ACTION_DELETED = 2;   // No file_id.
+  SHELF_ACTION_MOVED = 3;     // Moved from previous_path, possibly also changed.
+}
+
+message ShelvedFile {
+  string path = 1;           // Relative to the workspace root, '/' separators.
+  ShelfAction action = 2;
+  string previous_path = 3;  // For SHELF_ACTION_MOVED: where the file was.
+  string base_file_id = 4;   // The synced content the change was made from; empty for a new file.
+  string file_id = 5;        // The shelved content; empty for a deletion.
+  int64 size = 6;            // Bytes of the shelved content.
+}
+
+message ShelveRequest {
+  string project_id = 1;
+  string branch_id = 2;      // The branch the workspace was on.
+  string workspace_id = 3;
+  string host = 4;           // The workspace's machine name.
+  string message = 5;        // Optional description.
+  repeated ShelvedFile files = 6;
+}
+
+message ShelveResponse {
+  int64 number = 1;
+}
+
+message ShelfInfo {
+  int64 number = 1;
+  string branch_id = 2;
+  string branch = 3;         // The branch's name.
+  string username = 4;
+  string display_name = 5;   // Empty when the user has none.
+  string message = 6;
+  int32 files = 7;
+  int64 created_at = 8;      // Unix milliseconds.
+  string host = 9;
+  string workspace_id = 10;
+}
+
+message ListShelvesRequest {
+  string project_id = 1;
+  bool all_users = 2;        // Everyone's shelves; otherwise only the caller's.
+  string page_token = 3;     // From the previous page; empty for the first.
+  int32 limit = 4;           // Most shelves to return; 0 for the default (100), at most 1,000.
+}
+
+message ListShelvesResponse {
+  repeated ShelfInfo shelves = 1;  // Newest first.
+  string next_page_token = 2;      // Empty on the last page.
+}
+
+message GetShelfRequest {
+  string project_id = 1;
+  int64 number = 2;
+  string page_token = 3;     // From the previous page; empty for the first.
+}
+
+message GetShelfResponse {
+  ShelfInfo info = 1;
+  repeated ShelvedFile files = 2;  // One page, ordered by path.
+  string next_page_token = 3;      // Empty on the last page.
+}
+
+message DeleteShelfRequest {
+  string project_id = 1;
+  int64 number = 2;
+}
+
+message DeleteShelfResponse {
+}
