@@ -216,7 +216,7 @@ namespace Vertex.Workspaces
         /// Removes <paramref name="folder"/> and its parents up to the workspace root while they're empty, so files
         /// the target doesn't have don't leave their folders behind.
         /// </summary>
-        private static void RemoveEmptyFolders(VWorkspace workspace, string? folder)
+        internal static void RemoveEmptyFolders(VWorkspace workspace, string? folder)
         {
             string root = Path.TrimEndingDirectorySeparator(workspace.Root);
             while (folder is not null && folder.Length > root.Length && !WorkspaceScanner.PathComparer.Equals(folder, root))

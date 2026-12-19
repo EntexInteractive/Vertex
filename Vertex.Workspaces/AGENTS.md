@@ -33,6 +33,12 @@ rules.
   operation touches) and `WorkspaceConnection` (server, token, user, parallelism). They never print: progress goes to
   an `IOperationReporter` (the CLI's `ConsoleReporter` draws bars, the GUI's pushes events) and results come back as
   outcome records that each host words for its users.
+- `WorkspaceStash.cs`: local stashes (`vx stash`), never sent to the server. Each is `.vx/stashes/<id>/stash.json`
+  (the manifest, written before any file moves) plus `files/<path>` holding the stashed working files. Push moves the
+  files in (same volume, so instant), restores bases with `WorkspaceRevert.RestoreAsync` and releases the locks;
+  if the restore fails it moves everything back. Pop moves them back (apply copies and keeps the stash), writes index
+  rows with the stashed content id so nothing is re-hashed, and takes the locks again. An entry whose base id no longer
+  matches the index, or whose path changed locally, stays in the stash as a conflict unless `force`.
 - `WorkspaceScanner.ScanPaths`: checks only some paths (files or folders) with the same per-file logic as
   `Scan`, using the index's case-insensitive path lookups (`WorkspaceIndex.Find`) instead of reading every row.
 - `IO/IgnoreRules.cs`: `.vxignore` matching with gitignore syntax. Without a `.vxignore` it reads the root
