@@ -5,7 +5,12 @@ project-wide rules.
 
 - `ServerApp.cs` wires everything: settings, Serilog, Kestrel (h2c, or HTTP/1.1 + HTTP/2 when TLS is set), DI,
   gRPC-Web, static files for the web UI, controllers and `/healthz` (Postgres and Redis checks). Start here.
-- `HealthProbe.cs`: `VertexServer health`, the image's HEALTHCHECK; asks `/healthz` on loopback over h2c or HTTPS.
+- `HealthProbe.cs`: `VertexServer health` asks `/healthz` on loopback over h2c or HTTPS. The image's HEALTHCHECK does
+  the same with curl, which is cheaper than starting the runtime every 30 s; keep the two in step.
+- Web UI: the server serves `Vertex.Web`'s build from `wwwroot` next to the executable, without login. Its own
+  `dotnet build` doesn't build it (that would race Vertex.Gui's build of the same folder in a solution build); the
+  Dockerfile builds it in a Node stage and copies it into the image. Without it every page answers 401, and startup
+  logs a warning.
 - `ServerSettings.cs` is the only place that reads configuration (`VX_*` environment variables). It validates every
   setting at startup and reports all errors at once. Add new settings here and document them in the wiki's `server/configuration.md`.
 - TLS: `VX_TLS_CERT` and `VX_TLS_KEY` are PEM files, or several separated by `;` and paired in order.

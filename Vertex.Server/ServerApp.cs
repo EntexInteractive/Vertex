@@ -348,7 +348,14 @@ namespace Vertex.Server
                 return next(context);
             });
 
-            // Serve only the generated React files, even when development static assets are registered.
+            // Serve only the generated React files, even when development static assets are registered. Without them
+            // every page falls through to the login requirement and answers 401, so say why.
+            Directory.CreateDirectory(app.Environment.WebRootPath);
+            if (!File.Exists(Path.Combine(app.Environment.WebRootPath, "index.html")))
+            {
+                Log.Warning("The web UI is missing from {WebRoot}: build Vertex.Web (npm run build) and copy its dist folder there, or use the server image", app.Environment.WebRootPath);
+            }
+
             using PhysicalFileProvider reactFiles = new Microsoft.Extensions.FileProviders.PhysicalFileProvider(app.Environment.WebRootPath);
             app.UseDefaultFiles(new DefaultFilesOptions { FileProvider = reactFiles });
             app.UseStaticFiles(new StaticFileOptions { FileProvider = reactFiles });
