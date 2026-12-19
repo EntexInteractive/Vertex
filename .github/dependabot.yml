@@ -13,6 +13,8 @@ updates:
       - "/Vertex.Workspaces"
       - "/Vertex.Gui"
       - "/Vertex.Server"
+      - "/Vertex.Mirror"
+      - "/Vertex.Tests"
     schedule:
       interval: "weekly"
       day: "monday"
@@ -49,12 +51,14 @@ updates:
         patterns: [ "*" ]
 
   - package-ecosystem: "docker"
-    directory: "/Vertex.Server"
+    directories:
+      - "/Vertex.Server"
+      - "/Vertex.Mirror"
     schedule:
       interval: "weekly"
       day: "monday"
     ignore:
-      # The server targets net10.0 and won't start on a newer major runtime. Remove when upgrading .NET.
+      # The server and mirror target net10.0 and won't start on a newer major runtime. Remove when upgrading .NET.
       - dependency-name: "dotnet/*"
         update-types: [ "version-update:semver-major" ]
 
