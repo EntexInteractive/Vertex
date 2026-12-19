@@ -2,7 +2,6 @@
 
 using System.Diagnostics;
 using Npgsql;
-using Vertex.Core.Storage;
 using Vertex.Server.Database;
 using Vertex.Server.Storage;
 using Vertex.Server.Telemetry;
@@ -45,12 +44,11 @@ namespace Vertex.Server.FileServices
         /// <summary>How often each instance checks whether a run is due.</summary>
         private static readonly TimeSpan CheckInterval = TimeSpan.FromHours(1);
 
-        /// <summary>The PostgreSQL advisory lock the running instance holds, so only one runs at a time ("VXGC").</summary>
-        private const long LockKey = 0x56584743;
+        /// <summary>The PostgreSQL advisory lock the running instance holds, so only one runs at a time; shared with
+        /// <see cref="ContentVerifier"/>, which uses the same live tables.</summary>
+        private const long LockKey = LiveContent.LockKey;
 
         private const int DeleteBatchSize = 1000;
-        private const int LegacyBatchSize = 1000;
-        private const int LegacyParallelism = 32;
 
         private readonly ILogger<GarbageCollector> _logger;
         private readonly ServerSettings _settings;
@@ -182,77 +180,29 @@ namespace Vertex.Server.FileServices
         /// <exception cref="InvalidOperationException">A live manifest couldn't be read; nothing may be deleted.</exception>
         private async Task MarkAsync(NpgsqlConnection connection, RunStats stats, CancellationToken ct)
         {
-            await ExecuteAsync(connection, "TRUNCATE files.gc_live_files, files.gc_live_chunks;", ct);
-            stats.LiveFiles = await ExecuteAsync(connection,
-                "INSERT INTO files.gc_live_files (file_id) SELECT file_id FROM revisions.head UNION SELECT file_id FROM revisions.changes WHERE file_id IS NOT NULL;", ct);
-            await ExecuteAsync(connection, "ANALYZE files.gc_live_files;", ct);
-
-            // Manifests stream in on one connection while their chunk ids stream out to the other.
-            await using NpgsqlConnection reader = await OpenAsync(ct);
-            await using NpgsqlConnection writer = await OpenAsync(ct);
-            List<string> legacy = new();
-            List<string> invalid = new();
-            await using (NpgsqlBinaryImporter importer = await writer.BeginBinaryImportAsync("COPY files.gc_live_chunks (id) FROM STDIN (FORMAT BINARY)", ct))
+            LiveContentResult live;
+            try
             {
-                await using (NpgsqlCommand command = new("SELECT l.file_id, m.manifest FROM files.gc_live_files l LEFT JOIN files.manifests m ON m.file_id = l.file_id;", reader))
-                {
-                    command.CommandTimeout = 0;
-                    await using NpgsqlDataReader rows = await command.ExecuteReaderAsync(ct);
-                    while (await rows.ReadAsync(ct))
-                    {
-                        if (!rows.IsDBNull(1)) stats.LiveChunks += await WriteChunksAsync(importer, FileManifest.Parser.ParseFrom(rows.GetFieldValue<byte[]>(1)), ct);
-                        else if (ContentId.IsValidFileId(rows.GetString(0))) legacy.Add(rows.GetString(0));
-                        else invalid.Add(rows.GetString(0));
-                    }
-                }
-
-                // Not a content id (e.g. a checksum from before content-addressed storage): no manifest can exist for
-                // it in S3 or the index, so it names no chunks and can't stop the rest from being collected.
-                if (invalid.Count > 0)
-                    _logger.LogWarning("Garbage collection: {Count:N0} file id(s) that revisions reference aren't SHA-256 content ids and have no manifest, e.g. {Example}",
-                        invalid.Count, invalid[0]);
-
-                // Manifests from before the content index are only in S3.
-                int missing = 0;
-                foreach (string[] batch in legacy.Chunk(LegacyBatchSize))
-                {
-                    FileManifest?[] manifests = new FileManifest?[batch.Length];
-                    await Parallel.ForAsync(0, batch.Length, new ParallelOptions { MaxDegreeOfParallelism = LegacyParallelism, CancellationToken = ct }, async (i, token) =>
-                    {
-                        try
-                        {
-                            manifests[i] = await _store.GetManifestAsync(batch[i], token);
-                        }
-                        catch (Exception ex) when (ex is not OperationCanceledException)
-                        {
-                            throw new InvalidOperationException($"Could not read the manifest of live file {batch[i]}, so nothing was deleted: {ex.Message}", ex);
-                        }
-                    });
-
-                    foreach (FileManifest? manifest in manifests)
-                    {
-                        if (manifest is null) missing++;
-                        else stats.LiveChunks += await WriteChunksAsync(importer, manifest, ct);
-                    }
-                }
-
-                // Not this collector's doing (it never deletes a live manifest), but worth knowing.
-                if (missing > 0) _logger.LogWarning("Garbage collection: {Count:N0} file(s) that revisions reference have no manifest anywhere", missing);
-                await importer.CompleteAsync(ct);
+                live = await LiveContent.MarkAsync(connection, _settings.PostgresConnectionString, _store, ct);
+            }
+            catch (InvalidOperationException ex)
+            {
+                throw new InvalidOperationException($"{ex.Message} Nothing was deleted.", ex);
             }
 
-            await ExecuteAsync(connection, "ANALYZE files.gc_live_chunks;", ct);
-        }
+            stats.LiveFiles = live.LiveFiles;
+            stats.LiveChunks = live.LiveChunks;
 
-        private static async Task<long> WriteChunksAsync(NpgsqlBinaryImporter importer, FileManifest manifest, CancellationToken ct)
-        {
-            foreach (ChunkRef chunk in manifest.Chunks)
-            {
-                await importer.StartRowAsync(ct);
-                await importer.WriteAsync(chunk.Id.ToByteArray(), NpgsqlTypes.NpgsqlDbType.Bytea, ct);
-            }
+            // Not a content id (e.g. a checksum from before content-addressed storage): no manifest can exist for it in
+            // S3 or the index, so it names no chunks and can't stop the rest from being collected.
+            if (live.InvalidIds.Count > 0)
+                _logger.LogWarning("Garbage collection: {Count:N0} file id(s) that revisions reference aren't SHA-256 content ids and have no manifest, e.g. {Example}",
+                    live.InvalidIds.Count, live.InvalidIds[0]);
 
-            return manifest.Chunks.Count;
+            // Not this collector's doing (it never deletes a live manifest), but worth knowing.
+            if (live.MissingManifests.Count > 0)
+                _logger.LogWarning("Garbage collection: {Count:N0} file(s) that revisions reference have no manifest anywhere; run 'VertexServer verify' for details",
+                    live.MissingManifests.Count);
         }
 
         /// <summary>
@@ -296,11 +246,9 @@ namespace Vertex.Server.FileServices
             }
         }
 
-        private async Task<NpgsqlConnection> OpenAsync(CancellationToken ct)
+        private Task<NpgsqlConnection> OpenAsync(CancellationToken ct)
         {
-            NpgsqlConnection connection = new(_settings.PostgresConnectionString);
-            await connection.OpenAsync(ct);
-            return connection;
+            return LiveContent.OpenAsync(_settings.PostgresConnectionString, ct);
         }
 
         private static async Task<int> ExecuteAsync(NpgsqlConnection connection, string sql, CancellationToken ct, params (string Name, object Value)[] parameters)

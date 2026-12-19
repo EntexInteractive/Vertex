@@ -186,7 +186,8 @@ namespace Vertex.Tests
 
         public FilesInterface Files(int concurrency)
         {
-            return new FilesInterface(Server, Token) { MaxConcurrency = concurrency };
+            // No retries: a benchmark reports every failed call instead of hiding it behind a retry's delay.
+            return new FilesInterface(Server, Token) { MaxConcurrency = concurrency, MaxAttempts = 1 };
         }
 
         public RevisionInterface Revisions()

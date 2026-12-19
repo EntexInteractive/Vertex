@@ -18,6 +18,11 @@ namespace Vertex.Server.Storage
     public sealed record StoredChunk(byte[] CompressedData, long Size);
 
     /// <summary>
+    /// A chunk object found by listing the store: its id and stored (compressed) size.
+    /// </summary>
+    public readonly record struct ListedChunk(byte[] Id, long CompressedSize);
+
+    /// <summary>
     /// Content-addressed storage for chunk bytes. Everything stored is immutable and keyed by its own hash, so writes
     /// are idempotent and safe to repeat or race. Which chunks and manifests exist is answered by the content index
     /// (<see cref="FileServices.FilesRepository"/>), not by asking this store.
@@ -39,6 +44,12 @@ namespace Vertex.Server.Storage
         /// </summary>
         /// <exception cref="IOException">Some chunks couldn't be deleted; the message names how many and why.</exception>
         Task DeleteChunksAsync(IReadOnlyList<byte[]> ids, CancellationToken cancellationToken);
+
+        /// <summary>
+        /// Lists every chunk object in the store, a page (1,000 objects) per call to S3. Only for
+        /// <see cref="FileServices.ContentVerifier"/>: everything else asks the content index.
+        /// </summary>
+        IAsyncEnumerable<ListedChunk> ListChunksAsync(CancellationToken cancellationToken);
     }
 
     /// <summary>
@@ -115,6 +126,35 @@ namespace Vertex.Server.Storage
                 DeleteObjectsResponse response = await TimedAsync("delete_chunks", () => _s3.DeleteObjectsAsync(request, cancellationToken));
                 if (response.DeleteErrors is { Count: > 0 } errors)
                     throw new IOException($"S3 refused to delete {errors.Count} of {batch.Length} chunk(s): {errors[0].Code} {errors[0].Message}");
+            }
+        }
+
+        public async IAsyncEnumerable<ListedChunk> ListChunksAsync([System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken cancellationToken)
+        {
+            ListObjectsV2Request request = new() { BucketName = _bucket, Prefix = "chunks/" };
+            while (true)
+            {
+                ListObjectsV2Response response = await TimedAsync("list_chunks", () => _s3.ListObjectsV2Async(request, cancellationToken));
+                foreach (S3Object item in response.S3Objects ?? [])
+                {
+                    // chunks/ab/cd/<64 hex>; anything else under the prefix isn't a chunk.
+                    string name = item.Key[(item.Key.LastIndexOf('/') + 1)..];
+                    if (name.Length != ContentId.HashSize * 2) continue;
+                    byte[] id;
+                    try
+                    {
+                        id = Convert.FromHexString(name);
+                    }
+                    catch (FormatException)
+                    {
+                        continue;
+                    }
+
+                    yield return new ListedChunk(id, item.Size ?? 0);
+                }
+
+                if (response.IsTruncated != true) yield break;
+                request.ContinuationToken = response.NextContinuationToken;
             }
         }
 
