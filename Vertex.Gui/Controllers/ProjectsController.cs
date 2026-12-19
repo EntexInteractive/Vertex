@@ -1,4 +1,4 @@
-// Copyright 2026 Entex Interactive
+﻿// Copyright 2026 Entex Interactive
 
 using Microsoft.AspNetCore.Mvc;
 using Vertex.Core.Data;
@@ -6,6 +6,7 @@ using Vertex.Core.Net.Interfaces;
 using Vertex.Core.Net.Results;
 using Vertex.Core.Web;
 using Vertex.Gui.Hosting;
+using Vertex.Server;
 
 namespace Vertex.Gui.Controllers
 {
@@ -52,6 +53,30 @@ namespace Vertex.Gui.Controllers
             using BranchInterface branches = session.Connect((server, token) => new BranchInterface(server, token));
             VBranch branch = ServerResults.Unwrap(await branches.CreateBranchAsync(projectId, name, request.ParentId, cancellationToken, request.MergeToId), "create the branch");
             return new BranchDto(branch.Id, branch.Name, branch.ParentId, branch.MergeTo);
+        }
+
+        /// <summary>
+        /// Sets or clears the branch a branch merges into automatically, like <c>vx branch --merge-to</c>. Needs manage access.
+        /// </summary>
+        [HttpPut("{projectId:guid}/branches/{branchId:guid}/merge-to")]
+        public async Task<BranchDto> SetMergeTo(Guid projectId, Guid branchId, SetMergeToDto request, CancellationToken cancellationToken)
+        {
+            using BranchInterface branches = session.Connect((server, token) => new BranchInterface(server, token));
+            MergeToChange change = ServerResults.Unwrap(await branches.SetMergeToAsync(projectId, branchId, request.MergeToId, cancellationToken), "change the automatic merge");
+            return new BranchDto(change.Branch.Id, change.Branch.Name, change.Branch.ParentId, change.Branch.MergeTo);
+        }
+
+        /// <summary>
+        /// Merges one branch into another, like <c>vx merge</c>. Needs write access to the target. Conflicts refuse the merge
+        /// (listed in the answer) unless the request says which side wins.
+        /// </summary>
+        [HttpPost("{projectId:guid}/merges")]
+        public async Task<MergeResultDto> Merge(Guid projectId, MergeBranchesDto request, CancellationToken cancellationToken)
+        {
+            using RevisionInterface revisions = session.Connect((server, token) => new RevisionInterface(server, token));
+            MergeResponse response = await revisions.MergeAsync(projectId, request.SourceBranchId, request.TargetBranchId, request.Message?.Trim() ?? string.Empty,
+                MergeResultDto.ToResolution(request.Resolve), null, Environment.MachineName, cancellationToken, request.SourceProjectId);
+            return MergeResultDto.From(response);
         }
 
         /// <summary>

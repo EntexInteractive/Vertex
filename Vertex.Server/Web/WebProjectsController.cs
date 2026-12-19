@@ -1,5 +1,6 @@
-// Copyright 2026 Entex Interactive
+﻿// Copyright 2026 Entex Interactive
 
+using Grpc.Core;
 using Microsoft.AspNetCore.Mvc;
 using Vertex.Core.Data;
 using Vertex.Core.Net;
@@ -29,11 +30,13 @@ namespace Vertex.Server.Web
         private readonly RevisionsRepository _revisions;
         private readonly AccessService _access;
         private readonly BranchCreation _creation;
+        private readonly ManualMerges _merges;
 
         public WebProjectsController(ProjectsRepository projects, BranchesRepository branches, BranchGraphRepository graph, RevisionsRepository revisions,
-            AccessService access, BranchCreation creation)
+            AccessService access, BranchCreation creation, ManualMerges merges)
         {
             _creation = creation;
+            _merges = merges;
             _projects = projects;
             _branches = branches;
             _graph = graph;
@@ -72,6 +75,54 @@ namespace Vertex.Server.Web
             if (!result.Succeeded) return Problem(result.Error, statusCode: result.StatusCode);
             VBranch branch = result.Value!;
             return new BranchDto(branch.Id, branch.Name, branch.ParentId, branch.MergeTo);
+        }
+
+        /// <summary>
+        /// Sets or clears the branch a branch merges into automatically, like <c>vx branch --merge-to</c>. Needs manage access.
+        /// </summary>
+        [HttpPut("{projectId:guid}/branches/{branchId:guid}/merge-to")]
+        public async Task<ActionResult<BranchDto>> SetMergeTo(Guid projectId, Guid branchId, SetMergeToDto request, CancellationToken cancellationToken)
+        {
+            AccessCheck check = await _access.CheckAsync(User, projectId, AccessLevel.Manage, cancellationToken);
+            if (!check.Allowed) return Problem(check.Message ?? "Changing automatic merges needs manage access to the project.", statusCode: check.StatusCode);
+            try
+            {
+                MergeToChange? change = await _branches.SetMergeToAsync(projectId, branchId, request.MergeToId, cancellationToken);
+                if (change is null) return Problem("The branch no longer exists.", statusCode: StatusCodes.Status404NotFound);
+                VBranch branch = change.Branch;
+                return new BranchDto(branch.Id, branch.Name, branch.ParentId, branch.MergeTo);
+            }
+            catch (ArgumentException ex)
+            {
+                return Problem(ex.Message, statusCode: StatusCodes.Status400BadRequest);
+            }
+        }
+
+        /// <summary>
+        /// Merges one branch into another, like <c>vx merge</c>. Needs write access to the target. Conflicts refuse the merge
+        /// (listed in the answer) unless the request says which side wins.
+        /// </summary>
+        [HttpPost("{projectId:guid}/merges")]
+        public async Task<ActionResult<MergeResultDto>> Merge(Guid projectId, MergeBranchesDto request, CancellationToken cancellationToken)
+        {
+            MergeRequest merge = new()
+            {
+                ProjectId = projectId.ToString(),
+                SourceBranchId = request.SourceBranchId.ToString(),
+                TargetBranchId = request.TargetBranchId.ToString(),
+                Message = request.Message ?? string.Empty,
+                Resolve = MergeResultDto.ToResolution(request.Resolve),
+                Host = "web browser",
+                SourceProjectId = request.SourceProjectId is Guid other && other != projectId ? other.ToString() : string.Empty
+            };
+            try
+            {
+                return MergeResultDto.From(await _merges.MergeAsync(User, merge, cancellationToken));
+            }
+            catch (RpcException ex)
+            {
+                return Problem(ex.Status.Detail, statusCode: ManualMerges.ToHttpStatus(ex.StatusCode));
+            }
         }
 
         /// <summary>

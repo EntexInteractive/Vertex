@@ -77,6 +77,9 @@
 .graph-arrow.idle:not(.lit) {
   opacity: 0.75;
 }
+.graph-arrow-hit.clickable {
+  cursor: pointer;
+}
 .graph-arrow-hit {
   fill: none;
   stroke: transparent;
@@ -191,6 +194,12 @@ button.graph-node.project:hover {
   font-style: normal;
   font-weight: 600;
   white-space: nowrap;
+}
+button.edge-pill.clickable {
+  cursor: pointer;
+}
+button.edge-pill.clickable:hover {
+  filter: brightness(1.25);
 }
 .edge-pill.pending {
   border-color: color-mix(in srgb, var(--color-orange) 50%, transparent);
@@ -349,4 +358,104 @@ button.graph-node.project:hover {
 .zoom-level:hover:not(:disabled) {
   color: var(--color-text);
   background: var(--color-bg-raised);
+}
+
+/* Automatic merge target in the branch details. */
+.auto-merge {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+}
+.auto-merge select {
+  max-width: 100%;
+}
+.auto-merge-error {
+  flex-basis: 100%;
+  color: var(--color-red-text);
+  font-size: var(--text-xs);
+}
+.flow-list .button.small {
+  margin-left: auto;
+  flex: none;
+}
+
+/* The merge dialog. */
+.merge-form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  min-width: 0;
+}
+.merge-form .field input {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+}
+.merge-form p {
+  margin: 0;
+}
+.merge-route {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  color: var(--color-text-muted);
+}
+.merge-end {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius);
+  color: var(--color-text);
+  background: var(--color-bg-raised);
+  font-weight: 600;
+}
+.merge-choice {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin: 0;
+  padding: var(--space-3);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius);
+}
+.merge-choice legend {
+  padding: 0 4px;
+  color: var(--color-text-muted);
+  font-size: var(--text-xs);
+}
+.merge-choice label {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+  cursor: pointer;
+}
+.merge-choice label > span {
+  display: flex;
+  flex-direction: column;
+}
+.merge-choice small {
+  color: var(--color-text-muted);
+}
+.conflict-list {
+  max-height: 180px;
+  margin: 0;
+  padding: var(--space-2) var(--space-3);
+  overflow: auto;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius);
+  list-style: none;
+  font-size: var(--text-xs);
+}
+.merge-outcome {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+.merge-outcome > p > svg {
+  margin-right: 4px;
+  vertical-align: -2px;
+  color: var(--color-green);
 }

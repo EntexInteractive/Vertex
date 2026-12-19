@@ -1,8 +1,9 @@
-// Copyright 2026 Entex Interactive
+﻿// Copyright 2026 Entex Interactive
 
 using System.Reflection;
 using Vertex.Core.Data;
 using Vertex.Core.Security;
+using Vertex.Server;
 
 namespace Vertex.Core.Web
 {
@@ -138,6 +139,52 @@ namespace Vertex.Core.Web
     /// <param name="ParentId">The branch to copy, or null to start empty.</param>
     /// <param name="MergeToId">The branch every revision on it is merged into automatically, or null.</param>
     public sealed record CreateBranchDto(string Name, Guid? ParentId, Guid? MergeToId);
+
+    /// <summary>What to do with files changed on both branches: refuse (None), keep the target's, or take the source's.</summary>
+    public enum MergeChoice
+    {
+        None,
+        KeepTarget,
+        TakeSource
+    }
+
+    /// <summary>A merge to run, like <c>vx merge &lt;source&gt; --into &lt;target&gt;</c>.</summary>
+    /// <param name="SourceProjectId">The source's project when it's an upstream in another project, else null.</param>
+    /// <param name="Message">The revision's description; empty for "Merge source into target".</param>
+    public sealed record MergeBranchesDto(Guid SourceBranchId, Guid TargetBranchId, Guid? SourceProjectId, string? Message, MergeChoice Resolve);
+
+    /// <summary>One hop of the merge chain a merge set off.</summary>
+    /// <param name="Revision">The revision written on the target, or null when it wrote none.</param>
+    /// <param name="Error">Why the chain stopped here, when it did for another reason than conflicts.</param>
+    public sealed record AutoMergeDto(string Source, string Target, long? Revision, int Files, int Conflicts, string? Error);
+
+    /// <param name="Revision">The revision written on the target; null when nothing was (up to date, or refused by conflicts).</param>
+    /// <param name="Conflicts">The conflicting paths when conflicts refused the merge (at most the first 1,000).</param>
+    /// <param name="ConflictsTotal">All conflicts, which may be more than listed.</param>
+    /// <param name="Resolved">Conflicts settled by the chosen resolution.</param>
+    public sealed record MergeResultDto(long? Revision, int Files, int Resolved, IReadOnlyList<string> Conflicts, int ConflictsTotal, IReadOnlyList<AutoMergeDto> AutoMerges)
+    {
+        public static MergeResultDto From(MergeResponse response)
+        {
+            return new MergeResultDto(response.Revision > 0 ? response.Revision : null, response.Files, response.Resolved,
+                response.Conflicts.Select(c => c.Path).ToList(), Math.Max(response.ConflictsTotal, response.Conflicts.Count),
+                response.AutoMerges.Select(m => new AutoMergeDto(m.SourceBranch, m.TargetBranch, m.Revision > 0 ? m.Revision : null, m.Files,
+                    Math.Max(m.ConflictsTotal, m.Conflicts.Count), m.Error.Length > 0 ? m.Error : null)).ToList());
+        }
+
+        public static MergeResolution ToResolution(MergeChoice choice)
+        {
+            return choice switch
+            {
+                MergeChoice.KeepTarget => MergeResolution.KeepTarget,
+                MergeChoice.TakeSource => MergeResolution.TakeSource,
+                _ => MergeResolution.None
+            };
+        }
+    }
+
+    /// <param name="MergeToId">The branch to merge into automatically after every revision, or null to stop.</param>
+    public sealed record SetMergeToDto(Guid? MergeToId);
 
     /// <param name="Id">The token's id, used to revoke it.</param>
     /// <param name="Name">What it's for, e.g. <c>github mirror</c>.</param>

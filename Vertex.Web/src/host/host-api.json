@@ -824,6 +824,115 @@
         }
       }
     },
+    "/api/projects/{projectId}/branches/{branchId}/merge-to": {
+      "put": {
+        "tags": [
+          "Projects"
+        ],
+        "parameters": [
+          {
+            "name": "projectId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "branchId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetMergeToDto"
+              }
+            },
+            "text/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetMergeToDto"
+              }
+            },
+            "application/*+json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetMergeToDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BranchDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/projects/{projectId}/merges": {
+      "post": {
+        "tags": [
+          "Projects"
+        ],
+        "parameters": [
+          {
+            "name": "projectId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MergeBranchesDto"
+              }
+            },
+            "text/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MergeBranchesDto"
+              }
+            },
+            "application/*+json": {
+              "schema": {
+                "$ref": "#/components/schemas/MergeBranchesDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MergeResultDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/projects/{projectId}/branches/graph": {
       "get": {
         "tags": [
@@ -2052,6 +2161,49 @@
         ],
         "description": "What a user may do in a project. Levels are ordered: each one includes everything below it."
       },
+      "AutoMergeDto": {
+        "required": [
+          "source",
+          "target",
+          "revision",
+          "files",
+          "conflicts",
+          "error"
+        ],
+        "type": "object",
+        "properties": {
+          "source": {
+            "type": "string"
+          },
+          "target": {
+            "type": "string"
+          },
+          "revision": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "description": "The revision written on the target, or null when it wrote none.",
+            "format": "int64"
+          },
+          "files": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "conflicts": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "error": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "Why the chain stopped here, when it did for another reason than conflicts."
+          }
+        },
+        "description": "One hop of the merge chain a merge set off."
+      },
       "BranchDto": {
         "required": [
           "id",
@@ -2669,6 +2821,53 @@
           }
         }
       },
+      "MergeBranchesDto": {
+        "required": [
+          "sourceBranchId",
+          "targetBranchId",
+          "sourceProjectId",
+          "message",
+          "resolve"
+        ],
+        "type": "object",
+        "properties": {
+          "sourceBranchId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "targetBranchId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "sourceProjectId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "The source's project when it's an upstream in another project, else null.",
+            "format": "uuid"
+          },
+          "message": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "The revision's description; empty for \"Merge source into target\"."
+          },
+          "resolve": {
+            "$ref": "#/components/schemas/MergeChoice"
+          }
+        },
+        "description": "A merge to run, like `vx merge &lt;source&gt; --into &lt;target&gt;`."
+      },
+      "MergeChoice": {
+        "enum": [
+          "None",
+          "KeepTarget",
+          "TakeSource"
+        ],
+        "description": "What to do with files changed on both branches: refuse (None), keep the target's, or take the source's."
+      },
       "MergeRecordDto": {
         "required": [
           "sourceBranchId",
@@ -2716,6 +2915,54 @@
           "createdAt": {
             "type": "integer",
             "format": "int64"
+          }
+        }
+      },
+      "MergeResultDto": {
+        "required": [
+          "revision",
+          "files",
+          "resolved",
+          "conflicts",
+          "conflictsTotal",
+          "autoMerges"
+        ],
+        "type": "object",
+        "properties": {
+          "revision": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "description": "The revision written on the target; null when nothing was (up to date, or refused by conflicts).",
+            "format": "int64"
+          },
+          "files": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "resolved": {
+            "type": "integer",
+            "description": "Conflicts settled by the chosen resolution.",
+            "format": "int32"
+          },
+          "conflicts": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The conflicting paths when conflicts refused the merge (at most the first 1,000)."
+          },
+          "conflictsTotal": {
+            "type": "integer",
+            "description": "All conflicts, which may be more than listed.",
+            "format": "int32"
+          },
+          "autoMerges": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AutoMergeDto"
+            }
           }
         }
       },
@@ -3178,6 +3425,22 @@
           }
         },
         "description": "The server the web UI talks to and who is logged in there."
+      },
+      "SetMergeToDto": {
+        "required": [
+          "mergeToId"
+        ],
+        "type": "object",
+        "properties": {
+          "mergeToId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "The branch to merge into automatically after every revision, or null to stop.",
+            "format": "uuid"
+          }
+        }
       },
       "ShelfDetailsDto": {
         "required": [

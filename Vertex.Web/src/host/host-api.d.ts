@@ -802,6 +802,93 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/projects/{projectId}/branches/{branchId}/merge-to": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    projectId: string;
+                    branchId: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["SetMergeToDto"];
+                    "text/json": components["schemas"]["SetMergeToDto"];
+                    "application/*+json": components["schemas"]["SetMergeToDto"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["BranchDto"];
+                    };
+                };
+            };
+        };
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{projectId}/merges": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    projectId: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["MergeBranchesDto"];
+                    "text/json": components["schemas"]["MergeBranchesDto"];
+                    "application/*+json": components["schemas"]["MergeBranchesDto"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["MergeResultDto"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/projects/{projectId}/branches/graph": {
         parameters: {
             query?: never;
@@ -2157,6 +2244,22 @@ export interface components {
          * @enum {unknown}
          */
         AccessLevel: "None" | "Read" | "Write" | "Manage" | "Admin";
+        /** @description One hop of the merge chain a merge set off. */
+        AutoMergeDto: {
+            source: string;
+            target: string;
+            /**
+             * Format: int64
+             * @description The revision written on the target, or null when it wrote none.
+             */
+            revision: null | number;
+            /** Format: int32 */
+            files: number;
+            /** Format: int32 */
+            conflicts: number;
+            /** @description Why the chain stopped here, when it did for another reason than conflicts. */
+            error: null | string;
+        };
         BranchDto: {
             /** Format: uuid */
             id: string;
@@ -2354,6 +2457,26 @@ export interface components {
             username: string;
             password: string;
         };
+        /** @description A merge to run, like `vx merge &lt;source&gt; --into &lt;target&gt;`. */
+        MergeBranchesDto: {
+            /** Format: uuid */
+            sourceBranchId: string;
+            /** Format: uuid */
+            targetBranchId: string;
+            /**
+             * Format: uuid
+             * @description The source's project when it's an upstream in another project, else null.
+             */
+            sourceProjectId: null | string;
+            /** @description The revision's description; empty for "Merge source into target". */
+            message: null | string;
+            resolve: components["schemas"]["MergeChoice"];
+        };
+        /**
+         * @description What to do with files changed on both branches: refuse (None), keep the target's, or take the source's.
+         * @enum {unknown}
+         */
+        MergeChoice: "None" | "KeepTarget" | "TakeSource";
         MergeRecordDto: {
             /** Format: uuid */
             sourceBranchId: string;
@@ -2375,6 +2498,28 @@ export interface components {
             username: string;
             /** Format: int64 */
             createdAt: number;
+        };
+        MergeResultDto: {
+            /**
+             * Format: int64
+             * @description The revision written on the target; null when nothing was (up to date, or refused by conflicts).
+             */
+            revision: null | number;
+            /** Format: int32 */
+            files: number;
+            /**
+             * Format: int32
+             * @description Conflicts settled by the chosen resolution.
+             */
+            resolved: number;
+            /** @description The conflicting paths when conflicts refused the merge (at most the first 1,000). */
+            conflicts: string[];
+            /**
+             * Format: int32
+             * @description All conflicts, which may be more than listed.
+             */
+            conflictsTotal: number;
+            autoMerges: components["schemas"]["AutoMergeDto"][];
         };
         /** @description A new token's secret, shown only this once. */
         NewServiceTokenDto: {
@@ -2524,6 +2669,13 @@ export interface components {
             loggedIn: boolean;
             /** @description The CLI command that logs in, for hints. */
             loginCommand: string;
+        };
+        SetMergeToDto: {
+            /**
+             * Format: uuid
+             * @description The branch to merge into automatically after every revision, or null to stop.
+             */
+            mergeToId: null | string;
         };
         ShelfDetailsDto: {
             shelf: components["schemas"]["ShelfDto"];
