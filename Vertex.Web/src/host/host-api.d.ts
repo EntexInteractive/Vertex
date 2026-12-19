@@ -4,6 +4,93 @@
  */
 
 export interface paths {
+    "/api/projects/{projectId}/access": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    projectId: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["AccessGrantDto"][];
+                    };
+                };
+            };
+        };
+        put: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    projectId: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["GrantAccessDto"];
+                    "text/json": components["schemas"]["GrantAccessDto"];
+                    "application/*+json": components["schemas"]["GrantAccessDto"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["AccessGrantDto"];
+                    };
+                };
+            };
+        };
+        post?: never;
+        delete: {
+            parameters: {
+                query?: {
+                    name?: string;
+                };
+                header?: never;
+                path: {
+                    projectId: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": boolean;
+                    };
+                };
+            };
+        };
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/events": {
         parameters: {
             query?: never;
@@ -676,6 +763,165 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/permissions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: {
+                    projectId?: string;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["PermissionsDto"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/users": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["UserDto"][];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["CreateUserDto"];
+                    "text/json": components["schemas"]["CreateUserDto"];
+                    "application/*+json": components["schemas"]["CreateUserDto"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["UserDto"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch: {
+            parameters: {
+                query?: {
+                    username?: string;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["UpdateUserDto"];
+                    "text/json": components["schemas"]["UpdateUserDto"];
+                    "application/*+json": components["schemas"]["UpdateUserDto"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["UserDto"];
+                    };
+                };
+            };
+        };
+        trace?: never;
+    };
+    "/api/groups": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["GroupDto"][];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/workspaces": {
         parameters: {
             query?: never;
@@ -1174,6 +1420,17 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /** @description One user's or group's level in a project, like a line of `vx access`. */
+        AccessGrantDto: {
+            name: string;
+            kind: components["schemas"]["PrincipalKind"];
+            level: components["schemas"]["AccessLevel"];
+        };
+        /**
+         * @description What a user may do in a project. Levels are ordered: each one includes everything below it.
+         * @enum {unknown}
+         */
+        AccessLevel: "None" | "Read" | "Write" | "Manage" | "Admin";
         BranchDto: {
             /** Format: uuid */
             id: string;
@@ -1255,6 +1512,15 @@ export interface components {
             folder: string;
             branch: null | string;
         };
+        /** @description A new user, like `vx user add`. */
+        CreateUserDto: {
+            username: string;
+            password: string;
+            /** @description The name shown to other people, or null for the username. */
+            displayName: null | string;
+            email: null | string;
+            isAdmin: boolean;
+        };
         FileEntryDto: {
             path: string;
             name: string;
@@ -1287,6 +1553,17 @@ export interface components {
             totals: components["schemas"]["FolderEntryDto"];
             /** Format: int64 */
             buildMilliseconds: number;
+        };
+        /** @description Gives a user or group a level, like `vx access grant`. */
+        GrantAccessDto: {
+            name: string;
+            /** @description Read, Write or Manage. */
+            level: components["schemas"]["AccessLevel"];
+        };
+        GroupDto: {
+            name: string;
+            /** Format: int32 */
+            members: number;
         };
         InitRequest: {
             folder: string;
@@ -1352,6 +1629,13 @@ export interface components {
         PathRequest: {
             path: string;
         };
+        /** @description What the logged-in user may manage, for showing the Users section only to those who can use it. */
+        PermissionsDto: {
+            /** @description True for a server admin, who manages users (`vx user`). */
+            serverAdmin: boolean;
+            /** @description Their level in the project asked about (`Manage` or `Admin` can change its access), or `None` without one. */
+            level: components["schemas"]["AccessLevel"];
+        };
         PhaseDto: {
             name: string;
             unit: components["schemas"]["PhaseUnit"];
@@ -1372,6 +1656,11 @@ export interface components {
         PickFolderResponse: {
             path: null | string;
         };
+        /**
+         * @description Whether an access grant names a user or a group.
+         * @enum {unknown}
+         */
+        PrincipalKind: "User" | "Group";
         ProjectDto: {
             /** Format: uuid */
             id: string;
@@ -1483,6 +1772,11 @@ export interface components {
             released: string[];
             refused: string[];
         };
+        /** @description A change to a user, like `vx user disable`/`enable`/`admin`. Null leaves a flag as it is. */
+        UpdateUserDto: {
+            disabled: null | boolean;
+            isAdmin: null | boolean;
+        };
         UpstreamLinkDto: {
             /**
              * Format: uuid
@@ -1512,6 +1806,25 @@ export interface components {
             pullState: components["schemas"]["VMergeState"];
             /** @description What sending the branch's changes up to the upstream would do now. */
             pushState: components["schemas"]["VMergeState"];
+        };
+        UserDto: {
+            username: string;
+            displayName: string;
+            email: string;
+            isAdmin: boolean;
+            disabled: boolean;
+            /** @description A service account (`vx service`), used by a program rather than a person. */
+            isService: boolean;
+            /**
+             * Format: int64
+             * @description When the user was added, in Unix milliseconds.
+             */
+            createdAt: number;
+            /**
+             * Format: int64
+             * @description Their last login, in Unix milliseconds, or null if they never logged in.
+             */
+            lastLoginAt: null | number;
         };
         /**
          * @description What a merge from one branch into another would do if it ran now, worked out without writing anything.

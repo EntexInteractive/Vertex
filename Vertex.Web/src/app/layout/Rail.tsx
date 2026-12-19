@@ -2,24 +2,34 @@ import {Avatar} from '../../components/Avatar'
 import {Icon, type IconName} from '../../components/Icon'
 import {NavButton} from '../../components/NavButton'
 import {hasDesktopHost} from '../../host/client'
-import {useSession} from '../session'
+import {canManageAccess, canManageUsers, type Permissions, useSession} from '../session'
 import {useShell} from '../shell'
 import {useProjectWorkspace, useWorkspace} from '../workspace'
 
-type Section = {path: string; icon: IconName; label: string; desktopOnly?: boolean; badge?: (counts: {changes: number}) => number}
+type Section = {
+    path: string
+    icon: IconName
+    label: string
+    desktopOnly?: boolean
+    /** Shown only to those who may use it. */
+    allowed?: (permissions: Permissions | undefined) => boolean
+    badge?: (counts: {changes: number}) => number
+}
 
 // The sections of Vertex, about the project picked in the top bar. Only areas that work today get an entry: Code
-// Review comes next, and Agents (managing Vertex.Agent machines) only for people with manage or admin access. Actions
-// that don't need a page go in the command palette instead.
+// Review comes next, and Agents (managing Vertex.Agent machines) only for people with manage or admin access. Users
+// shows only to those who can run 'vx user' (server admins) or change the project's access (manage). Actions that
+// don't need a page go in the command palette instead.
 const sections: ReadonlyArray<Section> = [
     {path: '/workspace', icon: 'folder', label: 'Workspace', desktopOnly: true, badge: c => c.changes},
     {path: '/history', icon: 'history', label: 'History'},
     {path: '/branches', icon: 'branch', label: 'Branches'},
+    {path: '/users', icon: 'users', label: 'Users', allowed: p => canManageUsers(p) || canManageAccess(p)},
 ]
 
 /** The slim column on the left: search, the sections as icons (named on hover), and the account at the bottom. */
 export function Rail() {
-    const {session} = useSession()
+    const {session, permissions} = useSession()
     const {status} = useWorkspace()
     const own = useProjectWorkspace()
     const {openPalette} = useShell()
@@ -32,7 +42,7 @@ export function Rail() {
                 <Icon name="search" size={18}/>
             </button>
             <hr/>
-            {sections.filter(s => desktop || !s.desktopOnly).map(item => {
+            {sections.filter(s => (desktop || !s.desktopOnly) && (s.allowed?.(permissions) ?? true)).map(item => {
                 const badge = item.badge?.(counts) ?? 0
                 return (
                     <NavButton key={item.path} to={item.path} className={({isActive}) => `rail-item ${isActive ? 'active' : ''}`} aria-label={item.label}

@@ -3,13 +3,13 @@ import {useNavigate} from 'react-router'
 import {Icon, type IconName} from '../../components/Icon'
 import {Kbd} from '../../components/ui'
 import {fileName, folderOf, plural} from '../../lib/format'
-import {useSession} from '../session'
+import {canManageAccess, canManageUsers, useSession} from '../session'
 import {useShell} from '../shell'
 import {hasDesktopHost} from '../../host/client'
 import {useWorkspace} from '../workspace'
 
-/** `desktop`: needs a local workspace, so the browser leaves it out. */
-type Command = {id: string; label: string; hint?: string; icon: IconName; group: string; run: () => void; disabled?: boolean; desktop?: boolean}
+/** `desktop`: needs a local workspace, so the browser leaves it out. `hidden`: not for this user, e.g. Users without admin. */
+type Command = {id: string; label: string; hint?: string; icon: IconName; group: string; run: () => void; disabled?: boolean; desktop?: boolean; hidden?: boolean}
 
 const MAX_FILES = 50
 
@@ -20,7 +20,7 @@ const MAX_FILES = 50
 export function CommandPalette({onClose}: {onClose: () => void}) {
     const navigate = useNavigate()
     const workspace = useWorkspace()
-    const {branches, selectBranch} = useSession()
+    const {branches, selectBranch, permissions} = useSession()
     const {openDialog, focusSubmit} = useShell()
     const [query, setQuery] = useState('')
     const [active, setActive] = useState(0)
@@ -46,6 +46,8 @@ export function CommandPalette({onClose}: {onClose: () => void}) {
             {id: 'go-locks', desktop: true, group: 'Go to', label: 'Workspace: Locked files', icon: 'lock', run: () => navigate('/workspace/files?filter=Locked')},
             {id: 'go-history', group: 'Go to', label: 'History', icon: 'history', run: () => navigate('/history')},
             {id: 'go-branches', group: 'Go to', label: 'Branches', icon: 'branch', run: () => navigate('/branches')},
+            {id: 'go-users', group: 'Go to', label: 'Users', icon: 'users', run: () => navigate('/users/accounts'), hidden: !canManageUsers(permissions)},
+            {id: 'go-access', group: 'Go to', label: 'Users: Project access', icon: 'lock', run: () => navigate('/users/access'), hidden: !canManageAccess(permissions)},
             {id: 'go-account', group: 'Go to', label: 'Account', icon: 'user', run: () => navigate('/account')},
             {id: 'go-tasks', group: 'Previews', label: 'Tasks (preview)', icon: 'tasks', run: () => navigate('/tasks')},
             {id: 'go-bugs', group: 'Previews', label: 'Bugs (preview)', icon: 'bug', run: () => navigate('/bugs')},
@@ -66,8 +68,8 @@ export function CommandPalette({onClose}: {onClose: () => void}) {
             list.push({id: `ws-${item.root}`, group: 'Open workspace', label: item.project ?? item.name, hint: item.root, icon: 'folder', run: () => void workspace.open(item.root)})
         }
 
-        return desktop ? list : list.filter(c => !c.desktop)
-    }, [workspace, status, current, operation, recent, branches, selectBranch, navigate, openDialog, focusSubmit])
+        return list.filter(c => !c.hidden && (desktop || !c.desktop))
+    }, [workspace, status, current, operation, recent, branches, selectBranch, permissions, navigate, openDialog, focusSubmit])
 
     const needle = query.trim().toLocaleLowerCase()
     const visible = useMemo(() => {

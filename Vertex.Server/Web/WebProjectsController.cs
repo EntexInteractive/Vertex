@@ -17,7 +17,7 @@ namespace Vertex.Server.Web
     /// Projects, branches and revisions for the web UI in the browser: the same routes and shapes as the desktop app's
     /// local API (<c>Vertex.Gui/Controllers/ProjectsController</c>), read straight from the repositories.
     /// </summary>
-    [ApiController]
+    [ApiController, WebJson]
     [Route("api/projects")]
     public sealed class WebProjectsController : ControllerBase
     {

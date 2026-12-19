@@ -11,8 +11,11 @@ project-wide rules.
   login). Its own `dotnet build` doesn't build it (that would race Vertex.Gui's build of the same folder in a solution
   build); the Dockerfile builds it in a Node stage and copies it into the image. Without it every page answers 401, and
   startup logs a warning. `Web/` answers the UI's API for the browser: the same routes and shapes as the desktop app's
-  local API (`/api/session`, `/api/projects/...`, DTOs shared in `Vertex.Core/Web`), minus the workspace routes, read
-  straight from the repositories. Browsers can't speak h2c, so the browser UI needs TLS.
+  local API (`/api/session`, `/api/projects/...`, `/api/users`, DTOs shared in `Vertex.Core/Web`), minus the workspace
+  routes, read straight from the repositories. Mark every `Web/` controller `[WebJson]`, so its JSON matches the
+  desktop app's (enums as `UpToDate`, not the REST API's `upToDate`). Rules shared with the REST API live in one
+  service both call (e.g. `Users/UserAccounts.cs` for adding and changing users). Browsers can't speak h2c, so the
+  browser UI needs TLS.
 - `ServerSettings.cs` is the only place that reads configuration (`VX_*` environment variables). It validates every
   setting at startup and reports all errors at once. Add new settings here and document them in the wiki's `server/configuration.md`.
 - TLS: `VX_TLS_CERT` and `VX_TLS_KEY` are PEM files, or several separated by `;` and paired in order.

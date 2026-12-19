@@ -28,6 +28,7 @@ export type IconName =
     | 'storage'
     | 'tasks'
     | 'user'
+    | 'users'
     | 'close'
     | 'alert'
     | 'bell'
@@ -169,6 +170,13 @@ const iconPaths: Record<IconName, ReactNode> = {
         <>
             <circle cx="12" cy="8" r="4" />
             <path d="M4 21a8 8 0 0 1 16 0" />
+        </>
+    ),
+    users: (
+        <>
+            <circle cx="9" cy="8" r="3.5" />
+            <path d="M2.5 20a6.5 6.5 0 0 1 13 0" />
+            <path d="M15.5 4.6a3.5 3.5 0 0 1 0 6.8M18 14.2a6.5 6.5 0 0 1 3.5 5.8" />
         </>
     ),
     close: <path d="M6 6l12 12M18 6L6 18" />,
