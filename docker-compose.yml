@@ -39,7 +39,7 @@ services:
       VX_S3_SECRET_KEY: ${VX_S3_SECRET_KEY:-vertexadmin}
       # Creates the "admin" account on first start; log in with: vx login -u admin
       VX_ADMIN_PASSWORD: ${VX_ADMIN_PASSWORD:-vertexadmin}
-    # The check itself is the image's HEALTHCHECK ('VertexServer health'); here it's only probed faster while starting,
+    # The check itself is the image's HEALTHCHECK (curl to /healthz); here it's only probed faster while starting,
     # so services that wait for it don't sit out a whole 30 s interval.
     healthcheck:
       start_period: 60s

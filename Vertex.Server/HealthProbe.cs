@@ -6,8 +6,8 @@ namespace Vertex.Server
 {
     /// <summary>
     /// <c>VertexServer health</c>: asks the server running in this container (or on this machine) for
-    /// <see cref="Path"/> and exits 0 when it answers healthy. It's the Docker image's HEALTHCHECK, so the image needs no
-    /// curl, and it speaks whatever the main port does: HTTP/2 without TLS (the port serves nothing else), HTTPS with it.
+    /// <see cref="Path"/> and exits 0 when it answers healthy. The Docker image's HEALTHCHECK does the same with curl (which
+    /// starts faster); this is for machines without it. It speaks whatever the main port does: HTTP/2 without TLS (the port serves nothing else), HTTPS with it.
     /// </summary>
     public static class HealthProbe
     {
