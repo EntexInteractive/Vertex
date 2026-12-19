@@ -122,7 +122,7 @@ namespace Vertex.Gui.Hosting
             }
             catch (SwitchIncompleteException ex) when (ex.InnerException is OperationCanceledException && ct.IsCancellationRequested)
             {
-                result = OperationResultDto.Refused($"Canceled. The workspace is on '{ex.Branch}' now; sync to finish updating its files.");
+                result = OperationResultDto.Refused($"Canceled. The workspace is on '{ex.Branch}' now; sync to finish updating its files.{ServerErrorHandler.Kept(ex)}");
             }
             catch (Exception ex)
             {

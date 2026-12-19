@@ -92,6 +92,21 @@ namespace Vertex.Gui.Controllers
     /// <param name="OtherBranch">Stashed on a branch other than the workspace's current one.</param>
     public sealed record StashDto(int Id, string? Message, long CreatedAt, string? Branch, bool OtherBranch, IReadOnlyList<StashEntryDto> Entries);
 
+    /// <summary>
+    /// Changes uploaded to the server without submitting them, like <c>vx shelve</c>. Anyone with read access to the
+    /// project can see and unshelve them.
+    /// </summary>
+    /// <param name="Number">The shelf's number in the project, as <c>vx shelve list</c> shows it.</param>
+    /// <param name="Owner">Who shelved it: their display name, or username when they have none.</param>
+    /// <param name="Mine">Shelved by the logged-in user.</param>
+    /// <param name="Files">How many files it holds.</param>
+    /// <param name="CreatedAt">Unix milliseconds.</param>
+    /// <param name="Host">The machine it was shelved from.</param>
+    public sealed record ShelfDto(long Number, string Branch, string Owner, bool Mine, string? Message, int Files, long CreatedAt, string Host);
+
+    /// <param name="Entries">Its files, sorted by path.</param>
+    public sealed record ShelfDetailsDto(ShelfDto Shelf, IReadOnlyList<StashEntryDto> Entries);
+
     /// <param name="Name">For <c>.vxignore</c> templates, e.g. <c>unreal</c>.</param>
     public sealed record TemplateDto(string Name, string DisplayName);
 
@@ -104,6 +119,9 @@ namespace Vertex.Gui.Controllers
     {
         /// <summary>Revisions counted as new before the count shows as 99+.</summary>
         private const int NewRevisionLimit = 100;
+
+        /// <summary>Shelves listed at most; the newest come first.</summary>
+        private const int ShelfListLimit = 500;
 
         /// <summary>
         /// The open workspace (reopening the last one on first call) and the workspaces opened before.
@@ -416,6 +434,46 @@ namespace Vertex.Gui.Controllers
         }
 
         /// <summary>
+        /// The open workspace's project's shelves, newest first: the user's own, or everyone's with <paramref name="all"/>.
+        /// </summary>
+        [HttpGet("current/shelves")]
+        public async Task<IReadOnlyList<ShelfDto>> Shelves([FromQuery] bool all, CancellationToken cancellationToken)
+        {
+            LinkedWorkspace linked = await registry.RequiredAsync(cancellationToken);
+            WorkspaceConnection connection = registry.Connection(linked);
+            using ShelfInterface client = new(connection.ServerAddress, connection.Token);
+            List<ShelfSummary> shelves = await client.ListAsync(linked.ProjectId, all, ShelfListLimit, cancellationToken);
+            return shelves.Select(s => ToDto(s, connection)).ToList();
+        }
+
+        /// <summary>
+        /// One shelf with its files, like <c>vx shelve show</c>.
+        /// </summary>
+        [HttpGet("current/shelves/{number:long}")]
+        public async Task<ShelfDetailsDto> Shelf(long number, CancellationToken cancellationToken)
+        {
+            LinkedWorkspace linked = await registry.RequiredAsync(cancellationToken);
+            WorkspaceConnection connection = registry.Connection(linked);
+            using ShelfInterface client = new(connection.ServerAddress, connection.Token);
+            ShelfDetails details = await client.GetAsync(linked.ProjectId, number, cancellationToken);
+            return new ShelfDetailsDto(ToDto(details.Shelf, connection),
+                details.Files.OrderBy(f => f.Path, StringComparer.OrdinalIgnoreCase).Select(f => new StashEntryDto(f.Path, Kind(f.Type), f.PreviousPath, f.Size)).ToList());
+        }
+
+        /// <summary>
+        /// Deletes a shelf, like <c>vx shelve delete</c>. Only its owner or a project admin can; the UI asks first.
+        /// </summary>
+        [HttpPost("current/shelves/{number:long}/delete")]
+        public async Task<IActionResult> DeleteShelf(long number, CancellationToken cancellationToken)
+        {
+            LinkedWorkspace linked = await registry.RequiredAsync(cancellationToken);
+            WorkspaceConnection connection = registry.Connection(linked);
+            using ShelfInterface client = new(connection.ServerAddress, connection.Token);
+            await client.DeleteAsync(linked.ProjectId, number, cancellationToken);
+            return NoContent();
+        }
+
+        /// <summary>
         /// Shows a file or folder of the open workspace in the system file manager.
         /// </summary>
         [HttpPost("current/reveal")]
@@ -461,6 +519,12 @@ namespace Vertex.Gui.Controllers
         private static string FolderName(string root)
         {
             return new DirectoryInfo(root).Name;
+        }
+
+        private static ShelfDto ToDto(ShelfSummary shelf, WorkspaceConnection connection)
+        {
+            bool mine = string.Equals(shelf.Username, connection.Username, StringComparison.OrdinalIgnoreCase);
+            return new ShelfDto(shelf.Number, shelf.Branch, shelf.Owner, mine, shelf.Message, shelf.Files, shelf.CreatedAt, shelf.Host);
         }
 
         private static ChangeKind Kind(ChangeType type)

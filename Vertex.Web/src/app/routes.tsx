@@ -23,6 +23,7 @@ export const router = createHashRouter([
                     {path: 'changes', lazy: async () => ({Component: (await import('../features/changes/ChangesPage')).ChangesPage})},
                     {path: 'files', lazy: async () => ({Component: (await import('../features/workspace/FilesTab')).FilesTab})},
                     {path: 'stashes', lazy: async () => ({Component: (await import('../features/workspace/StashesTab')).StashesTab})},
+                    {path: 'shelves', lazy: async () => ({Component: (await import('../features/workspace/ShelvesTab')).ShelvesTab})},
                     {path: 'history', element: <Navigate to="/history" replace/>},
                 ],
             },

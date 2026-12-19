@@ -376,6 +376,84 @@
         }
       }
     },
+    "/api/operations/shelve": {
+      "post": {
+        "tags": [
+          "Operations"
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ShelveRequest"
+              }
+            },
+            "text/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ShelveRequest"
+              }
+            },
+            "application/*+json": {
+              "schema": {
+                "$ref": "#/components/schemas/ShelveRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OperationDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/operations/unshelve": {
+      "post": {
+        "tags": [
+          "Operations"
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UnshelveRequest"
+              }
+            },
+            "text/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UnshelveRequest"
+              }
+            },
+            "application/*+json": {
+              "schema": {
+                "$ref": "#/components/schemas/UnshelveRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OperationDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/operations/switch": {
       "post": {
         "tags": [
@@ -1305,6 +1383,90 @@
             "schema": {
               "type": "integer",
               "format": "int32"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/api/workspaces/current/shelves": {
+      "get": {
+        "tags": [
+          "Workspaces"
+        ],
+        "parameters": [
+          {
+            "name": "all",
+            "in": "query",
+            "schema": {
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ShelfDto"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/workspaces/current/shelves/{number}": {
+      "get": {
+        "tags": [
+          "Workspaces"
+        ],
+        "parameters": [
+          {
+            "name": "number",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ShelfDetailsDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/workspaces/current/shelves/{number}/delete": {
+      "post": {
+        "tags": [
+          "Workspaces"
+        ],
+        "parameters": [
+          {
+            "name": "number",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
             }
           }
         ],
@@ -2338,6 +2500,93 @@
         },
         "description": "The server the web UI talks to and who is logged in there."
       },
+      "ShelfDetailsDto": {
+        "required": [
+          "shelf",
+          "entries"
+        ],
+        "type": "object",
+        "properties": {
+          "shelf": {
+            "$ref": "#/components/schemas/ShelfDto"
+          },
+          "entries": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/StashEntryDto"
+            }
+          }
+        }
+      },
+      "ShelfDto": {
+        "required": [
+          "number",
+          "branch",
+          "owner",
+          "mine",
+          "message",
+          "files",
+          "createdAt",
+          "host"
+        ],
+        "type": "object",
+        "properties": {
+          "number": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "branch": {
+            "type": "string"
+          },
+          "owner": {
+            "type": "string"
+          },
+          "mine": {
+            "type": "boolean"
+          },
+          "message": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "files": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "createdAt": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "host": {
+            "type": "string"
+          }
+        }
+      },
+      "ShelveRequest": {
+        "required": [
+          "paths",
+          "message"
+        ],
+        "type": "object",
+        "properties": {
+          "paths": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "type": "string"
+            }
+          },
+          "message": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
       "StashDto": {
         "required": [
           "id",
@@ -2518,6 +2767,15 @@
           }
         }
       },
+      "SwitchCarryMode": {
+        "enum": [
+          "None",
+          "Stash",
+          "Carry",
+          "Shelve"
+        ],
+        "default": "None"
+      },
       "SwitchRequest": {
         "required": [
           "branchId"
@@ -2527,6 +2785,15 @@
           "branchId": {
             "type": "string",
             "format": "uuid"
+          },
+          "carry": {
+            "$ref": "#/components/schemas/SwitchCarryMode"
+          },
+          "message": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },
@@ -2596,6 +2863,22 @@
             "items": {
               "type": "string"
             }
+          }
+        }
+      },
+      "UnshelveRequest": {
+        "required": [
+          "number",
+          "force"
+        ],
+        "type": "object",
+        "properties": {
+          "number": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "force": {
+            "type": "boolean"
           }
         }
       },

@@ -8,6 +8,7 @@ export type WorkspaceStatus = HostSchemas['StatusDto']
 export type Change = HostSchemas['ChangeDto']
 export type Operation = HostSchemas['OperationDto']
 export type OperationPhase = HostSchemas['PhaseDto']
+export type SwitchCarry = HostSchemas['SwitchCarryMode']
 
 /** How an operation ended (`OperationResultDto` in C#). */
 export type OperationResult = {
@@ -47,7 +48,7 @@ export type WorkspaceState = {
     statusError: HostError | undefined
     scanning: boolean
 
-    /** The running submit, sync, revert, stash, unstash, switch or clone. */
+    /** The running submit, sync, revert, stash, unstash, shelve, unshelve, switch or clone. */
     operation: Operation | undefined
     /** The last operation's result until it's dismissed. */
     result: OperationDone | undefined
@@ -76,7 +77,12 @@ export type WorkspaceState = {
     stash: (paths: string[] | null, message: string | null) => Promise<void>
     /** Puts a stash back: `keep` applies it instead of popping, `force` also replaces files changed since. */
     unstash: (id: number, keep: boolean, force: boolean) => Promise<void>
-    switchBranch: (branchId: string) => Promise<void>
+    /** Uploads changes to the server as a shelf (`vx shelve`); the files and locks stay. Null paths shelve every change. */
+    shelve: (paths: string[] | null, message: string | null) => Promise<void>
+    /** Brings a shelf's changes in (`vx unshelve`); `force` also replaces files changed since. */
+    unshelve: (number: number, force: boolean) => Promise<void>
+    /** Switches branch (`vx switch`); `carry` says what to do with local changes, which are refused by default. */
+    switchBranch: (branchId: string, carry?: SwitchCarry, message?: string | null) => Promise<void>
     cancel: () => Promise<void>
     reveal: (path: string) => Promise<void>
     /** Opens a terminal in the workspace's root folder. */
