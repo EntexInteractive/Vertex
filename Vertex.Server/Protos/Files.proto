@@ -161,6 +161,7 @@ message GetRevisionsRequest {
   string branch_id = 2;
   int64 after_revision = 3;  // 0 for the branch's first revisions.
   int32 limit = 4;           // Most revisions to return; 0 for the default (100), at most 1,000.
+  bool newest_first = 5;     // The branch's latest revisions, newest first; after_revision must be 0.
 }
 
 message RevisionInfo {
@@ -173,7 +174,8 @@ message RevisionInfo {
 }
 
 message GetRevisionsResponse {
-  repeated RevisionInfo revisions = 1;  // Oldest first. Fewer than the limit means there are no more yet.
+  repeated RevisionInfo revisions = 1;  // Oldest first, or newest first when newest_first is set. Fewer than the limit means there are no more yet.
+  bool newest_first = 2;                // Echoes the request; servers before newest_first leave it unset and list oldest first.
 }
 
 message GetRevisionChangesRequest {
