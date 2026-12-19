@@ -6,7 +6,7 @@ using System.Reflection;
 using Newtonsoft.Json.Linq;
 using Spectre.Console;
 using Spectre.Console.Rendering;
-using Vertex.Core.Client.Workspaces;
+using Vertex.Workspaces;
 using Vertex.Core.Data;
 using Vertex.Core.Net;
 using Vertex.Core.Net.Interfaces;

@@ -10,7 +10,7 @@ updates:
       - "/Vertex.Agent"
       - "/Vertex.Cli"
       - "/Vertex.Core"
-      - "/Vertex.Core.Client"
+      - "/Vertex.Workspaces"
       - "/Vertex.Gui"
       - "/Vertex.Server"
     schedule:

@@ -1,8 +1,8 @@
 // Copyright 2026 Entex Interactive
 
 using System.Text.Json;
-using Vertex.Core.Client.Auth;
-using Vertex.Core.Client.Workspaces;
+using Vertex.Workspaces.Auth;
+using Vertex.Workspaces;
 using Vertex.Core.Net;
 
 namespace Vertex.Gui.Hosting

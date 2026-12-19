@@ -37,7 +37,7 @@
 
     <ItemGroup>
         <ProjectReference Include="..\Vertex.Core\Vertex.Core.csproj"/>
-        <ProjectReference Include="..\Vertex.Core.Client\Vertex.Core.Client.csproj"/>
+        <ProjectReference Include="..\Vertex.Workspaces\Vertex.Workspaces.csproj"/>
     </ItemGroup>
 
     <Import Project="..\Vertex.React.targets"/>

@@ -10,8 +10,8 @@ using Vertex.Cli.Files;
 using Vertex.Cli.Net;
 using Vertex.Cli.Projects;
 using Vertex.Cli.Branches;
-using Vertex.Core.Client.Auth;
-using Vertex.Core.Client.Workspaces;
+using Vertex.Workspaces.Auth;
+using Vertex.Workspaces;
 
 namespace Vertex.Cli
 {

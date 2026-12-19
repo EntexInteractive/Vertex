@@ -3,7 +3,7 @@
 using System.ComponentModel;
 using Vertex.Cli.Branches;
 using Vertex.Cli.Workspaces;
-using Vertex.Core.Client.Workspaces;
+using Vertex.Workspaces;
 using Vertex.Core.Data;
 using Vertex.Core.Net.Interfaces;
 

@@ -1,7 +1,7 @@
 // Copyright 2026 Entex Interactive
 
 using Microsoft.AspNetCore.Mvc;
-using Vertex.Core.Client.Workspaces;
+using Vertex.Workspaces;
 using Vertex.Core.Data;
 using Vertex.Core.Net.Interfaces;
 using Vertex.Core.Net.Results;

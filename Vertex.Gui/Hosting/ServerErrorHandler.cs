@@ -3,7 +3,7 @@
 using Grpc.Core;
 using Microsoft.AspNetCore.Diagnostics;
 using Microsoft.AspNetCore.Mvc;
-using Vertex.Core.Client.Workspaces;
+using Vertex.Workspaces;
 using Vertex.Core.Net;
 
 namespace Vertex.Gui.Hosting

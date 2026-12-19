@@ -1,8 +1,8 @@
 // Copyright 2026 Entex Interactive
 
 using Microsoft.AspNetCore.Mvc;
-using Vertex.Core.Client.Auth;
-using Vertex.Core.Client.Config;
+using Vertex.Workspaces.Auth;
+using Vertex.Workspaces.Config;
 using Vertex.Core.Net.Interfaces;
 using Vertex.Core.Net.Requests;
 using Vertex.Core.Net.Responses;

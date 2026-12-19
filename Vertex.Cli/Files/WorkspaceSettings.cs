@@ -2,7 +2,7 @@
 
 using System.ComponentModel;
 using Vertex.Cli.Net;
-using Vertex.Core.Client.Workspaces;
+using Vertex.Workspaces;
 
 namespace Vertex.Cli.Files
 {

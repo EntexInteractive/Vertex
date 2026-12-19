@@ -25,7 +25,7 @@ Weigh every change against these, in order:
 | `Vertex.Server`      | ASP.NET Core server. REST controllers + gRPC services, PostgreSQL, Redis, S3 chunk store. |
 | `Vertex.Cli`         | The `vx` client (Spectre.Console.Cli).                                                    |
 | `Vertex.Core`        | Shared by all executables: models, client interfaces, chunking (FastCDC) and zstd codec.  |
-| `Vertex.Core.Client` | Client-side workspaces: `.vx/` config, SQLite index, scanner, `.vxignore` rules.          |
+| `Vertex.Workspaces`  | Client-side workspaces: `.vx/` config, SQLite index, scanner, `.vxignore` rules.          |
 | `Vertex.Agent`       | Background device agent (Windows Service / systemd).                                      |
 | `Vertex.Web`         | React + TypeScript + Vite UI, served by the server and embedded in the GUI.               |
 | `Vertex.Gui`         | Photino desktop app: the web UI plus a local API for workspaces, logins and operations.   |
