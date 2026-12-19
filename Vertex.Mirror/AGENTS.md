@@ -23,7 +23,9 @@ dotnet run -c Release --project Vertex.Mirror -- --root /tmp/mirror
   `Authors`), plus `GitSettings` (incl. `SigningKey`) / `PerforceSettings` / `GitHubRepository`.
 - `MirrorHost.cs`: the `BackgroundService`. Takes `<root>/.lock` (one process per root; unwritable roots are retried
   with the chown fix), writes the starter config, checks `config.yml`'s timestamp every 3 s, and on a valid change
-  restarts all runners; an invalid one is logged and the running mirrors keep going.
+  restarts all runners; an invalid one is logged and the running mirrors keep going. Keeps `<root>/.health` fresh.
+- `MirrorHealth.cs`: `<root>/.health` (status line, rewritten on change and every 15 s) and `VertexMirror health`,
+  the image's HEALTHCHECK: unhealthy when the file is missing or over 2 minutes old, or no valid config is running.
 - `MirrorRunner.cs`: one mirror. Connects (`VertexBranch.ConnectAsync`), builds one `SideMirror` per side, and runs
   cycles serially. Wake-ups come from the project event stream (`revision` events not from the mirror's own
   workspace id, and `resync`) and a `poll` timer, merged through a channel of size 1. Failed cycles back off (15 s

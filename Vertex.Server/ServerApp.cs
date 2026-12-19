@@ -11,6 +11,7 @@ using Microsoft.AspNetCore.Http.Features;
 using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.AspNetCore.Server.Kestrel.Core;
 using Microsoft.Extensions.Caching.Hybrid;
+using Microsoft.Extensions.Diagnostics.HealthChecks;
 using Microsoft.Extensions.FileProviders;
 using Microsoft.OpenApi.Models;
 using Newtonsoft.Json.Converters;
@@ -53,6 +54,15 @@ namespace Vertex.Server
         public static async Task Main(string[] args)
         {
             ServerSettings settings = ServerSettings.FromEnvironment();
+
+            // 'VertexServer health' is the container's health check: it asks the running server and exits, without
+            // building a host of its own.
+            if (args is ["health"])
+            {
+                Environment.ExitCode = await HealthProbe.RunAsync(settings);
+                return;
+            }
+
             AssemblyName assembly = Assembly.GetExecutingAssembly().GetName();
 
             // Resolve appsettings.json and wwwroot next to the executable rather than the working directory, so a
@@ -213,6 +223,13 @@ namespace Vertex.Server
                         .AddPrometheusExporter());
             }
 
+            // Health for container orchestrators and load balancers (see HealthProbe). Postgres down is Unhealthy;
+            // Redis down is only Degraded, since the server keeps working without its cache. S3 isn't asked, so a probe
+            // every few seconds costs one 'SELECT 1' and one Redis PING. The timeouts keep the answer inside the probe's 4 s.
+            builder.Services.AddHealthChecks()
+                .AddCheck<PostgresDatabase>("postgres", HealthStatus.Unhealthy, timeout: TimeSpan.FromSeconds(3))
+                .AddCheck<CacheContext>("redis", HealthStatus.Degraded, timeout: TimeSpan.FromSeconds(2));
+
             // Background Services
             builder.Services.AddSingleton<ProcessMonitor>();
 
@@ -352,6 +369,7 @@ namespace Vertex.Server
             }
                 
             app.MapControllers();
+            app.MapHealthChecks(HealthProbe.Path).AllowAnonymous();
             await app.RunAsync();
         }
     }

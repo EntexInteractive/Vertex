@@ -27,4 +27,7 @@ FROM base AS final
 WORKDIR /app
 COPY --from=publish /app/publish .
 COPY LICENSE /app/LICENSE
+# Asks the running server for /healthz on its own port (HTTP/2 or HTTPS, whichever VX_HTTP_PORT serves); the image has
+# no curl. Unhealthy when Postgres is unreachable; Redis down is only degraded. The start period covers schema upgrades.
+HEALTHCHECK --interval=30s --timeout=5s --start-period=60s --retries=3 CMD ["dotnet", "VertexServer.dll", "health"]
 ENTRYPOINT ["dotnet", "VertexServer.dll"]
