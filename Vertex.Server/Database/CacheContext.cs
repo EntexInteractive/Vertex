@@ -288,7 +288,9 @@ namespace Vertex.Server.Database
         {
             try
             {
-                TimeSpan span = await (_redis?.GetDatabase().PingAsync() ?? Task.FromResult(TimeSpan.MinValue));
+                // PingAsync takes no token and waits out the client's own timeout while Redis is down; stop at the health
+                // check's timeout instead.
+                TimeSpan span = await (_redis?.GetDatabase().PingAsync() ?? Task.FromResult(TimeSpan.MinValue)).WaitAsync(cancellationToken);
                 return HealthCheckResult.Healthy(data: new Dictionary<string, object> { ["Latency"] = span.TotalMilliseconds });
             }
             catch (Exception ex)

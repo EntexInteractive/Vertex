@@ -4,7 +4,8 @@ ASP.NET Core server (assembly `VertexServer`) hosting REST controllers and gRPC 
 project-wide rules.
 
 - `ServerApp.cs` wires everything: settings, Serilog, Kestrel (h2c, or HTTP/1.1 + HTTP/2 when TLS is set), DI,
-  gRPC-Web, static files for the web UI, and controllers. Start here.
+  gRPC-Web, static files for the web UI, controllers and `/healthz` (Postgres and Redis checks). Start here.
+- `HealthProbe.cs`: `VertexServer health`, the image's HEALTHCHECK; asks `/healthz` on loopback over h2c or HTTPS.
 - `ServerSettings.cs` is the only place that reads configuration (`VX_*` environment variables). It validates every
   setting at startup and reports all errors at once. Add new settings here and document them in the wiki's `server/configuration.md`.
 - TLS: `VX_TLS_CERT` and `VX_TLS_KEY` are PEM files, or several separated by `;` and paired in order.

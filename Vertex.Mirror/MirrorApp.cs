@@ -25,6 +25,9 @@ namespace Vertex.Mirror
             // Configuration problems are reported by MirrorHost, which waits for config.yml to be fixed instead of exiting.
             MirrorRoot root = new(MirrorConfig.FindRoot(args));
 
+            // 'VertexMirror health' is the container's health check: it reads the running mirror's status and exits.
+            if (args.Length > 0 && args[0] == "health") return MirrorHealth.Check(root.Path);
+
             LoggerConfiguration logging = new LoggerConfiguration()
                 .MinimumLevel.Information()
                 .MinimumLevel.Override("Microsoft", LogEventLevel.Warning)
