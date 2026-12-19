@@ -54,6 +54,8 @@ namespace Vertex.Server.Events
     public sealed record MergePayload(Guid SourceBranchId, long SourceRevision, long? Revision, int Files, string[] Conflicts, bool Auto = false, Guid? SourceProjectId = null);
 
     /// <param name="Number">The shelf's number in the project.</param>
+    /// <param name="Message">The shelf's description, or null when it was made without one.</param>
+    /// <param name="Files">How many changed files it holds.</param>
     /// <param name="Owner">The user who made the shelf (for shelf.deleted, the event's user may be a project admin).</param>
     public sealed record ShelfPayload(long Number, string? Message, int Files, Guid Owner);
 
