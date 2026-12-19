@@ -44,6 +44,7 @@ export function CommandPalette({onClose}: {onClose: () => void}) {
             {id: 'go-files', desktop: true, group: 'Go to', label: 'Workspace: Files', icon: 'folder', run: () => navigate('/workspace/files')},
             {id: 'go-out-of-date', desktop: true, group: 'Go to', label: 'Workspace: Files out of date', icon: 'download', run: () => navigate('/workspace/files?filter=OutOfDate')},
             {id: 'go-locks', desktop: true, group: 'Go to', label: 'Workspace: Locked files', icon: 'lock', run: () => navigate('/workspace/files?filter=Locked')},
+            {id: 'go-stashes', desktop: true, group: 'Go to', label: 'Workspace: Stashes', icon: 'archive', run: () => navigate('/workspace/stashes')},
             {id: 'go-history', group: 'Go to', label: 'History', icon: 'history', run: () => navigate('/history')},
             {id: 'go-branches', group: 'Go to', label: 'Branches', icon: 'branch', run: () => navigate('/branches')},
             {id: 'go-users', group: 'Go to', label: 'Users', icon: 'users', run: () => navigate('/users/accounts'), hidden: !canManageUsers(permissions)},

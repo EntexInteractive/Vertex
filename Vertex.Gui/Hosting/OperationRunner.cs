@@ -12,9 +12,9 @@ namespace Vertex.Gui.Hosting
     public sealed record PhaseDto(string Name, PhaseUnit Unit, long Done, long Total, bool Started, long TransferredBytes);
 
     /// <summary>
-    /// A running submit, sync, revert, switch or clone.
+    /// A running submit, sync, revert, stash, unstash, switch or clone.
     /// </summary>
-    /// <param name="Kind"><c>submit</c>, <c>sync</c>, <c>revert</c>, <c>switch</c> or <c>clone</c>.</param>
+    /// <param name="Kind"><c>submit</c>, <c>sync</c>, <c>revert</c>, <c>stash</c>, <c>unstash</c>, <c>switch</c> or <c>clone</c>.</param>
     /// <param name="Title">What it does, e.g. "Submitting 12 files".</param>
     /// <param name="Step">The current step without measurable progress, e.g. "Scanning...", or null.</param>
     /// <param name="StartedAt">Unix milliseconds.</param>

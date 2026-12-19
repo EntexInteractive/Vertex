@@ -25,8 +25,17 @@ namespace Vertex.Gui.Controllers
 
     public sealed record SwitchRequest(Guid BranchId);
 
+    /// <param name="Paths">Files or folders to stash, workspace-relative, or null for every change.</param>
+    /// <param name="Message">A note to tell the stash apart, or null.</param>
+    public sealed record StashRequest(IReadOnlyList<string>? Paths, string? Message);
+
+    /// <param name="Id">The stash to restore, or null for the newest.</param>
+    /// <param name="Keep">Keep the stash afterwards (apply) instead of deleting it (pop).</param>
+    /// <param name="Force">Also restore files that changed here or on the server since, replacing what's there now.</param>
+    public sealed record UnstashRequest(int? Id, bool Keep, bool Force);
+
     /// <summary>
-    /// Long workspace operations: submit, sync, revert and switch. Each starts in the background and returns at
+    /// Long workspace operations: submit, sync, revert, stash and switch. Each starts in the background and returns at
     /// once; progress and the result arrive as <c>operation.progress</c> and <c>operation.done</c> events.
     /// </summary>
     [ApiController]
@@ -163,6 +172,54 @@ namespace Vertex.Gui.Controllers
         }
 
         /// <summary>
+        /// Puts local changes aside in <c>.vx/stashes</c> and restores the files, like <c>vx stash</c>. Their locks are released.
+        /// </summary>
+        [HttpPost("stash")]
+        public async Task<OperationDto> Stash(StashRequest request, CancellationToken cancellationToken)
+        {
+            await registry.RequiredAsync(cancellationToken);
+            PathFilter filter = request.Paths is { Count: > 0 } ? PathFilter.FromRelative(request.Paths) : PathFilter.All;
+            string? message = string.IsNullOrWhiteSpace(request.Message) ? null : request.Message.Trim();
+            return runner.Start("stash", "Stashing changes", async (linked, reporter, ct) =>
+            {
+                StashOutcome outcome = await WorkspaceStash.PushAsync(linked, registry.Connection(linked), filter, message, reporter, ct);
+                if (outcome.NothingToStash) return OperationResultDto.Refused("Nothing to stash: those files have no changes any more.");
+
+                List<string> warnings = WorkspacesController.Warnings(outcome.Locks).ToList();
+                if (outcome.Unreadable.Count > 0)
+                    warnings.Add($"{outcome.Unreadable.Count:N0} file(s) couldn't be read and were left as they are ({Names(outcome.Unreadable)}). Close the program using them and stash again.");
+                Workspaces.Stash stash = outcome.Stash!;
+                return OperationResultDto.Success($"Stashed {stash.Entries.Count:N0} file(s) as stash {stash.Id}.", warnings: warnings);
+            });
+        }
+
+        /// <summary>
+        /// Puts a stash's changes back, like <c>vx stash pop</c> (or <c>apply</c> with <see cref="UnstashRequest.Keep"/>).
+        /// Files that changed since stay in the stash and are listed as conflicts unless <see cref="UnstashRequest.Force"/>.
+        /// </summary>
+        [HttpPost("unstash")]
+        public async Task<OperationDto> Unstash(UnstashRequest request, CancellationToken cancellationToken)
+        {
+            LinkedWorkspace current = await registry.RequiredAsync(cancellationToken);
+            int id = WorkspaceStash.Get(current.Workspace, request.Id).Id;
+            return runner.Start("unstash", $"Restoring stash {id}", async (linked, reporter, ct) =>
+            {
+                UnstashOutcome outcome = await WorkspaceStash.PopAsync(linked, registry.Connection(linked), id, request.Keep, request.Force, reporter, ct);
+                List<string> warnings = WorkspacesController.Warnings(outcome.Locks).ToList();
+                List<string> conflicts = outcome.Conflicts.Select(e => e.Path).ToList();
+                if (conflicts.Count > 0)
+                {
+                    warnings.Add($"{conflicts.Count:N0} file(s) changed here or on the server since they were stashed and were left in stash {id} ({Names(conflicts)}). " +
+                                 "Restore it again with \"Replace newer files\" to put your stashed version back over them, or drop the stash to keep what's there now.");
+                }
+
+                if (outcome.Restored.Count == 0 && conflicts.Count > 0) return OperationResultDto.Refused(warnings[^1], warnings[..^1]);
+                string tail = outcome.Dropped ? " and deleted it" : request.Keep ? "; the stash is kept" : string.Empty;
+                return OperationResultDto.Success($"Restored {outcome.Restored.Count:N0} file(s) from stash {id}{tail}.", warnings: warnings);
+            });
+        }
+
+        /// <summary>
         /// Switches the workspace to another branch, like <c>vx switch</c>. Refused while there are local changes.
         /// </summary>
         [HttpPost("switch")]
@@ -185,7 +242,7 @@ namespace Vertex.Gui.Controllers
                 if (outcome.LocalChanges.Count > 0)
                 {
                     return OperationResultDto.Refused($"{outcome.LocalChanges.Count:N0} file(s) changed here ({Names(outcome.LocalChanges.Select(c => c.Path).ToList())}). " +
-                                                      "Submit or revert them before switching branches.");
+                                                      "Submit, stash or revert them before switching branches.");
                 }
 
                 SyncOutcome sync = outcome.Sync!;

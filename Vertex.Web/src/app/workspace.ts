@@ -47,7 +47,7 @@ export type WorkspaceState = {
     statusError: HostError | undefined
     scanning: boolean
 
-    /** The running submit, sync, revert, switch or clone. */
+    /** The running submit, sync, revert, stash, unstash, switch or clone. */
     operation: Operation | undefined
     /** The last operation's result until it's dismissed. */
     result: OperationDone | undefined
@@ -72,6 +72,10 @@ export type WorkspaceState = {
     /** Syncs to the latest revision; with `clean`, discards local changes first (like `vx sync -c`). */
     sync: (clean?: boolean) => Promise<void>
     revert: (paths: string[]) => Promise<void>
+    /** Puts changes aside in the workspace's local stashes (`vx stash`); null paths stash every change. */
+    stash: (paths: string[] | null, message: string | null) => Promise<void>
+    /** Puts a stash back: `keep` applies it instead of popping, `force` also replaces files changed since. */
+    unstash: (id: number, keep: boolean, force: boolean) => Promise<void>
     switchBranch: (branchId: string) => Promise<void>
     cancel: () => Promise<void>
     reveal: (path: string) => Promise<void>

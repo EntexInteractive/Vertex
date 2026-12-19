@@ -80,6 +80,18 @@ namespace Vertex.Gui.Controllers
 
     public sealed record UnlockRequest(IReadOnlyList<string> Paths);
 
+    /// <param name="PreviousPath">Where a moved file was.</param>
+    public sealed record StashEntryDto(string Path, ChangeKind Kind, string? PreviousPath, long Size);
+
+    /// <summary>
+    /// Local changes put aside in <c>.vx/stashes</c>, like <c>vx stash</c>. Only on this machine.
+    /// </summary>
+    /// <param name="Id">The stash's number, as <c>vx stash list</c> shows it.</param>
+    /// <param name="CreatedAt">Unix milliseconds.</param>
+    /// <param name="Branch">The branch it was stashed on, or null when not recorded.</param>
+    /// <param name="OtherBranch">Stashed on a branch other than the workspace's current one.</param>
+    public sealed record StashDto(int Id, string? Message, long CreatedAt, string? Branch, bool OtherBranch, IReadOnlyList<StashEntryDto> Entries);
+
     /// <param name="Name">For <c>.vxignore</c> templates, e.g. <c>unreal</c>.</param>
     public sealed record TemplateDto(string Name, string DisplayName);
 
@@ -371,6 +383,36 @@ namespace Vertex.Gui.Controllers
 
             registry.PublishChanged();
             return response;
+        }
+
+        /// <summary>
+        /// The open workspace's stashes, newest first.
+        /// </summary>
+        [HttpGet("current/stashes")]
+        public async Task<IReadOnlyList<StashDto>> Stashes(CancellationToken cancellationToken)
+        {
+            LinkedWorkspace linked = await registry.RequiredAsync(cancellationToken);
+            return WorkspaceStash.List(linked.Workspace)
+                .Select(s => new StashDto(s.Id, s.Message, s.CreatedAt, s.Branch, s.BranchId != linked.BranchId,
+                    s.Entries.OrderBy(e => e.Path, StringComparer.OrdinalIgnoreCase).Select(e => new StashEntryDto(e.Path, Kind(e.Type), e.PreviousPath, e.Size)).ToList()))
+                .ToList();
+        }
+
+        /// <summary>
+        /// Deletes a stash, like <c>vx stash drop</c>. Its changes are lost: the UI asks first.
+        /// </summary>
+        [HttpPost("current/stashes/{id:int}/drop")]
+        public async Task<IActionResult> DropStash(int id, CancellationToken cancellationToken)
+        {
+            // Exclusive so it can't race a pop that's moving the same stash's files.
+            await registry.ExclusiveAsync(linked =>
+            {
+                WorkspaceStash.Drop(linked.Workspace, WorkspaceStash.Get(linked.Workspace, id).Id);
+                return Task.FromResult(true);
+            }, cancellationToken);
+
+            registry.PublishChanged();
+            return NoContent();
         }
 
         /// <summary>

@@ -89,7 +89,7 @@ function GraphCanvas({graph, layout, selected, current, onSelect}: {
     const switchTo = (node: BranchNode) => {
         if (!own || node.id === own.branchId || operation) return
         const changes = status?.changes.length ?? 0
-        if (changes > 0) fail(`${plural(changes, 'file')} changed here. Submit or revert them before switching branches.`)
+        if (changes > 0) fail(`${plural(changes, 'file')} changed here. Submit, stash or revert them before switching branches.`)
         else void switchBranch(node.id)
     }
 
@@ -293,7 +293,7 @@ function BranchDetails({graph, branch}: {graph: BranchGraph; branch: BranchNode}
             )}
 
             {own && !isCurrent && changes > 0 && (
-                <Banner tone="warning">{plural(changes, 'file')} changed here. Submit or revert them before switching, so nothing is carried between branches.</Banner>
+                <Banner tone="warning">{plural(changes, 'file')} changed here. Submit, stash or revert them before switching, so nothing is carried between branches.</Banner>
             )}
             <div className="detail-actions">
                 {own && !isCurrent && (
