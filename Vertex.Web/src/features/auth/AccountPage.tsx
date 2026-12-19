@@ -3,6 +3,7 @@ import {useNavigate} from 'react-router'
 import {useSession} from '../../app/session'
 import vertexIcon from '../../assets/vertex-icon.svg'
 import {Icon} from '../../components/Icon'
+import {Banner} from '../../components/ui'
 import {call, hasDesktopHost, host, HostError, type HostSchemas} from '../../host/client'
 import {useHostQuery} from '../../host/useHost'
 import {loginBackground} from './loginBackground'
@@ -28,12 +29,13 @@ export function AccountPage() {
     // Logged in, but logging in to another server from the list.
     const [elsewhere, setElsewhere] = useState<string>()
     const showLogin = !session?.loggedIn || elsewhere !== undefined
+    const background = loginBackground()
 
     return (
-        <main className="login-screen" style={{'--login-background': `url("${loginBackground()}")`} as CSSProperties}>
+        <main className="login-screen" style={background ? {'--login-background': `url("${background}")`} as CSSProperties : undefined}>
             <section className="login-card">
                 <div className="login-logo">
-                    <img src={vertexIcon} alt="" width={30} height={30}/>
+                    <img src={vertexIcon} alt="" width={24} height={24}/>
                     <span>Vertex</span>
                 </div>
                 {!session ? null : showLogin
@@ -96,21 +98,21 @@ function LoginForm({initialServer, onCancel, onDone}: {initialServer: string; on
                 <p>{desktop ? 'The app and the vx command line share this login.' : 'Use the same username and password as vx login.'}</p>
             </div>
 
-            <form className="login-form" onSubmit={handleSubmit}>
+            <form className="form login-form" onSubmit={handleSubmit}>
                 {desktop ? (
                     <ServerPicker value={server} onPick={pick} onAdd={address => {
                         setServer(address)
                         usernameInput.current?.focus()
                     }}/>
                 ) : null}
-                <label className="login-field">
+                <label className="field login-field">
                     <span>Username</span>
                     <span className="login-input">
                         <Icon name="user" size={17}/>
                         <input ref={usernameInput} value={username} onChange={e => setUsername(e.target.value)} autoComplete="username" autoFocus required/>
                     </span>
                 </label>
-                <label className="login-field">
+                <label className="field login-field">
                     <span>Password</span>
                     <span className="login-input">
                         <Icon name="lock" size={17}/>
@@ -122,9 +124,9 @@ function LoginForm({initialServer, onCancel, onDone}: {initialServer: string; on
                         </button>
                     </span>
                 </label>
-                {error && <p className="login-error" role="alert"><Icon name="alert" size={15}/>{error}</p>}
-                <button className="login-submit" type="submit" disabled={busy}>{busy ? 'Logging in…' : 'Log in'}</button>
-                {onCancel && <button type="button" className="login-link" onClick={onCancel}>Cancel</button>}
+                {error && <Banner tone="error">{error}</Banner>}
+                <button className="button primary login-submit" type="submit" disabled={busy}>{busy ? 'Logging in…' : 'Log in'}</button>
+                {onCancel && <button type="button" className="button login-submit" onClick={onCancel}>Cancel</button>}
             </form>
             <p className="login-hint">No account yet? A server admin adds you with <code>vx user add</code>.</p>
         </>
@@ -183,7 +185,7 @@ function ServerPicker({value, onPick, onAdd}: {value: string; onPick: (server: S
     }
 
     return (
-        <div className="login-field" ref={root}>
+        <div className="field login-field" ref={root}>
             <span>Server</span>
             <button type="button" className={`login-input login-server ${open ? 'open' : ''}`} aria-expanded={open} onClick={() => setOpen(o => !o)}>
                 <Icon name="cloud" size={17}/>
@@ -195,6 +197,7 @@ function ServerPicker({value, onPick, onAdd}: {value: string; onPick: (server: S
             </button>
             {open && (
                 <div className="login-menu" role="listbox">
+                    {list.length > 0 && <div className="menu-label">Servers</div>}
                     {list.map(server => (
                         <div key={server.address} className={`login-menu-row ${sameServer(server.address, value) ? 'selected' : ''}`}>
                             <button type="button" role="option" aria-selected={sameServer(server.address, value)} onClick={() => {
@@ -222,7 +225,7 @@ function ServerPicker({value, onPick, onAdd}: {value: string; onPick: (server: S
                                            add()
                                        }
                                    }}/>
-                            <button type="button" className="login-menu-add-button" onClick={add} disabled={!address.trim()}>Add</button>
+                            <button type="button" className="button primary small" onClick={add} disabled={!address.trim()}>Add</button>
                         </div>
                     ) : (
                         <button type="button" className="login-menu-new" onClick={() => setAdding(true)}>
@@ -278,11 +281,11 @@ function SignedIn({onLoginElsewhere}: {onLoginElsewhere: (server: string) => voi
                 <h1>Welcome back, {session?.username}</h1>
                 <p>Logged in on {shortAddress(session?.server ?? '')}.{desktop ? ' The vx command line uses the same login.' : ''}</p>
             </div>
-            <div className="login-form">
+            <div className="form login-form">
                 {desktop && session && <ServerPicker value={session.server} onPick={pick} onAdd={onLoginElsewhere}/>}
-                {error && <p className="login-error" role="alert"><Icon name="alert" size={15}/>{error}</p>}
-                <button type="button" className="login-submit" onClick={() => navigate('/')}>Continue to Vertex</button>
-                <button type="button" className="login-secondary" onClick={logOut} disabled={busy}>
+                {error && <Banner tone="error">{error}</Banner>}
+                <button type="button" className="button primary login-submit" onClick={() => navigate('/')}>Continue to Vertex</button>
+                <button type="button" className="button login-submit" onClick={logOut} disabled={busy}>
                     <Icon name="logout" size={15}/>
                     {busy ? 'Logging out…' : 'Log out'}
                 </button>

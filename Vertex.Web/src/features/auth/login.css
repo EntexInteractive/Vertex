@@ -1,120 +1,93 @@
-/* Login and account: one card in the middle of the screen, over the background image from loginBackground(). */
+/* Login and account: one card in the middle of the screen, styled like the app's dialogs (panel surface, strong
+   border, large radius), over the background image from loginBackground(). Fields, buttons and banners are the
+   shared .field, .button and .banner; only what they lack (an icon inside a field, the server picker) is here. */
 .login-screen {
-  position: relative;
   min-height: 100vh;
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: var(--space-5);
+  gap: var(--space-4);
   padding: var(--space-6) var(--space-4);
   color: var(--color-text);
-  background: var(--login-background) center / cover no-repeat, var(--color-bg-deepest);
+  background:
+    radial-gradient(ellipse 70% 45% at 50% 0%, var(--color-accent-haze), transparent),
+    radial-gradient(circle, var(--color-border-subtle) 1px, transparent 1px) 0 0 / 20px 20px,
+    var(--color-bg-app);
 }
-.login-screen::before {
-  /* A light scrim, so any background image keeps the card readable. */
-  content: "";
-  position: absolute;
-  inset: 0;
-  background: radial-gradient(ellipse at center, transparent 30%, var(--color-scrim) 130%);
-  pointer-events: none;
+.login-screen[style] {
+  /* A custom image from loginBackground() replaces the app's background. */
+  background: var(--login-background) center / cover no-repeat, var(--color-bg-app);
 }
 
 .login-card {
-  position: relative;
-  width: min(100%, 480px);
-  padding: 44px 48px 36px;
-  border: 1px solid var(--color-edge-light);
-  border-radius: 20px;
-  background: color-mix(in srgb, var(--color-bg-panel) 86%, transparent);
-  box-shadow: 0 1px 0 var(--color-highlight) inset, 0 30px 80px var(--color-scrim);
-  backdrop-filter: blur(18px) saturate(1.2);
+  width: min(100%, 400px);
+  padding: var(--space-6);
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-lg);
+  background: var(--color-bg-panel);
+  box-shadow: var(--shadow-popover);
 }
 .login-logo {
   display: flex;
   align-items: center;
-  gap: 10px;
-  margin-bottom: 30px;
-  font-size: var(--text-lg);
+  gap: var(--space-2);
+  margin-bottom: var(--space-5);
+  font-size: var(--text-md);
   font-weight: 600;
-  letter-spacing: -0.2px;
 }
 
 .login-heading h1 {
-  margin: 0;
-  font-size: 32px;
+  font-size: var(--text-xl);
   font-weight: 600;
-  letter-spacing: -1px;
-  line-height: 1.15;
+  letter-spacing: -0.3px;
   overflow-wrap: anywhere;
 }
 .login-heading p {
-  margin: 8px 0 0;
+  margin-top: var(--space-1);
   color: var(--color-text-soft);
-  font-size: var(--text-md);
+  font-size: var(--text-sm);
   line-height: 1.5;
 }
 
 .login-form {
-  display: flex;
-  flex-direction: column;
-  gap: 18px;
-  margin-top: 28px;
+  margin-top: var(--space-5);
 }
 .login-field {
   position: relative;
-  display: flex;
-  flex-direction: column;
-  gap: 7px;
-}
-.login-field > span:first-child {
-  color: var(--color-text-soft);
-  font-size: var(--text-sm);
-  font-weight: 500;
 }
 
-/* The text boxes: icon, input and an optional button in one rounded field. */
+/* A .field input with an icon (and optionally a button) inside its box. */
 .login-input {
   width: 100%;
-  min-height: 48px;
+  height: 34px;
   display: flex;
   align-items: center;
-  gap: 10px;
-  padding: 0 14px;
+  gap: var(--space-2);
+  padding: 0 10px;
   border: 1px solid var(--color-border-strong);
-  border-radius: 12px;
+  border-radius: var(--radius);
   color: var(--color-text);
-  background: color-mix(in srgb, var(--color-bg-input) 85%, transparent);
-  font: inherit;
+  background: var(--color-bg-input);
+  font-size: var(--text-md);
   text-align: left;
-  transition: border-color 0.15s, box-shadow 0.15s;
 }
 .login-input > svg {
   flex: 0 0 auto;
   color: var(--color-text-muted);
 }
-.login-input:hover {
-  border-color: var(--color-text-muted);
-}
 .login-input:focus-within,
 .login-server.open {
   border-color: var(--color-accent);
-  box-shadow: 0 0 0 3px var(--color-accent-glow);
 }
-.login-input:focus-within > svg:first-child {
-  color: var(--color-accent-text);
-}
-.login-input input {
+.field .login-input input {
   min-width: 0;
+  height: 100%;
   flex: 1;
-  align-self: stretch;
   padding: 0;
   border: 0;
   outline: 0;
-  color: inherit;
   background: transparent;
-  font: inherit;
-  font-size: 14px;
 }
 /* Edge (and the desktop app's WebView2) adds its own reveal button; the field has one already. */
 .login-input input::-ms-reveal,
@@ -124,24 +97,34 @@
 .login-reveal {
   display: grid;
   place-items: center;
-  width: 32px;
-  height: 32px;
-  margin-right: -8px;
-  padding: 0;
-  border: 0;
-  border-radius: 8px;
+  width: 26px;
+  height: 26px;
+  margin-right: -6px;
+  border-radius: var(--radius-sm);
   color: var(--color-text-muted);
-  background: transparent;
-  cursor: pointer;
 }
 .login-reveal:hover {
   color: var(--color-text);
-  background: var(--row-hover);
+  background: var(--color-bg-hover);
 }
 
-/* The server picker: a field that opens the saved servers. */
+.login-submit {
+  width: 100%;
+  height: 34px;
+}
+.login-form > .login-submit:first-of-type {
+  margin-top: var(--space-1);
+}
+
+/* The server picker: a field that opens the saved servers, like the top bar's selectors. */
 .login-server {
-  cursor: pointer;
+  height: auto;
+  min-height: 34px;
+  padding-top: 5px;
+  padding-bottom: 5px;
+}
+.login-server:hover {
+  background: var(--color-bg-hover);
 }
 .login-server > svg:last-child {
   margin-left: auto;
@@ -154,7 +137,6 @@
   min-width: 0;
   display: flex;
   flex-direction: column;
-  gap: 1px;
 }
 .login-server-text b,
 .login-server-text small,
@@ -165,7 +147,6 @@
   text-overflow: ellipsis;
 }
 .login-server-text b {
-  font-size: 14px;
   font-weight: 500;
 }
 .login-server-text small,
@@ -175,24 +156,22 @@
 }
 .login-menu {
   position: absolute;
-  top: calc(100% + 6px);
-  left: 0;
+  z-index: 60;
+  top: calc(100% + 4px);
   right: 0;
-  z-index: 5;
-  display: flex;
-  flex-direction: column;
-  max-height: 320px;
-  overflow-y: auto;
+  left: 0;
+  max-height: 300px;
+  overflow: auto;
   padding: 6px;
   border: 1px solid var(--color-border-strong);
-  border-radius: 12px;
-  background: var(--color-bg-raised);
+  border-radius: var(--radius-lg);
+  background: var(--color-bg-panel);
   box-shadow: var(--shadow-popover);
 }
 .login-menu-row {
   display: flex;
   align-items: center;
-  border-radius: 8px;
+  border-radius: var(--radius-sm);
 }
 .login-menu-row:hover,
 .login-menu-row.selected {
@@ -203,17 +182,11 @@
   flex: 1;
   display: flex;
   flex-direction: column;
-  gap: 2px;
-  padding: 9px 10px;
-  border: 0;
-  color: var(--color-text);
-  background: transparent;
-  font: inherit;
+  padding: 6px 8px;
   text-align: left;
-  cursor: pointer;
 }
 .login-menu-row b {
-  font-size: var(--text-md);
+  font-size: var(--text-sm);
   font-weight: 500;
 }
 .login-menu-row.selected b {
@@ -222,15 +195,11 @@
 .login-menu-remove {
   display: grid;
   place-items: center;
-  width: 28px;
-  height: 28px;
-  margin-right: 6px;
-  padding: 0;
-  border: 0;
-  border-radius: 6px;
+  width: 24px;
+  height: 24px;
+  margin-right: 4px;
+  border-radius: var(--radius-sm);
   color: var(--color-text-muted);
-  background: transparent;
-  cursor: pointer;
   opacity: 0;
 }
 .login-menu-row:hover .login-menu-remove,
@@ -239,166 +208,67 @@
 }
 .login-menu-remove:hover {
   color: var(--color-red-text);
-  background: var(--color-red-surface);
 }
 .login-menu-new {
+  width: 100%;
+  min-height: 32px;
   display: flex;
   align-items: center;
-  gap: 8px;
-  margin-top: 4px;
-  padding: 10px;
-  border: 0;
-  border-top: 1px solid var(--color-divider);
-  border-radius: 0 0 8px 8px;
+  gap: var(--space-2);
+  margin-top: 6px;
+  padding: 0 8px;
+  border-top: 1px solid var(--color-border);
   color: var(--color-accent-text);
-  background: transparent;
-  font: inherit;
-  font-size: var(--text-md);
+  font-size: var(--text-sm);
   text-align: left;
-  cursor: pointer;
 }
 .login-menu-new:hover {
   color: var(--color-accent-text-bright);
 }
 .login-menu-add {
   display: flex;
+  align-items: center;
   gap: 6px;
-  margin-top: 4px;
-  padding: 8px 4px 4px;
-  border-top: 1px solid var(--color-divider);
+  margin-top: 6px;
+  padding-top: 6px;
+  border-top: 1px solid var(--color-border);
 }
 .login-menu-add input {
   min-width: 0;
+  height: 26px;
   flex: 1;
-  height: 36px;
-  padding: 0 10px;
+  padding: 0 8px;
   border: 1px solid var(--color-border-strong);
-  border-radius: 8px;
-  outline: 0;
+  border-radius: var(--radius);
   color: var(--color-text);
   background: var(--color-bg-input);
-  font: inherit;
-  font-size: var(--text-md);
+  font-size: var(--text-sm);
 }
 .login-menu-add input:focus {
   border-color: var(--color-accent);
 }
-.login-menu-add-button {
-  padding: 0 14px;
-  border: 0;
-  border-radius: 8px;
-  color: white;
-  background: var(--color-accent-deep);
-  font: inherit;
-  font-size: var(--text-md);
-  font-weight: 600;
-  cursor: pointer;
-}
-.login-menu-add-button:disabled {
-  opacity: 0.5;
-  cursor: default;
-}
 .login-menu-error {
-  margin: 6px 8px;
+  margin: 4px 8px;
   color: var(--color-red-text);
   font-size: var(--text-xs);
 }
 
-.login-error {
-  display: flex;
-  align-items: flex-start;
-  gap: 8px;
-  margin: 0;
-  padding: 10px 12px;
-  border: 1px solid color-mix(in srgb, var(--color-red) 55%, transparent);
-  border-radius: 10px;
-  color: var(--color-red-text);
-  background: var(--color-red-surface);
-  font-size: var(--text-sm);
-  line-height: 1.45;
-}
-.login-error > svg {
-  flex: 0 0 auto;
-  margin-top: 1px;
-}
-
-.login-submit {
-  height: 50px;
-  margin-top: 6px;
-  border: 0;
-  border-radius: 999px;
-  color: white;
-  background: linear-gradient(135deg, var(--color-accent), var(--color-accent-deep));
-  box-shadow: 0 10px 28px var(--color-accent-glow);
-  font: inherit;
-  font-size: var(--text-lg);
-  font-weight: 600;
-  cursor: pointer;
-  transition: filter 0.15s, transform 0.15s;
-}
-.login-submit:hover:not(:disabled) {
-  filter: brightness(1.1);
-}
-.login-submit:active:not(:disabled) {
-  transform: translateY(1px);
-}
-.login-submit:disabled {
-  opacity: 0.65;
-  cursor: progress;
-}
-.login-secondary {
-  height: 44px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 8px;
-  border: 1px solid var(--color-border-strong);
-  border-radius: 999px;
-  color: var(--color-text-soft);
-  background: transparent;
-  font: inherit;
-  font-size: var(--text-md);
-  cursor: pointer;
-}
-.login-secondary:hover:not(:disabled) {
-  color: var(--color-text);
-  border-color: var(--color-text-muted);
-}
-.login-link {
-  align-self: center;
-  padding: 4px 8px;
-  border: 0;
-  color: var(--color-text-soft);
-  background: transparent;
-  font: inherit;
-  font-size: var(--text-sm);
-  cursor: pointer;
-}
-.login-link:hover {
-  color: var(--color-text);
-}
-
 .login-hint {
-  margin: 24px 0 0;
+  margin-top: var(--space-4);
   color: var(--color-text-muted);
-  font-size: var(--text-sm);
+  font-size: var(--text-xs);
   text-align: center;
 }
 .login-hint code {
   color: var(--color-text-soft);
 }
 .login-footnote {
-  position: relative;
-  color: color-mix(in srgb, var(--color-text) 70%, transparent);
+  color: var(--color-text-muted);
   font-size: var(--text-xs);
-  letter-spacing: 0.4px;
 }
 
-@media (max-width: 520px) {
+@media (max-width: 440px) {
   .login-card {
-    padding: 32px 24px 28px;
-  }
-  .login-heading h1 {
-    font-size: 26px;
+    padding: var(--space-5);
   }
 }
