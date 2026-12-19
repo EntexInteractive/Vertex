@@ -1,6 +1,7 @@
 ﻿// Copyright 2026 Entex Interactive
 
 using System.IO.Enumeration;
+using Vertex.Core.Net.Interfaces;
 using Vertex.Workspaces;
 
 namespace Vertex.Workspaces.IO
@@ -57,7 +58,8 @@ namespace Vertex.Workspaces.IO
                 (ref FileSystemEntry entry) => new WorkingFile(ToRelativePath(prefix, entry.ToFullPath()), entry.Length, entry.LastWriteTimeUtc.UtcTicks),
                 options)
             {
-                ShouldIncludePredicate = (ref FileSystemEntry entry) => !entry.IsDirectory,
+                // A download in progress (or interrupted, kept to resume from) is never part of the workspace.
+                ShouldIncludePredicate = (ref FileSystemEntry entry) => !entry.IsDirectory && !entry.FileName.EndsWith(FilesInterface.TemporarySuffix, StringComparison.OrdinalIgnoreCase),
                 ShouldRecursePredicate = (ref FileSystemEntry entry) =>
                 {
                     if ((entry.Attributes & FileAttributes.ReparsePoint) != 0) return false;
@@ -65,6 +67,15 @@ namespace Vertex.Workspaces.IO
                     return !ignore.IsIgnored(ToRelativePath(prefix, entry.ToFullPath()), isDirectory: true);
                 }
             };
+        }
+
+        /// <summary>
+        /// True for a download in progress or kept to resume from (<see cref="FilesInterface.TemporarySuffix"/>),
+        /// which the workspace never treats as a file.
+        /// </summary>
+        public static bool IsTemporaryDownload(string path)
+        {
+            return path.EndsWith(FilesInterface.TemporarySuffix, StringComparison.OrdinalIgnoreCase);
         }
 
         /// <summary>
