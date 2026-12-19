@@ -1081,9 +1081,15 @@ export interface components {
             /** Format: uuid */
             id: string;
             name: string;
-            /** Format: uuid */
+            /**
+             * Format: uuid
+             * @description The branch this one was created from, or null for the project's first branch.
+             */
             parentId: null | string;
-            /** Format: uuid */
+            /**
+             * Format: uuid
+             * @description The branch this one merges into by default, or null.
+             */
             mergeTo: null | string;
         };
         BranchFlowDto: {
@@ -1091,11 +1097,20 @@ export interface components {
             sourceId: string;
             /** Format: uuid */
             targetId: string;
-            /** Format: int64 */
+            /**
+             * Format: int64
+             * @description The source revision last merged into the target, or null before any merge.
+             */
             lastMergedRevision: null | number;
-            /** Format: int32 */
+            /**
+             * Format: int32
+             * @description The source's revisions the target hasn't taken yet.
+             */
             pending: number;
+            /** @description What merging the source into the target would do now. */
+            state: components["schemas"]["VMergeState"];
         };
+        /** @description How a project's branches relate, for the Branches section's graph. */
         BranchGraphDto: {
             branches: components["schemas"]["BranchNodeDto"][];
             flows: components["schemas"]["BranchFlowDto"][];
@@ -1108,13 +1123,22 @@ export interface components {
             name: string;
             /** Format: uuid */
             parentId: null | string;
-            /** Format: int64 */
+            /**
+             * Format: int64
+             * @description The parent's revision the branch was made at, 0 without a parent.
+             */
             baseRevision: number;
             /** Format: uuid */
             mergeTo: null | string;
-            /** Format: int64 */
+            /**
+             * Format: int64
+             * @description When it was made, in Unix milliseconds.
+             */
             createdAt: number;
-            /** Format: int64 */
+            /**
+             * Format: int64
+             * @description Its latest revision.
+             */
             head: number;
         };
         ChangeDto: {
@@ -1188,6 +1212,7 @@ export interface components {
             sameUser: boolean;
         };
         LoginRequestDto: {
+            /** @description The desktop app's server to log in to, which becomes the default like `vx config server` (null keeps it). The browser ignores it. */
             server: null | string;
             username: string;
             password: string;
@@ -1195,14 +1220,20 @@ export interface components {
         MergeRecordDto: {
             /** Format: uuid */
             sourceBranchId: string;
-            /** Format: uuid */
+            /**
+             * Format: uuid
+             * @description The source's project: another one for a merge with an upstream.
+             */
             sourceProjectId: string;
             sourceBranch: string;
             /** Format: uuid */
             targetBranchId: string;
             /** Format: int64 */
             sourceRevision: number;
-            /** Format: int64 */
+            /**
+             * Format: int64
+             * @description The revision the merge wrote on the target, or null when it had everything.
+             */
             targetRevision: null | number;
             username: string;
             /** Format: int64 */
@@ -1264,27 +1295,43 @@ export interface components {
             paths: string[];
         };
         RevisionDto: {
-            /** Format: int64 */
+            /**
+             * Format: int64
+             * @description The revision number, shown as `#1234`.
+             */
             number: number;
             message: string;
             username: string;
             displayName: null | string;
-            /** Format: int64 */
+            /**
+             * Format: int64
+             * @description When it was submitted, in Unix milliseconds.
+             */
             createdAt: number;
-            /** Format: int32 */
+            /**
+             * Format: int32
+             * @description How many files it changed.
+             */
             files: number;
         };
         RevisionFileDto: {
             path: string;
+            /** @description True when the revision deleted the file. */
             deleted: boolean;
         };
         /** @enum {unknown} */
         ServerFileState: "Current" | "Newer" | "Deleted" | "New";
+        /** @description The server the web UI talks to and who is logged in there. */
         SessionDto: {
+            /** @description The server address: `vx config server` or the default in the desktop app, the page's own in the browser. */
             server: string;
+            /** @description Where Server came from: `vx config`, `built-in default` or `this site`. */
             serverSource: string;
+            /** @description The logged-in user, or null when not logged in. */
             username: null | string;
+            /** @description True when logged in to Server. */
             loggedIn: boolean;
+            /** @description The CLI command that logs in, for hints. */
             loginCommand: string;
         };
         StatusDto: {
@@ -1332,7 +1379,10 @@ export interface components {
             refused: string[];
         };
         UpstreamLinkDto: {
-            /** Format: uuid */
+            /**
+             * Format: uuid
+             * @description The downstream branch, in this project.
+             */
             branchId: string;
             /** Format: uuid */
             upstreamProjectId: string;
@@ -1341,13 +1391,28 @@ export interface components {
             upstreamBranchId: string;
             upstreamBranch: string;
             readOnly: boolean;
-            /** Format: int64 */
+            /**
+             * Format: int64
+             * @description The upstream revision the branch took in last, or null before the first merge.
+             */
             takenRevision: null | number;
             /** Format: int64 */
             upstreamHead: number;
-            /** Format: int32 */
+            /**
+             * Format: int32
+             * @description Upstream revisions it hasn't taken in.
+             */
             behind: number;
+            /** @description What taking the upstream's new revisions in would do now. */
+            pullState: components["schemas"]["VMergeState"];
+            /** @description What sending the branch's changes up to the upstream would do now. */
+            pushState: components["schemas"]["VMergeState"];
         };
+        /**
+         * @description What a merge from one branch into another would do if it ran now, worked out without writing anything.
+         * @enum {unknown}
+         */
+        VMergeState: "Unknown" | "UpToDate" | "Ready" | "Conflicts" | "Behind";
         WorkspaceDto: {
             root: string;
             name: string;

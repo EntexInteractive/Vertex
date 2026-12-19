@@ -8,7 +8,7 @@ import {Icon} from '../../components/Icon'
 import {SplitPane} from '../../components/SplitPane'
 import {Banner, DetailTabs, DiffPlaceholder, PaneHeader} from '../../components/ui'
 import {VirtualList} from '../../components/VirtualList'
-import {call, hasDesktopHost, host, HostError, type HostSchemas} from '../../host/client'
+import {call, host, HostError, type HostSchemas} from '../../host/client'
 import {useHostEvents, useHostQuery} from '../../host/useHost'
 import {fileName, folderOf, formatDateTime, formatRelativeTime, formatRevision, plural} from '../../lib/format'
 
@@ -144,8 +144,6 @@ export function HistoryPage() {
             setSelection({number: row.revision.number})
         }
     }
-
-    if (!hasDesktopHost()) return <EmptyState icon="history" title="History is in the desktop app">Open Vertex Desktop to browse revisions.</EmptyState>
 
     const list = (
         <div className="history-pane">

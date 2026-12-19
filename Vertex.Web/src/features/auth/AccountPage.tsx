@@ -4,7 +4,10 @@ import {useSession} from '../../app/session'
 import {Icon} from '../../components/Icon'
 import {call, hasDesktopHost, host, HostError} from '../../host/client'
 
-/** Log in (the same login as `vx login`), or, when logged in, see who you are and log out. */
+/**
+ * Log in, or, when logged in, see who you are and log out. In the desktop app it's the same login as `vx login`, on
+ * any server; in the browser it's a login to the server that served the page, kept in a cookie.
+ */
 export function AccountPage() {
     const {session} = useSession()
 
@@ -52,7 +55,7 @@ export function AccountPage() {
                 <div className="login-form-wrap">
                     {session?.loggedIn ? <SignedIn/> : <LoginForm/>}
                 </div>
-                <footer>Vertex Desktop</footer>
+                <footer>{hasDesktopHost() ? 'Vertex Desktop' : 'Vertex'}</footer>
             </section>
         </main>
     )
@@ -67,13 +70,14 @@ function LoginForm() {
     const [showPassword, setShowPassword] = useState(false)
     const [busy, setBusy] = useState(false)
     const [error, setError] = useState<string>()
+    const desktop = hasDesktopHost()
 
     const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
         event.preventDefault()
         setBusy(true)
         setError(undefined)
         try {
-            const next = await call(host.POST('/api/session/login', {body: {server, username, password}}))
+            const next = await call(host.POST('/api/session/login', {body: {server: desktop ? server : null, username, password}}))
             setSession(next)
             navigate('/')
         } catch (e) {
@@ -83,32 +87,24 @@ function LoginForm() {
         }
     }
 
-    if (!hasDesktopHost()) {
-        return (
-            <div className="login-heading">
-                <span className="login-mobile-mark">V</span>
-                <h2>Open Vertex Desktop</h2>
-                <p>Logging in from the browser isn't available yet. Use the Vertex desktop app or run 'vx login'.</p>
-            </div>
-        )
-    }
-
     return (
         <>
             <div className="login-heading">
                 <span className="login-mobile-mark">V</span>
                 <h2>Log in</h2>
-                <p>The app and the vx command line share this login.</p>
+                <p>{desktop ? 'The app and the vx command line share this login.' : 'Use the same username and password as vx login.'}</p>
             </div>
 
             <form onSubmit={handleSubmit}>
-                <label>
-                    <span>Server</span>
-                    <div className="login-input">
-                        <Icon name="cloud" size={16}/>
-                        <input value={server} onChange={e => setServer(e.target.value)} placeholder="https://vertex.example.com" required/>
-                    </div>
-                </label>
+                {desktop && (
+                    <label>
+                        <span>Server</span>
+                        <div className="login-input">
+                            <Icon name="cloud" size={16}/>
+                            <input value={server} onChange={e => setServer(e.target.value)} placeholder="https://vertex.example.com" required/>
+                        </div>
+                    </label>
+                )}
                 <label>
                     <span>Username</span>
                     <div className="login-input">
@@ -165,7 +161,7 @@ function SignedIn() {
             <div className="login-heading">
                 <span className="login-mobile-mark">V</span>
                 <h2>Logged in as {session?.username}</h2>
-                <p>On {session?.server}. The vx command line uses the same login.</p>
+                <p>On {session?.server}.{hasDesktopHost() ? ' The vx command line uses the same login.' : ''}</p>
             </div>
             <button type="button" className="login-submit" onClick={() => navigate('/')}>
                 Continue to Vertex <Icon name="chevron" size={15}/>

@@ -6,7 +6,7 @@ export type Project = HostSchemas['ProjectDto']
 export type Branch = HostSchemas['BranchDto']
 
 export type SessionState = {
-    /** Who is logged in where. Undefined until the first answer, and always outside the desktop app. */
+    /** Who is logged in where. Undefined until the first answer. */
     session: Session | undefined
     /** Why the session, projects or branches couldn't be loaded, if they couldn't. */
     error: HostError | undefined

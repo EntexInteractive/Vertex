@@ -1,5 +1,10 @@
-// The typed client for the desktop app's local API (Vertex.Gui). Types come from host-api.d.ts, which
-// `npm run gen:host` generates from host-api.json, which building Vertex.Gui writes. Don't edit either by hand.
+// The typed client for the web UI's API. Types come from host-api.d.ts, which `npm run gen:host` generates from
+// host-api.json, which building Vertex.Gui writes. Don't edit either by hand.
+//
+// Two hosts answer it with the same routes: the desktop app's local API (Vertex.Gui), authenticated by the per-launch
+// token, and in the browser the Vertex server that served the page (Vertex.Server/Web), authenticated by its login
+// cookie. The server answers everything that doesn't need a local workspace; check hasDesktopHost() before calling the
+// workspace and operation routes.
 import createClient from 'openapi-fetch'
 import type {components, paths} from './host-api'
 
@@ -7,6 +12,8 @@ export type HostSchemas = components['schemas']
 
 const TOKEN_HEADER = 'X-Vertex-Token'
 const TOKEN_KEY = 'vertex.hostToken'
+/** Sent to the server on every call from the browser: the server only accepts its login cookie with it. */
+const CLIENT_HEADER = 'X-Vertex-Client'
 
 /** The per-launch token the window passed in `#token=…`, kept for reloads, or null outside the desktop app. */
 const token: string | null = readToken()
@@ -39,7 +46,10 @@ function readToken(): string | null {
     }
 }
 
-/** True inside the Vertex desktop app. The same build also runs in the browser from Vertex.Server, where it's false. */
+/**
+ * True inside the Vertex desktop app. The same build also runs in the browser from Vertex.Server, where it's false and
+ * everything but the local workspace (the Workspace section, sync, submit, switch, clone) still works.
+ */
 export function hasDesktopHost(): boolean {
     return token !== null
 }
@@ -60,13 +70,19 @@ export const host = createClient<paths>({baseUrl: ''})
 
 host.use({
     onRequest({request}) {
-        if (token === null) {
-            throw new HostError('This needs the Vertex desktop app.', 0)
-        }
-        request.headers.set(TOKEN_HEADER, token)
+        if (token === null) request.headers.set(CLIENT_HEADER, 'web')
+        else request.headers.set(TOKEN_HEADER, token)
         return request
     },
 })
+
+const notLoggedIn = new Set<() => void>()
+
+/** Calls `listener` whenever the server answers 401 (the login ended or was revoked). Returns the unsubscribe. */
+export function onNotLoggedIn(listener: () => void): () => void {
+    notLoggedIn.add(listener)
+    return () => notLoggedIn.delete(listener)
+}
 
 type FetchResult<T> = {data?: T; error?: unknown; response: Response}
 
@@ -81,12 +97,21 @@ export async function call<T>(request: Promise<FetchResult<T>>): Promise<T> {
         result = await request
     } catch (error) {
         if (error instanceof HostError || (error instanceof DOMException && error.name === 'AbortError')) throw error
-        throw new HostError('The Vertex desktop app is not responding. Restart it and try again.', 0)
+        throw new HostError(hasDesktopHost()
+            ? 'The Vertex desktop app is not responding. Restart it and try again.'
+            : "Can't reach the Vertex server. Check your connection and reload the page.", 0)
     }
 
     if (!result.response.ok) {
-        const problem = result.error as {title?: string; detail?: string} | undefined
-        throw new HostError(problem?.detail ?? problem?.title ?? `The desktop app returned ${result.response.status}.`, result.response.status)
+        const status = result.response.status
+        const problem = typeof result.error === 'object' ? result.error as {title?: string; detail?: string} | null : undefined
+        const text = typeof result.error === 'string' && result.error.length > 0 ? result.error : undefined
+        // In the browser, a 401 from anything but logging in means the login cookie ended or was revoked.
+        if (status === 401 && !hasDesktopHost() && !new URL(result.response.url).pathname.endsWith('/api/session/login')) {
+            notLoggedIn.forEach(listener => listener())
+            throw new HostError('Your login has ended. Log in again.', status)
+        }
+        throw new HostError(problem?.detail ?? problem?.title ?? text ?? `The ${hasDesktopHost() ? 'desktop app' : 'server'} returned ${status}.`, status)
     }
     return result.data as T
 }

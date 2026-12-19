@@ -6,19 +6,22 @@ import {EmptyState} from '../../components/EmptyState'
 import {Icon} from '../../components/Icon'
 import {SplitPane} from '../../components/SplitPane'
 import {Banner, DetailTabs, PaneHeader} from '../../components/ui'
-import {call, hasDesktopHost, host} from '../../host/client'
+import {call, host} from '../../host/client'
 import {useHostEvents, useHostQuery} from '../../host/useHost'
 import {formatDateTime, formatRelativeTime, formatRevision, plural} from '../../lib/format'
-import {type BranchFlow, type BranchGraph, type BranchNode, type Edge, layoutGraph, NODE_HEIGHT, NODE_WIDTH, type PlacedNode} from './graphLayout'
+import {type Arrow, type BranchFlow, type BranchGraph, type BranchNode, type Edge, layoutGraph, type MergeState, NODE_HEIGHT, NODE_WIDTH, type PlacedNode} from './graphLayout'
 
 /**
  * How the project's branches relate, like Perforce's stream graph: each branch under the one it was made from,
- * automatic merge targets, upstreams from other projects, and on every line how many revisions wait to be merged
- * each way. Select a branch for its details and merges; switching is one click.
+ * automatic merge targets and upstreams from other projects, with two arrows between every related pair, one each way.
+ * An arrow is green when that merge would go through, red when it would conflict, grey when there's nothing to merge;
+ * dashed when it runs by itself after every revision. Select a branch for its details and merges; in the desktop app,
+ * double-click switches the workspace to it.
  */
 export function BranchesPage() {
     const {project} = useSession()
     const shown = useShownBranch()
+    const own = useProjectWorkspace()
     const [reload, setReload] = useState(0)
     const [selected, setSelected] = useState<string>()
 
@@ -37,8 +40,6 @@ export function BranchesPage() {
 
     const layout = useMemo(() => (graph.data ? layoutGraph(graph.data) : undefined), [graph.data])
 
-    if (!hasDesktopHost()) return <EmptyState icon="branch" title="Branches are in the desktop app">Open Vertex Desktop to see how the project's branches relate.</EmptyState>
-
     const branch = graph.data?.branches.find(b => b.id === (selected ?? shown?.id)) ?? graph.data?.branches[0]
 
     const list = (
@@ -55,7 +56,7 @@ export function BranchesPage() {
                 ) : !layout ? (
                     graph.error ? null : <EmptyState icon="clock" title="Loading branches…"/>
                 ) : (
-                    <GraphCanvas graph={graph.data!} layout={layout} selected={branch?.id} current={shown?.id} onSelect={setSelected}/>
+                    <GraphCanvas graph={graph.data!} layout={layout} selected={branch?.id} current={own?.branchId} onSelect={setSelected}/>
                 )}
             </div>
             {layout && <GraphLegend/>}
@@ -92,20 +93,33 @@ function GraphCanvas({graph, layout, selected, current, onSelect}: {
         else void switchBranch(node.id)
     }
 
+    const name = (key: string) => graph.branches.find(b => b.id === key)?.name
+        ?? graph.upstreams.find(u => `up:${u.upstreamBranchId}` === key)?.upstreamProject
+        ?? 'another branch'
+
     return (
         <div className="branch-graph" style={{width: layout.width, height: layout.height}}>
-            <svg width={layout.width} height={layout.height} aria-hidden="true">
+            <svg width={layout.width} height={layout.height}>
                 <defs>
-                    <marker id="graph-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
-                        <path d="M 0 0 L 10 5 L 0 10 z" className="graph-arrowhead"/>
-                    </marker>
+                    {(['ready', 'conflicts', 'idle'] as const).map(tone => (
+                        <marker key={tone} id={`graph-arrow-${tone}`} viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" markerUnits="userSpaceOnUse"
+                                orient="auto-start-reverse">
+                            <path d="M 0 0 L 10 5 L 0 10 z" className={`graph-arrowhead ${tone}`}/>
+                        </marker>
+                    ))}
                 </defs>
-                {layout.edges.map(edge => (
-                    <path key={edge.key} d={edge.path} className={`graph-edge ${edge.kind} ${touches(edge) ? 'lit' : ''}`}
-                          markerEnd={edge.kind === 'mergeTo' || edge.kind === 'upstream' ? 'url(#graph-arrow)' : undefined}/>
-                ))}
+                {layout.edges.flatMap(edge => [edge.forward, edge.back].map(arrow => (
+                    <g key={arrow.key} className={`graph-arrow ${toneOf(arrow.state)} ${arrow.auto ? 'auto' : ''} ${edge.kind === 'upstream' ? 'upstream' : ''} ${touches(edge) ? 'lit' : ''}`}>
+                        <path d={arrow.path} className="graph-arrow-line" markerEnd={`url(#graph-arrow-${toneOf(arrow.state)})`}/>
+                        <path d={arrow.path} className="graph-arrow-hit">
+                            <title>{describeArrow(arrow, name(arrow.from), name(arrow.to))}</title>
+                        </path>
+                    </g>
+                )))}
             </svg>
-            {layout.edges.map(edge => <EdgeLabels key={edge.key} edge={edge} lit={touches(edge)}/>)}
+            {layout.edges.flatMap(edge => [edge.forward, edge.back].map(arrow => (
+                <ArrowPill key={arrow.key} arrow={arrow} lit={touches(edge)} title={describeArrow(arrow, name(arrow.from), name(arrow.to))}/>
+            )))}
             {layout.nodes.map(node => node.branch
                 ? <BranchNodeView key={node.key} node={node} branch={node.branch} graph={graph} active={node.key === selected} current={node.key === current}
                                   onSelect={() => onSelect(node.key)} onSwitch={() => switchTo(node.branch!)}/>
@@ -114,24 +128,42 @@ function GraphCanvas({graph, layout, selected, current, onSelect}: {
     )
 }
 
-function EdgeLabels({edge, lit}: {edge: Edge; lit: boolean}) {
-    const pills: {key: string; icon?: 'up' | 'down'; text: string; title: string; tone: string}[] = []
-    if (edge.kind === 'parent') {
-        if (edge.down && edge.down.pending > 0) pills.push({key: 'down', icon: 'down', text: String(edge.down.pending), title: `${plural(edge.down.pending, 'revision')} on the parent not merged into this branch yet`, tone: 'pending'})
-        if (edge.up && edge.up.pending > 0) pills.push({key: 'up', icon: 'up', text: String(edge.up.pending), title: `${plural(edge.up.pending, 'revision')} on this branch not merged into its parent yet`, tone: 'pending'})
-        if (edge.auto) pills.push({key: 'auto', icon: 'up', text: 'auto', title: 'Every revision on this branch is merged into its parent automatically', tone: 'auto'})
-    } else if (edge.kind === 'mergeTo') {
-        pills.push({key: 'auto', text: edge.up && edge.up.pending > 0 ? `auto · ${edge.up.pending} waiting` : 'auto', title: 'Every revision is merged into this branch automatically', tone: 'auto'})
-    }
+type Tone = 'ready' | 'conflicts' | 'idle'
 
+/** Green for a merge that would go through, red for one that would conflict, grey for nothing to do (or not known). */
+function toneOf(state: MergeState): Tone {
+    return state === 'Ready' ? 'ready' : state === 'Conflicts' ? 'conflicts' : 'idle'
+}
+
+function describeState(state: MergeState, pending: number | undefined): string {
+    const waiting = pending ? `${plural(pending, 'revision')} waiting` : undefined
+    switch (state) {
+        case 'Ready':
+            return `${waiting ?? 'Changes waiting'}, ready to merge`
+        case 'Conflicts':
+            return `${waiting ?? 'Changes waiting'}, with conflicts: files changed on both branches`
+        case 'UpToDate':
+            return 'Up to date: nothing to merge'
+        case 'Behind':
+            return 'Take in the upstream first: a branch can only send changes up once it has the upstream\'s latest'
+        default:
+            return waiting ? `${waiting}; not checked for conflicts` : 'Not checked'
+    }
+}
+
+function describeArrow(arrow: Arrow, from: string, to: string): string {
+    return `${from} → ${to}\n${describeState(arrow.state, arrow.pending)}\n${arrow.auto ? 'Merges automatically after every revision' : 'Merged by hand with vx merge'}`
+}
+
+/** The count on an arrow with something waiting, in the arrow's color. */
+function ArrowPill({arrow, lit, title}: {arrow: Arrow; lit: boolean; title: string}) {
+    const tone = toneOf(arrow.state)
+    if (tone === 'idle' && !arrow.pending) return null
+    const text = arrow.pending ? String(arrow.pending) : tone === 'conflicts' ? '!' : '•'
     return (
-        <>
-            {pills.length > 0 && (
-                <div className={`edge-pills ${lit ? 'lit' : ''}`} style={{left: edge.label.x, top: edge.label.y}}>
-                    {pills.map(p => <span key={p.key} className={`edge-pill ${p.tone}`} title={p.title}>{p.icon && <Icon name={p.icon} size={10}/>}{p.text}</span>)}
-                </div>
-            )}
-        </>
+        <div className={`edge-pills ${lit ? 'lit' : ''}`} style={{left: arrow.label.x, top: arrow.label.y}}>
+            <span className={`edge-pill ${tone}`} title={title}>{text}</span>
+        </div>
     )
 }
 
@@ -147,7 +179,7 @@ function BranchNodeView({node, branch, graph, active, current, onSelect, onSwitc
     const parent = graph.branches.find(b => b.id === branch.parentId)
     const waiting = graph.flows.filter(f => f.targetId === branch.id).reduce((sum, f) => sum + f.pending, 0)
     return (
-        <button type="button" className={`graph-node ${active ? 'active' : ''} ${current ? 'current' : ''}`}
+        <button type="button" className={`graph-node project ${active ? 'active' : ''} ${current ? 'current' : ''}`}
                 style={{left: node.x, top: node.y, width: NODE_WIDTH, height: NODE_HEIGHT}} onClick={onSelect} onDoubleClick={onSwitch}
                 title={`${branch.name}\n${parent ? `Made from ${parent.name} at ${formatRevision(branch.baseRevision)}` : 'Started empty'}${current ? '\nYour workspace is on this branch' : ''}`}>
             <span className="graph-node-name">
@@ -184,10 +216,13 @@ function UpstreamNodeView({node}: {node: PlacedNode}) {
 function GraphLegend() {
     return (
         <div className="graph-legend">
-            <span><i className="legend-line parent"/>made from</span>
-            <span><i className="legend-line auto"/>merges automatically</span>
-            <span><i className="legend-line upstream"/>upstream project</span>
-            <span><span className="edge-pill pending"><Icon name="down" size={10}/>3</span> revisions waiting to merge</span>
+            <span><i className="legend-node project"/>project branch</span>
+            <span><i className="legend-node upstream"/>upstream branch</span>
+            <span><i className="legend-line ready"/>ready to merge</span>
+            <span><i className="legend-line conflicts"/>conflicts</span>
+            <span><i className="legend-line idle"/>up to date</span>
+            <span><i className="legend-line idle"/>manual</span>
+            <span><i className="legend-line idle auto"/>automatic</span>
         </div>
     )
 }
@@ -237,6 +272,9 @@ function BranchDetails({graph, branch}: {graph: BranchGraph; branch: BranchNode}
                             {u.takenRevision != null ? `· took in ${formatRevision(u.takenRevision)}` : '· nothing taken in yet'}
                             {u.behind > 0 ? ` · ${plural(u.behind, 'revision')} behind` : ' · up to date'}
                             {u.readOnly ? ' · read-only here' : ''}
+                            {u.pullState === 'Conflicts' && ' · taking it in would conflict'}
+                            {u.pushState === 'Ready' && ' · changes ready to send up'}
+                            {u.pushState === 'Conflicts' && ' · sending changes up would conflict'}
                         </span>
                     </FactPair>
                 ))}
@@ -247,8 +285,10 @@ function BranchDetails({graph, branch}: {graph: BranchGraph; branch: BranchNode}
                 <p className="muted">Nothing: this branch and the branches it's related to are in step.</p>
             ) : (
                 <ul className="flow-list">
-                    {incoming.map(f => <FlowItem key={`in-${f.sourceId}`} flow={f} text={<>{plural(f.pending, 'revision')} from <b>{name(f.sourceId)}</b> not merged in</>} direction="in"/>)}
-                    {outgoing.map(f => <FlowItem key={`out-${f.targetId}`} flow={f} text={<>{plural(f.pending, 'revision')} not merged into <b>{name(f.targetId)}</b></>} direction="out"/>)}
+                    {incoming.map(f => <FlowItem key={`in-${f.sourceId}`} flow={f} text={<>{plural(f.pending, 'revision')} from <b>{name(f.sourceId)}</b> not merged in</>} direction="in"
+                                                 command={`vx merge ${name(f.sourceId)} --into ${branch.name}`}/>)}
+                    {outgoing.map(f => <FlowItem key={`out-${f.targetId}`} flow={f} text={<>{plural(f.pending, 'revision')} not merged into <b>{name(f.targetId)}</b></>} direction="out"
+                                                 command={`vx merge ${branch.name} --into ${name(f.targetId)}`}/>)}
                 </ul>
             )}
 
@@ -282,11 +322,17 @@ function FactPair({label, children}: {label: string; children: ReactNode}) {
     )
 }
 
-function FlowItem({flow, text, direction}: {flow: BranchFlow; text: ReactNode; direction: 'in' | 'out'}) {
+function FlowItem({flow, text, direction, command}: {flow: BranchFlow; text: ReactNode; direction: 'in' | 'out'; command: string}) {
+    const tone = toneOf(flow.state)
     return (
         <li>
-            <span className="edge-pill pending"><Icon name={direction === 'in' ? 'down' : 'up'} size={10}/>{flow.pending}</span>
-            <span>{text}{flow.lastMergedRevision != null && <span className="muted"> · last merged at {formatRevision(flow.lastMergedRevision)}</span>}</span>
+            <span className={`edge-pill ${tone === 'idle' ? 'pending' : tone}`}><Icon name={direction === 'in' ? 'down' : 'up'} size={10}/>{flow.pending}</span>
+            <span>
+                {text}
+                {flow.state === 'Ready' && <span className="muted"> · ready: <code>{command}</code></span>}
+                {flow.state === 'Conflicts' && <span className="muted"> · conflicts: <code>{command} --take-source</code> or <code>--keep-target</code></span>}
+                {flow.lastMergedRevision != null && <span className="muted"> · last merged at {formatRevision(flow.lastMergedRevision)}</span>}
+            </span>
         </li>
     )
 }

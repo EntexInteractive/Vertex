@@ -8,7 +8,9 @@ for it. See the root AGENTS.md for project-wide rules and `ReadMe.md` for how th
   runs `Main` and stops at `Build()`.
 - The UI talks to C# only through HTTP controllers in `Controllers/`, called from `Vertex.Web/src/host/client.ts`.
   To add a call, add a controller action, build this project (it writes `Vertex.Web/src/host/host-api.json`), run
-  `npm run gen:host` in `Vertex.Web`, and commit the C# change, `host-api.json` and `host-api.d.ts` together.
+  `npm run gen:host` in `Vertex.Web`, and commit the C# change, `host-api.json` and `host-api.d.ts` together. The
+  browser gets the same API from `Vertex.Server/Web`, so the DTOs of everything that doesn't need a workspace live in
+  `Vertex.Core/Web/WebApi.cs`, and a change to those routes goes into both hosts.
 - `Hosting/HostSecurityMiddleware.cs` guards every `/api` route (token, `Host`, `Origin`). Never bind to anything but
   loopback, never add a CORS policy, never return or log the token or a saved login token.
 - Push state changes to the UI with `HostEvents.Publish`; don't make the UI poll.

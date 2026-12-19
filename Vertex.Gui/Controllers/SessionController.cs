@@ -7,24 +7,11 @@ using Vertex.Core.Net.Interfaces;
 using Vertex.Core.Net.Requests;
 using Vertex.Core.Net.Responses;
 using Vertex.Core.Net.Results;
+using Vertex.Core.Web;
 using Vertex.Gui.Hosting;
 
 namespace Vertex.Gui.Controllers
 {
-    /// <summary>
-    /// The server the desktop app talks to and who is logged in there.
-    /// </summary>
-    /// <param name="Server">The server address, from <c>vx config server</c> or the built-in default.</param>
-    /// <param name="ServerSource">Where <paramref name="Server"/> came from: <c>vx config</c> or <c>built-in default</c>.</param>
-    /// <param name="Username">The logged-in user, or null when not logged in.</param>
-    /// <param name="LoggedIn">True when a login for <paramref name="Server"/> is saved and readable.</param>
-    /// <param name="LoginCommand">The CLI command that logs in, for hints.</param>
-    public sealed record SessionDto(string Server, string ServerSource, string? Username, bool LoggedIn, string LoginCommand);
-
-    /// <param name="Server">The server to log in to. Becomes the default server for the app and for <c>vx</c>, like
-    /// <c>vx config server</c>. Null keeps the current one.</param>
-    public sealed record LoginRequestDto(string? Server, string Username, string Password);
-
     [ApiController]
     [Route("api/session")]
     public sealed class SessionController(ServerSession session) : ControllerBase

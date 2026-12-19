@@ -23,6 +23,12 @@ namespace Vertex.Core.Data
     public sealed record VUpstream(Guid BranchId, Guid UpstreamProjectId, string UpstreamProject, Guid UpstreamBranchId, string UpstreamBranch, string[]? Paths, bool ReadOnly,
         long? TakenRevision = null, long UpstreamHead = 0, int Behind = 0, int Differing = 0)
     {
+        /// <summary>What taking the upstream's new revisions in (<c>vx merge upstream</c>) would do now.</summary>
+        public VMergeState PullState { get; init; }
+
+        /// <summary>What sending the branch's changes up (<c>vx merge --into upstream</c>) would do now.</summary>
+        public VMergeState PushState { get; init; }
+
         /// <summary>"UE5/release".</summary>
         public string Name => $"{UpstreamProject}/{UpstreamBranch}";
 

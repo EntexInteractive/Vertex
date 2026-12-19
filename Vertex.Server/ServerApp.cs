@@ -177,6 +177,7 @@ namespace Vertex.Server
             // Authentication: opaque bearer tokens from 'vx login'. Every endpoint requires a logged-in user unless it
             // opts out with [AllowAnonymous] (server info, login), which covers REST and gRPC alike.
             builder.Services.AddSingleton<LoginThrottle>();
+            builder.Services.AddScoped<LoginService>();
 
             // Take the client's address from X-Forwarded-For, but only when it was set by a trusted proxy (loopback
             // or VX_TRUSTED_PROXIES); anyone else could fake it. Login limits are per client address.
