@@ -162,7 +162,7 @@ export function NewProjectDialog({onClose}: {onClose: () => void}) {
                         {(templates.data ?? []).map(t => <option key={t.name} value={t.name}>{t.displayName}</option>)}
                         <option value="none">None</option>
                     </select>
-                    <small>Writes a starter .vxignore so build output and caches aren't submitted.</small>
+                    <small>Writes a starter .vxignore so build output and caches aren't submitted. A folder with a .gitignore keeps using it unless you pick a template.</small>
                 </label>
             </form>
         </Modal>

@@ -35,7 +35,8 @@ rules.
   outcome records that each host words for its users.
 - `WorkspaceScanner.ScanPaths`: checks only some paths (files or folders) with the same per-file logic as
   `Scan`, using the index's case-insensitive path lookups (`WorkspaceIndex.Find`) instead of reading every row.
-- `IO/IgnoreRules.cs`: `.vxignore` matching with gitignore syntax. Ignoring a file that is already tracked doesn't
+- `IO/IgnoreRules.cs`: `.vxignore` matching with gitignore syntax. Without a `.vxignore` it reads the root
+  `.gitignore` (and always ignores `.git`), and `vx init` then writes no detected template. Ignoring a file that is already tracked doesn't
   delete it from the server, the same as git.
 - `IO/IgnoreTemplates/`: starter `.vxignore` files that `vx init` writes when it detects a project type. Add one by
   subclassing `IgnoreTemplate`; templates are discovered automatically.

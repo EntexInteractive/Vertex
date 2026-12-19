@@ -216,8 +216,9 @@ namespace Vertex.Gui.Controllers
             {
                 template = IgnoreTemplate.Find(request.Template) ?? throw new HostProblemException($"Unknown template '{request.Template}'.");
             }
-            else if (request.Template is null && Directory.Exists(root))
+            else if (request.Template is null && Directory.Exists(root) && !System.IO.File.Exists(Path.Combine(root, IgnoreRules.GitFileName)))
             {
+                // A detected template would hide the folder's .gitignore, so only a template picked by name replaces it.
                 template = IgnoreTemplate.DetectFor(root);
             }
 
