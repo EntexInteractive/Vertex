@@ -48,9 +48,9 @@
         <PackageReference Include="Grpc.AspNetCore.Server.Reflection" Version="2.85.0" />
         <PackageReference Include="Grpc.HealthCheck" Version="2.85.0" />
         <PackageReference Include="Grpc.Reflection" Version="2.85.0" />
-        <PackageReference Include="Microsoft.AspNetCore.Mvc.NewtonsoftJson" Version="9.0.23" />
+        <PackageReference Include="Microsoft.AspNetCore.Mvc.NewtonsoftJson" Version="10.0.15" />
         <PackageReference Include="Microsoft.AspNetCore.OpenApi" Version="9.0.23"/>
-        <PackageReference Include="Microsoft.AspNetCore.SpaServices.Extensions" Version="9.0.23" />
+        <PackageReference Include="Microsoft.AspNetCore.SpaServices.Extensions" Version="10.0.15" />
         <PackageReference Include="Microsoft.Extensions.Caching.Hybrid" Version="10.11.0" />
         <PackageReference Include="Microsoft.Extensions.Caching.StackExchangeRedis" Version="10.0.15" />
         <PackageReference Include="Npgsql" Version="10.0.3"/>
