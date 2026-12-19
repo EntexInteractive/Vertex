@@ -77,7 +77,7 @@ namespace Vertex.Server.FileServices
 
         private async Task<int> VerifyAsync(NpgsqlConnection connection, bool deep, bool repair, long started, CancellationToken ct)
         {
-            _logger.LogInformation("Verify: finding the content revisions refer to...");
+            _logger.LogInformation("Verify: finding the content revisions and shelves refer to...");
             LiveContentResult live = await LiveContent.MarkAsync(connection, _settings.PostgresConnectionString, _store, ct);
             await ExecuteAsync(connection, "CREATE TEMP TABLE verify_live AS SELECT DISTINCT id FROM files.gc_live_chunks; ALTER TABLE verify_live ADD PRIMARY KEY (id);", ct);
             long liveChunks = await ScalarAsync<long>(connection, "SELECT COUNT(*) FROM verify_live;", ct);

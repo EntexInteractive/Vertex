@@ -57,7 +57,9 @@ namespace Vertex.Cli
                 .WithExample("fetch")
                 .WithExample("fetch", "UE5", "-b", "release");
             config.AddCommand<SwitchCommand>("switch").WithDescription("Switches the workspace to another branch, downloading only the files that differ.")
-                .WithExample("switch", "feature-x");
+                .WithExample("switch", "feature-x")
+                .WithExample("switch", "feature-x", "--stash")
+                .WithExample("switch", "feature-x", "--shelve", "-m", "half-done lighting pass");
             config.AddCommand<LocksCommand>("locks").WithDescription("Lists who has which files locked on this branch.");
             config.AddCommand<UnlockCommand>("unlock").WithDescription("Releases locks held elsewhere: yours from another workspace, or anyone's with manage access.")
                 .WithExample("unlock", "Content/Maps/City.umap");
@@ -79,6 +81,19 @@ namespace Vertex.Cli
                 branch.AddCommand<StashApplyCommand>("apply").WithDescription("Puts a stash's changes back and keeps the stash.");
                 branch.AddCommand<StashDropCommand>("drop").WithDescription("Deletes a stash.");
             });
+            config.AddBranch<WorkspaceSettings>("shelve", branch =>
+            {
+                branch.SetDescription("Uploads local changes to the server as a shelf others can unshelve, without submitting them. Your files and locks stay.");
+                branch.SetDefaultCommand<ShelveCommand>();
+                branch.AddCommand<ShelveCommand>("push").WithDescription("Shelves only the changes under the given files or folders.")
+                    .WithExample("shelve", "push", "Content/Maps", "-m", "lighting for review");
+                branch.AddCommand<ShelveListCommand>("list").WithDescription("Lists your shelves in this project, newest first; --all lists everyone's.");
+                branch.AddCommand<ShelveShowCommand>("show").WithDescription("Lists the changes in a shelf.");
+                branch.AddCommand<ShelveDeleteCommand>("delete").WithDescription("Deletes a shelf (its owner or a project admin only).");
+            });
+            config.AddCommand<UnshelveCommand>("unshelve").WithDescription("Puts a shelf's changes in this workspace. Files changed since are left out.")
+                .WithExample("unshelve", "12")
+                .WithExample("unshelve", "12", "--force");
             config.AddCommand<LoginCommand>("login").WithDescription("Logs in to a server and saves the login for later commands.")
                 .WithExample("login")
                 .WithExample("login", "https://vertex.example.com", "-u", "alice")
