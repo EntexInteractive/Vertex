@@ -94,6 +94,12 @@ project-wide rules.
   content stored before the grace window (`stored_at`). Uploads refuse `deleting` chunks and any call slower than
   `GarbageCollector.MaximumUploadTime` (2 min, below the 5-minute wait), and re-uploading condemned content makes it
   live again. Measured: the mark phase over 504,716 live files / 1,004,731 chunk refs took 4.8 s.
+- `Files/ContentVerifier.cs` is `VertexServer verify [--deep] [--repair]`: the live set (`Files/LiveContent.cs`, the
+  mark phase it shares with garbage collection, under the same advisory lock) against the content index and one
+  bucket listing (`IContentStore.ListChunksAsync`), reporting missing, corrupt and about-to-be-deleted content down to
+  branch and path. `--repair` deletes index rows of bad chunks and the manifests of their files, so re-submitting the
+  same bytes heals them; it never deletes objects. It runs out of process, so it can't clear running instances'
+  10-minute existence cache.
 - `Storage/S3ContentStore.cs` stores content-addressed chunk bytes in S3 (and reads manifests written before the
   content index existed). Keep the server stateless: any instance must be able to serve any request.
 - `Database/` holds PostgreSQL access (`PostgresDatabase`, `DapperContext`), the Redis-backed cache (`CacheContext`,
