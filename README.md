@@ -37,9 +37,9 @@ Submitted revisions are held for review, built, and then, if a build fails, Vert
 | Feature | Status | Notes/Roadmap |
 | :--- | :--- | :--- |
 | Source Control | 🟨 Beta | Centralized version control with branches, revisions, and merging. Complete synchronization, conflict resolution, and file locking. |
-| Branch Automation | 🟧 Experimental | Automated branch integration and change propagation, similar to Epic Games' Robomerge. |
-| Content-Addressable Storage | 🟧 Experimental | SHA-256 addressing, file chunking, deduplication, Zstandard compression, and weekly garbage collection of unreferenced content. Improve integrity verification. |
-| File Transfers | 🟧 Experimental | gRPC-based uploads and downloads with S3-compatible storage. Improve performance, reliability, and the ability to resume transfers. |
+| Branch Automation | 🟨 Beta | Merge chains carry fixes forward branch by branch, similar to Epic Games' Robomerge: conflicts stop a chain for a person to settle, and hops held up by locked files carry on by themselves once the lock is released. |
+| Content-Addressable Storage | 🟨 Beta | SHA-256 addressing, file chunking, deduplication, Zstandard compression, weekly garbage collection of unreferenced content, and `VertexServer verify` to check (and re-hash) everything revisions refer to. |
+| File Transfers | 🟨 Beta | gRPC-based uploads and downloads with S3-compatible storage. Dropped connections and busy servers are retried, and interrupted submits and syncs resume where they stopped. |
 | Command-Line Interface | 🟧 Experimental | Core `vx` commands for interacting with Vertex. Expand repository management and source-control workflows. |
 | Web Dashboard | 🟥 Early | Centralized project management, administration, and monitoring. |
 | Desktop Client | 🟥 Early | Graphical interface for source-control operations and web dashboard. |
