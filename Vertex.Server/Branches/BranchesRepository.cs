@@ -13,6 +13,11 @@ namespace Vertex.Server.Branches
     /// </summary>
     public sealed record BranchDeletion(VBranch Branch, bool ProjectDeleted);
 
+    /// <summary>
+    /// A merge-chain hop waiting for locks on its target to be released (<c>branches.blocked_merges</c>).
+    /// </summary>
+    public sealed record BlockedMerge(Guid SourceId, Guid TargetId, Guid UserId, Guid? WorkspaceId, string? Host);
+
     public class BranchesRepository
     {
         /// <summary>Every column of a branch, in <see cref="VBranch"/>'s constructor order.</summary>
@@ -269,6 +274,40 @@ namespace Vertex.Server.Branches
         {
             const string sql = $"SELECT {Columns} FROM branches.branches WHERE project_id = @ProjectId ORDER BY name;";
             return await _dapper.QueryAsync<VBranch>(sql, new { ProjectId = projectId }, CacheKeys.BranchList(projectId), cancellationToken: cancellationToken);
+        }
+
+        /// <summary>
+        /// Records that the merge-chain hop from <paramref name="blocked"/>'s source waits for locks on its target, as
+        /// the user whose revision started the chain.
+        /// </summary>
+        public async Task SetBlockedMergeAsync(BlockedMerge blocked, CancellationToken cancellationToken)
+        {
+            const string sql = "INSERT INTO branches.blocked_merges (source_id, target_id, user_id, workspace_id, host, blocked_at) " +
+                               "VALUES (@SourceId, @TargetId, @UserId, @WorkspaceId, @Host, @Now) ON CONFLICT (source_id) DO UPDATE SET target_id = EXCLUDED.target_id, " +
+                               "user_id = EXCLUDED.user_id, workspace_id = EXCLUDED.workspace_id, host = EXCLUDED.host, blocked_at = EXCLUDED.blocked_at;";
+            await using NpgsqlConnection connection = _database.CreateConnection();
+            await connection.ExecuteAsync(new CommandDefinition(sql, new { blocked.SourceId, blocked.TargetId, blocked.UserId, blocked.WorkspaceId, blocked.Host,
+                Now = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() }, cancellationToken: cancellationToken));
+        }
+
+        /// <summary>
+        /// Forgets a blocked hop from <paramref name="sourceId"/>, once a hop from it ended any other way.
+        /// </summary>
+        public async Task ClearBlockedMergeAsync(Guid sourceId, CancellationToken cancellationToken)
+        {
+            await using NpgsqlConnection connection = _database.CreateConnection();
+            await connection.ExecuteAsync(new CommandDefinition("DELETE FROM branches.blocked_merges WHERE source_id = @SourceId;", new { SourceId = sourceId },
+                cancellationToken: cancellationToken));
+        }
+
+        /// <summary>
+        /// The hops waiting for locks on <paramref name="targetId"/>.
+        /// </summary>
+        public async Task<IReadOnlyList<BlockedMerge>> GetBlockedMergesIntoAsync(Guid targetId, CancellationToken cancellationToken)
+        {
+            const string sql = "SELECT source_id, target_id, user_id, workspace_id, host FROM branches.blocked_merges WHERE target_id = @TargetId ORDER BY blocked_at;";
+            await using NpgsqlConnection connection = _database.CreateConnection();
+            return (await connection.QueryAsync<BlockedMerge>(new CommandDefinition(sql, new { TargetId = targetId }, cancellationToken: cancellationToken))).ToList();
         }
 
         public async Task<VBranch?> GetBranchByIdAsync(Guid projectId, Guid branchId, CancellationToken cancellationToken)

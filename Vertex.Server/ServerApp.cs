@@ -172,6 +172,7 @@ namespace Vertex.Server
             builder.Services.AddHostedService<EventDispatcher>();
             builder.Services.AddHostedService<EventPruner>();
             if (builder.Environment.IsDevelopment()) builder.Services.AddSingleton<IEventHandler, LoggingEventHandler>();
+            builder.Services.AddSingleton<IEventHandler, MergeChainRetryHandler>();
 
             // Authentication: opaque bearer tokens from 'vx login'. Every endpoint requires a logged-in user unless it
             // opts out with [AllowAnonymous] (server info, login), which covers REST and gRPC alike.

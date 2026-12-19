@@ -397,6 +397,26 @@ ALTER TABLE branches.branches ADD COLUMN IF NOT EXISTS merge_to UUID NULL
 
 CREATE INDEX IF NOT EXISTS idx_branches_merge_to ON branches.branches (merge_to);
 
+-- Merge-chain hops stopped by locks on the target (History/AutoMerger.cs): one row per source branch, written when its
+-- hop is refused because the target has the files locked and deleted when a hop from it ends any other way. When locks
+-- on the target are released, MergeChainRetryHandler runs the chain again from each source here, as the user whose
+-- revision started it. Hops stopped by conflicts aren't kept: only settling them by hand moves them on.
+CREATE TABLE IF NOT EXISTS branches.blocked_merges
+(
+    source_id    UUID   PRIMARY KEY,
+    target_id    UUID   NOT NULL,
+    user_id      UUID   NOT NULL,
+    workspace_id UUID   NULL,
+    host         TEXT   NULL,
+    blocked_at   BIGINT NOT NULL,
+
+    CONSTRAINT fk_blocked_merges_source FOREIGN KEY (source_id) REFERENCES branches.branches (id) ON DELETE CASCADE,
+    CONSTRAINT fk_blocked_merges_target FOREIGN KEY (target_id) REFERENCES branches.branches (id) ON DELETE CASCADE,
+    CONSTRAINT fk_blocked_merges_user FOREIGN KEY (user_id) REFERENCES auth.users (id) ON DELETE RESTRICT
+);
+
+CREATE INDEX IF NOT EXISTS idx_blocked_merges_target ON branches.blocked_merges (target_id);
+
 -- Projects have no visibility: access comes only from grants (and the server-admin flag). Projects that were
 -- 'internal' are no longer readable without a grant; grant read to a group where that's wanted.
 ALTER TABLE projects.projects DROP COLUMN IF EXISTS visibility;

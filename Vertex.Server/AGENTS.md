@@ -71,8 +71,11 @@ project-wide rules.
   revisions is merged into. `RevisionService.Submit` and `Merge` run the chain right after their revision commits
   (hop by hop, no resolution, stopping at the first hop that conflicts, is locked or has nothing to do) and return
   each hop in `auto_merges`; the revision that started it stands either way, and the next one catches up a missed
-  hop. `BranchesRepository.SetMergeToAsync` rejects missing or unrelated targets and loops; a branch others merge
-  into can't be deleted. Every merge's bookkeeping (notify, head cache, metrics) goes through `AutoMerger.PublishAsync`.
+  hop. A hop refused because the target has the files locked is recorded in `branches.blocked_merges` (cleared by
+  any other outcome), and `MergeChainRetryHandler` (an `IEventHandler` on `lock.released`) runs the chain again from it
+  when locks on that target are released, as the user whose revision started it. Conflicts aren't recorded, so they
+  aren't retried on every unlock. `BranchesRepository.SetMergeToAsync` rejects missing or unrelated targets and loops;
+  a branch others merge into can't be deleted. Every merge's bookkeeping (notify, head cache, metrics) goes through `AutoMerger.PublishAsync`.
 - `Events/`: the project event bus. `EventStore` is the journal (`events.events`, gapless seqs per project from
   `projects.counters.event_seq`, one event per operation with a JSON payload). Writers append in their transaction and call
   `INotificationService.NotifyAsync` after commit (see `ProjectCalls.AfterCommitAsync`). `NotificationService` holds
