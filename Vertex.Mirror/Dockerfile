@@ -1,4 +1,4 @@
-# VertexMirror: keeps a Vertex branch and a git repository and/or Perforce depot path in step. See docs/tools/mirroring.md.
+# VertexMirror: keeps a Vertex branch and a git repository and/or Perforce depot path in step. See https://github.com/EntexInteractive/Vertex/wiki/mirroring.
 #
 #   docker build -f Vertex.Mirror/Dockerfile -t vertex-mirror .
 #   docker build -f Vertex.Mirror/Dockerfile --build-arg P4=1 -t vertex-mirror:p4 .   (adds the Perforce CLI)

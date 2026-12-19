@@ -76,7 +76,7 @@ namespace Vertex.Mirror
             }
             catch (Exception ex) when (ex is FileNotFoundException or DirectoryNotFoundException)
             {
-                throw new MirrorConfigException($"There's no {path}. Write one (docs/tools/mirroring.md has an example), and the mirror starts within a few seconds.");
+                throw new MirrorConfigException($"There's no {path}. Write one (https://github.com/EntexInteractive/Vertex/wiki/mirroring has an example), and the mirror starts within a few seconds.");
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             {
@@ -316,7 +316,7 @@ namespace Vertex.Mirror
             // YamlDotNet names properties by their C# names; say the key as it's written in the file.
             string message = (ex.InnerException?.Message ?? ex.Message).Trim();
             Match unknown = UnknownPropertyPattern().Match(message);
-            if (unknown.Success) return $"there's no setting '{unknown.Groups[1].Value}' here. Check its spelling and indentation against docs/tools/mirroring.md.";
+            if (unknown.Success) return $"there's no setting '{unknown.Groups[1].Value}' here. Check its spelling and indentation against https://github.com/EntexInteractive/Vertex/wiki/mirroring.";
             return message;
         }
 

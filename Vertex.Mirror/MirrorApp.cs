@@ -11,7 +11,7 @@ namespace Vertex.Mirror
     /// <summary>
     /// VertexMirror: keeps Vertex branches and git repositories and/or Perforce depot paths in step, both ways. Runs in
     /// a container, as a systemd unit or as a Windows Service; configured by <c>config.yml</c> in its root folder (see
-    /// <see cref="MirrorConfig"/> and docs/tools/mirroring.md).
+    /// <see cref="MirrorConfig"/> and https://github.com/EntexInteractive/Vertex/wiki/mirroring).
     /// </summary>
     internal static class MirrorApp
     {

@@ -4,7 +4,7 @@
 #   docker compose up -d postgres redis seaweedfs
 #                                     only the dependencies, to run the server from your IDE (see README)
 #   docker compose --profile mirror up -d --build
-#                                     also the git/Perforce mirror (fill in mirror/config.yml; see docs/tools/mirroring.md)
+#                                     also the git/Perforce mirror (fill in mirror/config.yml; see https://github.com/EntexInteractive/Vertex/wiki/mirroring)
 #   docker compose down               stop; add -v to also delete all data
 #
 # Credentials default to development values. Override them in a .env file next to this one (it is git-ignored);

@@ -162,6 +162,6 @@ launchSettings.json
 # vx-bench reports
 bench-results/
 
-# The mirror's root folder for docker compose: config.yml, keys and clones (docs/tools/mirroring.md).
+# The mirror's root folder for docker compose: config.yml, keys and clones (https://github.com/EntexInteractive/Vertex/wiki/mirroring).
 /mirror/
 *.pem
