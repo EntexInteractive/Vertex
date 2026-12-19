@@ -81,6 +81,12 @@ namespace Vertex.Server.History
                     }
 
                     await PublishAsync(projectId, target.Id, outcome);
+
+                    // A hop held up by locks runs again when they're released (MergeChainRetryHandler); any other end
+                    // (merged, nothing to do, a conflict only a person can settle) needs no retry.
+                    if (outcome.Status == MergeStatus.Locked) await _branches.SetBlockedMergeAsync(new BlockedMerge(source.Id, target.Id, userId, workspaceId, host), ct);
+                    else await _branches.ClearBlockedMergeAsync(source.Id, ct);
+
                     switch (outcome.Status)
                     {
                         case MergeStatus.Conflicts:
@@ -88,7 +94,7 @@ namespace Vertex.Server.History
                             result.Conflicts.AddRange(outcome.Conflicts.Take(ListedConflicts).Select(ToMessage));
                             break;
                         case MergeStatus.Locked:
-                            result.Error = DescribeLocked(target.Name, outcome.Locks!);
+                            result.Error = DescribeLocked(target.Name, outcome.Locks!, automatic: true);
                             break;
                         case MergeStatus.Unrelated:
                             result.Error = Unrelated(source.Name, target.Name);
@@ -150,13 +156,15 @@ namespace Vertex.Server.History
         }
 
         /// <summary>
-        /// "'a.txt' is locked on main by alice on DESKTOP-7. Wait for it to be submitted, then merge again."
+        /// "'a.txt' is locked on main by alice on DESKTOP-7. Wait for it to be submitted, then merge again." A merge-chain
+        /// hop needs no second try: it runs again by itself when the locks are released.
         /// </summary>
-        public static string DescribeLocked(string target, IReadOnlyList<LockRow> locks)
+        public static string DescribeLocked(string target, IReadOnlyList<LockRow> locks, bool automatic = false)
         {
             LockRow first = locks[0];
             string more = locks.Count > 1 ? $" (and {locks.Count - 1:N0} more locked file(s))" : "";
-            return $"'{first.Path}' is locked on {target} by {first.Username} on {first.Host}{more}. Wait for it to be submitted, then merge again.";
+            string next = automatic ? "It merges by itself once the lock is released." : "Wait for it to be submitted, then merge again.";
+            return $"'{first.Path}' is locked on {target} by {first.Username} on {first.Host}{more}. {next}";
         }
 
         public static string Unrelated(string source, string target)
