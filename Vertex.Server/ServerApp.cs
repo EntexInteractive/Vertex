@@ -103,6 +103,7 @@ namespace Vertex.Server
             builder.Services.AddSingleton<TransferBudget>();
             builder.Services.AddSingleton<FilesRepository>();
             builder.Services.AddHostedService<GarbageCollector>();
+            builder.Services.AddSingleton<ContentVerifier>();
 
             // Loaded up front so a bad certificate or key stops the server with a clear message, not at the first handshake.
             TlsCertificateSelector? certificates = settings.UseTls ? TlsCertificateSelector.Load(settings.TlsCertificates) : null;
@@ -295,6 +296,25 @@ namespace Vertex.Server
             if (args is ["migrate"])
             {
                 Log.Information("Database schema is up to date");
+                await Log.CloseAndFlushAsync();
+                return;
+            }
+
+            // 'VertexServer verify [--deep] [--repair]' checks that every file a revision refers to is stored (see
+            // ContentVerifier), alongside a running server, and exits.
+            if (args is ["verify", ..])
+            {
+                string[] unknown = args[1..].Where(a => a is not ("--deep" or "--repair")).ToArray();
+                if (unknown.Length > 0)
+                {
+                    Log.Error("Unknown option {Option}. Usage: VertexServer verify [--deep] [--repair]", unknown[0]);
+                    Environment.ExitCode = 2;
+                }
+                else
+                {
+                    Environment.ExitCode = await app.Services.GetRequiredService<ContentVerifier>().RunAsync(args.Contains("--deep"), args.Contains("--repair"), CancellationToken.None);
+                }
+
                 await Log.CloseAndFlushAsync();
                 return;
             }

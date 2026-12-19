@@ -5,6 +5,7 @@ using Vertex.Core.Net;
 using Vertex.Core.Net.Interfaces;
 using Vertex.Core.Storage;
 using Vertex.Server;
+using Vertex.Workspaces.IO;
 
 namespace Vertex.Workspaces
 {
@@ -205,7 +206,7 @@ namespace Vertex.Workspaces
         {
             // Skip the .vx folder (and events for the folder itself) and sync's temporary downloads.
             if ((fullPath + Path.DirectorySeparatorChar).StartsWith(_metadataPrefix, StringComparison.OrdinalIgnoreCase)) return;
-            if (fullPath.EndsWith(".vxtmp", StringComparison.OrdinalIgnoreCase)) return;
+            if (FileSystemUtility.IsTemporaryDownload(fullPath)) return;
             if (!fullPath.StartsWith(_workspace.Root, StringComparison.OrdinalIgnoreCase) || fullPath.Length <= _workspace.Root.Length + 1) return;
 
             string relative = _workspace.ToRelativePath(fullPath);

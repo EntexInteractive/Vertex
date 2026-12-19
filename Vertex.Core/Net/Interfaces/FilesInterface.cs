@@ -23,9 +23,21 @@ namespace Vertex.Core.Net.Interfaces
     public class FilesInterface : BaseInterface
     {
         /// <summary>
+        /// Suffix of a download in progress, next to the file it will replace. It stays after a failed or cancelled
+        /// download, so the next one resumes from the chunks it holds; workspaces never treat it as a file.
+        /// </summary>
+        public const string TemporarySuffix = ".vxtmp";
+
+        /// <summary>
         /// Parallel upload/download streams per operation.
         /// </summary>
         public int MaxConcurrency { get; set; } = 4;
+
+        /// <summary>
+        /// Tries per call before a transient failure (a dropped connection, a busy server) fails the transfer; 1
+        /// turns retries off. Every call here is safe to repeat: content is addressed by its hash.
+        /// </summary>
+        public int MaxAttempts { get; set; } = 6;
 
         public Files.FilesClient FilesClient { get; }
 
@@ -44,7 +56,7 @@ namespace Vertex.Core.Net.Interfaces
             {
                 FindMissingFilesRequest request = new();
                 request.FileIds.AddRange(batch);
-                FindMissingFilesResponse response = await FilesClient.FindMissingFilesAsync(request, cancellationToken: ct);
+                FindMissingFilesResponse response = await RetryAsync(token => FilesClient.FindMissingFilesAsync(request, cancellationToken: token).ResponseAsync, ct);
                 missing.UnionWith(response.FileIds);
             }
 
@@ -61,7 +73,7 @@ namespace Vertex.Core.Net.Interfaces
             {
                 FindMissingChunksRequest request = new();
                 request.Ids.AddRange(batch.Select(id => UnsafeByteOperations.UnsafeWrap(id)));
-                FindMissingChunksResponse response = await FilesClient.FindMissingChunksAsync(request, cancellationToken: ct);
+                FindMissingChunksResponse response = await RetryAsync(token => FilesClient.FindMissingChunksAsync(request, cancellationToken: token).ResponseAsync, ct);
                 missing.UnionWith(response.Ids.Select(id => ContentId.ToHex(id.Span)));
             }
 
@@ -107,7 +119,7 @@ namespace Vertex.Core.Net.Interfaces
             {
                 SubmitFilesRequest request = new();
                 request.Manifests.AddRange(batch.Select(f => f.ToManifest()));
-                SubmitFilesResponse response = await FilesClient.SubmitFilesAsync(request, cancellationToken: ct);
+                SubmitFilesResponse response = await RetryAsync(token => FilesClient.SubmitFilesAsync(request, cancellationToken: token).ResponseAsync, ct);
                 for (int i = 0; i < batch.Count; i++)
                 {
                     if (!string.Equals(response.FileIds[i], batch[i].FileId, StringComparison.OrdinalIgnoreCase))
@@ -122,8 +134,9 @@ namespace Vertex.Core.Net.Interfaces
 
         /// <summary>
         /// Downloads a file by id. Chunks that already exist in the current file at <paramref name="destinationPath"/>
-        /// are reused, so pulling a new version of a file only transfers the changed chunks. The file is published
-        /// only after every chunk has been verified.
+        /// are reused, so pulling a new version of a file only transfers the changed chunks, and so are the chunks an
+        /// interrupted download left in its temporary file, so running it again resumes. The file is published only
+        /// after every chunk has been verified.
         /// </summary>
         /// <param name="progress">Receives the file's size as total once its manifest arrives, then the bytes reused
         /// from the local copy and each downloaded batch.</param>
@@ -136,41 +149,41 @@ namespace Vertex.Core.Net.Interfaces
             string? directory = Path.GetDirectoryName(destination);
             if (!string.IsNullOrEmpty(directory)) Directory.CreateDirectory(directory);
 
-            FileManifest manifest = await FilesClient.GetManifestAsync(new GetManifestRequest { FileId = fileId }, cancellationToken: ct);
+            GetManifestRequest manifestRequest = new() { FileId = fileId };
+            FileManifest manifest = await RetryAsync(token => FilesClient.GetManifestAsync(manifestRequest, cancellationToken: token).ResponseAsync, ct);
             Dictionary<string, PendingChunk> needed = PlanChunks(fileId, manifest);
             progress?.AddTotal(manifest.Size);
 
-            string temporaryPath = destination + ".vxtmp";
+            string temporaryPath = destination + TemporarySuffix;
             long reused = 0, rawDownloaded = 0, compressedDownloaded = 0;
-            try
+            using (SafeFileHandle output = File.OpenHandle(temporaryPath, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None, FileOptions.Asynchronous))
             {
-                using (SafeFileHandle output = File.OpenHandle(temporaryPath, FileMode.Create, FileAccess.ReadWrite, FileShare.None, FileOptions.Asynchronous))
+                // Left by an interrupted download: keep the chunks that are already in place.
+                long existing = RandomAccess.GetLength(output);
+                if (existing > 0 && needed.Count > 0)
+                    reused += await ReusePartialChunksAsync(output, existing, needed, ct);
+
+                RandomAccess.SetLength(output, manifest.Size);
+                if (File.Exists(destination) && needed.Count > 0)
+                    reused += await ReuseLocalChunksAsync(destination, needed, output, ct);
+                progress?.AddDone(reused);
+
+                await Parallel.ForEachAsync(BatchDownloads(needed.Values), new ParallelOptions { MaxDegreeOfParallelism = MaxConcurrency, CancellationToken = ct }, async (batch, token) =>
                 {
-                    RandomAccess.SetLength(output, manifest.Size);
-                    if (File.Exists(destination) && needed.Count > 0)
-                        reused = await ReuseLocalChunksAsync(destination, needed, output, ct);
-                    progress?.AddDone(reused);
-
-                    await Parallel.ForEachAsync(BatchDownloads(needed.Values), new ParallelOptions { MaxDegreeOfParallelism = MaxConcurrency, CancellationToken = ct }, async (batch, token) =>
-                    {
-                        (long raw, long compressed) = await DownloadBatchAsync(batch, output, token);
-                        progress?.AddDone(raw);
-                        Interlocked.Add(ref rawDownloaded, raw);
-                        Interlocked.Add(ref compressedDownloaded, compressed);
-                    });
-                }
-
-                // A read-only destination (e.g. a file locked by someone else) can't be replaced on Windows.
-                if (OperatingSystem.IsWindows() && File.Exists(destination) && new FileInfo(destination).IsReadOnly)
-                    File.SetAttributes(destination, File.GetAttributes(destination) & ~FileAttributes.ReadOnly);
-
-                File.Move(temporaryPath, destination, true);
-                return new DownloadResult(manifest.Size, rawDownloaded, compressedDownloaded, reused);
+                    (long raw, long compressed) = await DownloadBatchAsync(batch, output, token);
+                    progress?.AddDone(raw);
+                    Interlocked.Add(ref rawDownloaded, raw);
+                    Interlocked.Add(ref compressedDownloaded, compressed);
+                });
             }
-            finally
-            {
-                if (File.Exists(temporaryPath)) File.Delete(temporaryPath);
-            }
+
+            // A read-only destination (e.g. a file locked by someone else) can't be replaced on Windows.
+            if (OperatingSystem.IsWindows() && File.Exists(destination) && new FileInfo(destination).IsReadOnly)
+                File.SetAttributes(destination, File.GetAttributes(destination) & ~FileAttributes.ReadOnly);
+
+            // On failure the temporary file stays for the next download to resume from.
+            File.Move(temporaryPath, destination, true);
+            return new DownloadResult(manifest.Size, rawDownloaded, compressedDownloaded, reused);
         }
 
         private sealed class PendingChunk(byte[] id, int size)
@@ -203,6 +216,43 @@ namespace Vertex.Core.Net.Interfaces
 
             if (offset != manifest.Size) throw new InvalidDataException("Manifest chunk sizes do not add up to the file size.");
             return chunks;
+        }
+
+        /// <summary>
+        /// Keeps the chunks an interrupted download already wrote: each needed chunk whose bytes at its offset in the
+        /// temporary file hash to its id is in place, and is copied to its other offsets. Anything else there (never
+        /// written, half written, another version) fails the hash and is downloaded.
+        /// </summary>
+        private static async Task<long> ReusePartialChunksAsync(SafeFileHandle partial, long length, Dictionary<string, PendingChunk> needed, CancellationToken ct)
+        {
+            long reused = 0;
+            byte[] buffer = ArrayPool<byte>.Shared.Rent(ContentChunker.MaximumChunkSize);
+            try
+            {
+                // In file order, so the reads are sequential.
+                foreach (KeyValuePair<string, PendingChunk> entry in needed.OrderBy(e => e.Value.Offsets[0]).ToList())
+                {
+                    PendingChunk chunk = entry.Value;
+                    long first = chunk.Offsets[0];
+                    if (first + chunk.Size > length) continue;
+
+                    Memory<byte> data = buffer.AsMemory(0, chunk.Size);
+                    await ReadExactlyAsync(partial, data, first, ct);
+                    if (!SHA256.HashData(data.Span).AsSpan().SequenceEqual(chunk.Id)) continue;
+
+                    foreach (long offset in chunk.Offsets.Skip(1))
+                        await RandomAccess.WriteAsync(partial, data, offset, ct);
+
+                    needed.Remove(entry.Key);
+                    reused += (long)chunk.Size * chunk.Offsets.Count;
+                }
+            }
+            finally
+            {
+                ArrayPool<byte>.Shared.Return(buffer);
+            }
+
+            return reused;
         }
 
         /// <summary>
@@ -245,37 +295,46 @@ namespace Vertex.Core.Net.Interfaces
             return reused;
         }
 
+        /// <summary>
+        /// Streams one batch of chunks into place. A stream that breaks is retried for the chunks that hadn't arrived,
+        /// so a dropped connection doesn't download the whole batch again.
+        /// </summary>
         private async Task<(long Raw, long Compressed)> DownloadBatchAsync(PendingChunk[] batch, SafeFileHandle output, CancellationToken ct)
         {
-            Dictionary<string, PendingChunk> expected = batch.ToDictionary(c => ContentId.ToHex(c.Id), StringComparer.Ordinal);
-            DownloadChunksRequest request = new();
-            request.Ids.AddRange(batch.Select(c => UnsafeByteOperations.UnsafeWrap(c.Id)));
-
+            Dictionary<string, PendingChunk> remaining = batch.ToDictionary(c => ContentId.ToHex(c.Id), StringComparer.Ordinal);
             long raw = 0, compressed = 0;
-            using AsyncServerStreamingCall<ChunkData> call = FilesClient.DownloadChunks(request, cancellationToken: ct);
             byte[] buffer = ArrayPool<byte>.Shared.Rent(ContentChunker.MaximumChunkSize);
             try
             {
-                await foreach (ChunkData message in call.ResponseStream.ReadAllAsync(ct))
+                await RetryAsync(async token =>
                 {
-                    if (!expected.Remove(ContentId.ToHex(message.Id.Span), out PendingChunk? chunk) || message.Size != chunk.Size)
-                        throw new InvalidDataException("Server sent a chunk that was not requested.");
+                    DownloadChunksRequest request = new();
+                    request.Ids.AddRange(remaining.Values.Select(c => UnsafeByteOperations.UnsafeWrap(c.Id)));
+                    using AsyncServerStreamingCall<ChunkData> call = FilesClient.DownloadChunks(request, cancellationToken: token);
+                    await foreach (ChunkData message in call.ResponseStream.ReadAllAsync(token))
+                    {
+                        if (!remaining.TryGetValue(ContentId.ToHex(message.Id.Span), out PendingChunk? chunk) || message.Size != chunk.Size)
+                            throw new InvalidDataException("Server sent a chunk that was not requested.");
 
-                    Memory<byte> data = buffer.AsMemory(0, chunk.Size);
-                    ChunkCodec.DecompressAndVerify(chunk.Id, message.Data.Span, data.Span);
-                    foreach (long offset in chunk.Offsets)
-                        await RandomAccess.WriteAsync(output, data, offset, ct);
+                        Memory<byte> data = buffer.AsMemory(0, chunk.Size);
+                        ChunkCodec.DecompressAndVerify(chunk.Id, message.Data.Span, data.Span);
+                        foreach (long offset in chunk.Offsets)
+                            await RandomAccess.WriteAsync(output, data, offset, token);
 
-                    raw += (long)chunk.Size * chunk.Offsets.Count;
-                    compressed += message.Data.Length;
-                }
+                        remaining.Remove(ContentId.ToHex(chunk.Id));
+                        raw += (long)chunk.Size * chunk.Offsets.Count;
+                        compressed += message.Data.Length;
+                    }
+
+                    return true;
+                }, ct);
             }
             finally
             {
                 ArrayPool<byte>.Shared.Return(buffer);
             }
 
-            if (expected.Count > 0) throw new InvalidDataException($"Server did not return {expected.Count} requested chunk(s).");
+            if (remaining.Count > 0) throw new InvalidDataException($"Server did not return {remaining.Count} requested chunk(s).");
             return (raw, compressed);
         }
 
@@ -292,8 +351,13 @@ namespace Vertex.Core.Net.Interfaces
                 raw += message.Size;
             }
 
-            UploadChunksResponse response = await FilesClient.UploadChunksAsync(request, cancellationToken: ct);
+            UploadChunksResponse response = await RetryAsync(token => FilesClient.UploadChunksAsync(request, cancellationToken: token).ResponseAsync, ct);
             return (raw, response.BytesReceived);
+        }
+
+        private Task<T> RetryAsync<T>(Func<CancellationToken, Task<T>> call, CancellationToken ct)
+        {
+            return TransientRetry.RunAsync(call, MaxAttempts, ct);
         }
 
         private static ChunkData PrepareChunk(ChunkedFile file, FileChunk chunk)
