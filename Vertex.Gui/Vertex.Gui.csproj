@@ -25,12 +25,12 @@
 
     <ItemGroup>
         <PackageReference Include="EntexInteractive.Extensions" Version="10.0.6"/>
-        <PackageReference Include="Microsoft.AspNetCore.OpenApi" Version="10.0.15"/>
-        <PackageReference Include="Microsoft.Extensions.ApiDescription.Server" Version="10.0.15">
+        <PackageReference Include="Microsoft.AspNetCore.OpenApi" Version="10.0.16"/>
+        <PackageReference Include="Microsoft.Extensions.ApiDescription.Server" Version="10.0.16">
             <PrivateAssets>all</PrivateAssets>
             <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
         </PackageReference>
-        <PackageReference Include="Microsoft.Extensions.FileProviders.Embedded" Version="10.0.15"/>
+        <PackageReference Include="Microsoft.Extensions.FileProviders.Embedded" Version="10.0.16"/>
         <PackageReference Include="Photino.NET" Version="3.2.3"/>
         <PackageReference Include="System.Runtime.CompilerServices.Unsafe" Version="6.1.2"/>
     </ItemGroup>
