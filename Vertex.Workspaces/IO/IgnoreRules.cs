@@ -6,7 +6,8 @@ using System.Text.RegularExpressions;
 namespace Vertex.Workspaces.IO
 {
     /// <summary>
-    /// Patterns from a workspace's <c>.vxignore</c>, using .gitignore syntax: <c>*</c>, <c>?</c>, <c>[abc]</c>,
+    /// Patterns from a workspace's <c>.vxignore</c> (or its <c>.gitignore</c> when it has no <c>.vxignore</c>), using
+    /// .gitignore syntax: <c>*</c>, <c>?</c>, <c>[abc]</c>,
     /// <c>**</c>, a trailing <c>/</c> for directories only, a leading or inner <c>/</c> to anchor to the workspace root,
     /// <c>!</c> to re-include, and <c>#</c> for comments. The last matching pattern wins.
     /// </summary>
@@ -17,6 +18,9 @@ namespace Vertex.Workspaces.IO
     public sealed class IgnoreRules
     {
         public const string FileName = ".vxignore";
+
+        /// <summary>Read instead of <see cref="FileName"/> when a workspace has none, so a git project works as is.</summary>
+        public const string GitFileName = ".gitignore";
 
         private static readonly bool IgnoreCase = OperatingSystem.IsWindows() || OperatingSystem.IsMacOS();
         private static readonly StringComparison NameComparison = IgnoreCase ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
@@ -33,12 +37,33 @@ namespace Vertex.Workspaces.IO
         }
 
         /// <summary>
-        /// Reads <c>.vxignore</c> from the workspace root. Returns <see cref="Empty"/> when there is none.
+        /// Returns the rules file <see cref="Load"/> reads in <paramref name="root"/>: <c>.vxignore</c>, else
+        /// <c>.gitignore</c>, else null.
         /// </summary>
+        public static string? FindFile(string root)
+        {
+            string vertex = Path.Combine(root, FileName);
+            if (File.Exists(vertex)) return vertex;
+            string git = Path.Combine(root, GitFileName);
+            return File.Exists(git) ? git : null;
+        }
+
+        /// <summary>
+        /// Reads <c>.vxignore</c> from the workspace root, or <c>.gitignore</c> when there is no <c>.vxignore</c>.
+        /// Returns <see cref="Empty"/> when there is neither.
+        /// </summary>
+        /// <remarks>
+        /// A <c>.gitignore</c> never lists <c>.git</c> because git leaves it out by itself, so it is added here: a
+        /// workspace that is also a git checkout doesn't submit the git repository.
+        /// </remarks>
         public static IgnoreRules Load(string root)
         {
-            string path = Path.Combine(root, FileName);
-            return File.Exists(path) ? Parse(File.ReadAllLines(path)) : Empty;
+            string? path = FindFile(root);
+            if (path is null) return Empty;
+
+            IEnumerable<string> lines = File.ReadAllLines(path);
+            if (Path.GetFileName(path) == GitFileName) lines = lines.Append(".git");
+            return Parse(lines);
         }
 
         public static IgnoreRules Parse(IEnumerable<string> lines)

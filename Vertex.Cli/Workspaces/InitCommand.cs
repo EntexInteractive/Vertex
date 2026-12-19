@@ -76,8 +76,9 @@ namespace Vertex.Cli.Workspaces
                     return 1;
                 }
             }
-            else if (settings.Template is null)
+            else if (settings.Template is null && !UsesGitIgnore(root))
             {
+                // A detected template would hide the folder's .gitignore, so only an explicit --template replaces it.
                 template = IgnoreTemplate.DetectFor(root);
             }
 
@@ -150,8 +151,20 @@ namespace Vertex.Cli.Workspaces
                     AnsiConsole.MarkupLine($"Wrote a {Markup.Escape(template.DisplayName)} {IgnoreRules.FileName}. Review it before your first submit.");
                 }
             }
+            else if (UsesGitIgnore(root))
+            {
+                AnsiConsole.MarkupLine($"[grey]Using the existing {IgnoreRules.GitFileName} for ignore rules. Add a {IgnoreRules.FileName} to use different rules for Vertex.[/]");
+            }
 
             return exit;
+        }
+
+        /// <summary>
+        /// Returns whether the folder's ignore rules come from its <c>.gitignore</c> (it has one and no <c>.vxignore</c>).
+        /// </summary>
+        private static bool UsesGitIgnore(string root)
+        {
+            return IgnoreRules.FindFile(root) is string path && Path.GetFileName(path) == IgnoreRules.GitFileName;
         }
 
         /// <summary>
