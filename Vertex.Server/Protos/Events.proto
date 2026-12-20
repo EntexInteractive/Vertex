@@ -26,7 +26,7 @@ message EventMessage {
   // The event's number, and the seq to resume from. For a heartbeat, the latest seq the server has checked, which may
   // be ahead of the last event sent because events for other branches are skipped.
   int64 seq = 1;
-  string type = 2;          // "lock.locked", "lock.released", "revision.created", ...
+  string type = 2;          // "lock.locked", "lock.released", "revision.created", "job.created", ...
   string username = 3;      // Who did it.
   string workspace_id = 4;
   string host = 5;
@@ -38,6 +38,7 @@ message EventMessage {
     RevisionCreated revision = 11;
     Heartbeat heartbeat = 12;
     Resync resync = 13;
+    JobChange job = 14;
   }
 }
 
@@ -52,6 +53,17 @@ message RevisionCreated {
   int64 revision = 1;
   string message = 2;
   int32 files = 3;
+}
+
+// A job (job.created, job.assigned, job.requeued, job.completed) for a build agent. See Agents.proto.
+message JobChange {
+  string job_id = 1;
+  int64 number = 2;
+  string kind = 3;          // "test" for now.
+  string status = 4;        // "queued", "assigned", "running", "succeeded", "failed", "cancelled"
+  string agent = 5;         // The agent it's assigned to, or empty.
+  string message = 6;       // Why it failed or was requeued, or empty.
+  int64 revision = 7;
 }
 
 // Nothing happened; the connection is alive.

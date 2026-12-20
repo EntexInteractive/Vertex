@@ -17,6 +17,7 @@ using Microsoft.OpenApi;
 using Newtonsoft.Json.Converters;
 using Newtonsoft.Json.Serialization;
 using Vertex.Core.Net;
+using Vertex.Server.Agents;
 using Vertex.Server.Access;
 using Vertex.Server.Auth;
 using Vertex.Server.Branches;
@@ -181,6 +182,13 @@ namespace Vertex.Server
             if (builder.Environment.IsDevelopment()) builder.Services.AddSingleton<IEventHandler, LoggingEventHandler>();
             builder.Services.AddSingleton<IEventHandler, MergeChainRetryHandler>();
 
+            // Build agents: their logins, the job queue, and the dispatcher handing jobs to the agents connected here.
+            builder.Services.AddSingleton<AgentsRepository>();
+            builder.Services.AddSingleton<JobsRepository>();
+            builder.Services.AddSingleton<JobDispatcher>();
+            builder.Services.AddHostedService(services => services.GetRequiredService<JobDispatcher>());
+            builder.Services.AddScoped<AgentAdmin>();
+
             // Authentication: opaque bearer tokens from 'vx login'. Every endpoint requires a logged-in user unless it
             // opts out with [AllowAnonymous] (server info, login), which covers REST and gRPC alike.
             builder.Services.AddSingleton<LoginThrottle>();
@@ -195,10 +203,14 @@ namespace Vertex.Server
                 options.ForwardLimit = null;
             });
             builder.Services.AddHostedService<AdminBootstrapper>();
-            builder.Services.AddAuthentication(VertexClaims.Scheme).AddScheme<AuthenticationSchemeOptions, TokenAuthenticationHandler>(VertexClaims.Scheme, null);
+            // Build agents log in with their own tokens under their own scheme, which only the agent hub asks for; the fallback
+            // policy names the user scheme, so an agent's token is refused everywhere else.
+            builder.Services.AddAuthentication(VertexClaims.Scheme)
+                .AddScheme<AuthenticationSchemeOptions, TokenAuthenticationHandler>(VertexClaims.Scheme, null)
+                .AddScheme<AuthenticationSchemeOptions, AgentAuthenticationHandler>(AgentTokens.Scheme, null);
             builder.Services.AddAuthorization(options =>
             {
-                options.FallbackPolicy = new AuthorizationPolicyBuilder().RequireAuthenticatedUser().Build();
+                options.FallbackPolicy = new AuthorizationPolicyBuilder(VertexClaims.Scheme).RequireAuthenticatedUser().Build();
             });
             
             // Caching services
@@ -380,6 +392,7 @@ namespace Vertex.Server
             app.MapGrpcService<LockService>();
             app.MapGrpcService<ShelfService>();
             app.MapGrpcService<EventFeedService>();
+            app.MapGrpcService<AgentHubService>();
             
             // The metrics port is plain HTTP on purpose (Prometheus scrapes it inside the network), so it must not be redirected to the TLS port.
             if (settings.MetricsPort is int scrapePort)

@@ -32,6 +32,18 @@ project-wide rules.
   write and appends `shelf.created`/`shelf.deleted`. Shelving needs write; anyone with read can list, view and
   unshelve; only the owner or a manager can delete. Shelved content is checked stored like a submit's and stays
   live for garbage collection while the shelf exists.
+- `Agents/`: build agents and their jobs (`Agents.proto`; user docs in the wiki's `Build-Agents.md`). Agents are
+  server-wide principals, not users: their `vxa_` tokens (SHA-256 in `agents.agents`) log in under their own scheme
+  (`AgentAuthenticationHandler`, `AgentTokens.Scheme`), reach only `AgentHubService`, and the user handler and fallback
+  policy ignore them; keep it that way. `AgentHubService.Listen` is a server stream like `EventFeed.Subscribe`
+  (heartbeat 30 s, ends after 30 min); `UpdateJob` is unary. Jobs (`agents.jobs`, `JobsRepository`) belong to a
+  project and branch, and every change appends `job.created`/`assigned`/`requeued`/`completed` in the same
+  transaction. `JobDispatcher` (one per instance) holds the streams connected to it, wakes on any project event or
+  its 30 s tick, and claims the oldest job each idle agent's labels cover in one `FOR UPDATE SKIP LOCKED` statement,
+  so instances never hand out a job twice. Presence (`last_seen_at`) is one batched write per instance per minute;
+  jobs of an agent that reconnects without them, or goes 2.5 minutes unseen, are requeued. Admin changes publish on
+  the Redis channel `agents:changed` so every instance re-reads its agents at once. `AgentAdmin` holds the rules the
+  REST `AgentsController` and `Web/WebAgentsController` share (server admins only).
 - `Telemetry/VertexMetrics.cs`: Vertex's own OpenTelemetry metrics. With `VX_METRICS_PORT` set, `ServerApp` exports
   them plus the built-in ASP.NET Core, Kestrel, runtime and Npgsql meters for Prometheus on `/metrics`, on that port
   only. Add a counter or histogram there for anything worth graphing, and list it in the wiki's `server/monitoring.md`; never

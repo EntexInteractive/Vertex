@@ -150,6 +150,17 @@ namespace Vertex.Server.Events
                     RevisionPayload revision = projectEvent.Read<RevisionPayload>();
                     message.Revision = new RevisionCreated { Revision = revision.Revision, Message = revision.Message, Files = revision.Files };
                     break;
+                case EventTypes.JobCreated:
+                case EventTypes.JobAssigned:
+                case EventTypes.JobRequeued:
+                case EventTypes.JobCompleted:
+                    JobPayload job = projectEvent.Read<JobPayload>();
+                    message.Job = new JobChange
+                    {
+                        JobId = job.JobId.ToString(), Number = job.Number, Kind = job.Kind, Status = job.Status, Agent = job.Agent ?? string.Empty,
+                        Message = job.Message ?? string.Empty, Revision = job.Revision
+                    };
+                    break;
             }
 
             return message;
