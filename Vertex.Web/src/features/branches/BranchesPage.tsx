@@ -11,7 +11,7 @@ import {call, host} from '../../host/client'
 import {useHostEvents, useHostQuery} from '../../host/useHost'
 import {formatDateTime, formatRelativeTime, formatRevision, plural} from '../../lib/format'
 import {CREATE_BRANCH_DENIED, MERGE_DENIED, useCanCreateBranch, useCanMerge} from './canCreateBranch'
-import {MergeDialog, type MergeEnd, type MergePlan} from './MergeDialog'
+import {MergeDialog, type MergePlan} from './MergeDialog'
 import {useSwitchBranch} from './useSwitchBranch'
 import {type Arrow, type BranchFlow, type BranchGraph, type BranchNode, type Edge, type Layout, layoutGraph, type MergeState, NODE_HEIGHT, NODE_WIDTH, type PlacedNode} from './graphLayout'
 
@@ -46,7 +46,7 @@ function rememberFilter(projectId: string | undefined, filter: string) {
  */
 export function BranchesPage() {
     const {project, reloadBranches} = useSession()
-    const [merge, setMerge] = useState<MergePlan>()
+    const [merge, setMerge] = useState<MergePlan[]>()
     const shown = useShownBranch()
     const own = useProjectWorkspace()
     const {openDialog} = useShell()
@@ -115,8 +115,7 @@ export function BranchesPage() {
             </div>
             {graph.error && <Banner tone="error">{graph.error.message}</Banner>}
             {project && layout && layout.shown > 0 ? (
-                <GraphCanvas key={project.id} graph={graph.data!} layout={layout} selected={branch?.id} current={own?.branchId} onSelect={setSelected}
-                             onMerge={arrow => setMerge(planFor(graph.data!, project.id, arrow))}/>
+                <GraphCanvas key={project.id} graph={graph.data!} layout={layout} selected={branch?.id} current={own?.branchId} onSelect={setSelected}/>
             ) : (
                 <div className="branch-graph-scroll">
                     {!project ? (
@@ -147,21 +146,9 @@ export function BranchesPage() {
     return (
         <>
             <SplitPane id="branches" list={list} detail={detail} fixed="detail" initial={380} min={300} max={640}/>
-            {merge && <MergeDialog plan={merge} onClose={() => setMerge(undefined)} onMerged={() => setReload(n => n + 1)}/>}
+            {merge && <MergeDialog plans={merge} onClose={() => setMerge(undefined)} onMerged={() => setReload(n => n + 1)}/>}
         </>
     )
-}
-
-/** The merge an arrow stands for: its two ends (an upstream lives in another project) and what the graph knows of it. */
-function planFor(graph: BranchGraph, projectId: string, arrow: Arrow): MergePlan {
-    const end = (key: string): MergeEnd => {
-        if (key.startsWith('up:')) {
-            const link = graph.upstreams.find(u => u.upstreamBranchId === key.slice(3))
-            return {id: key.slice(3), name: link ? `${link.upstreamProject}/${link.upstreamBranch}` : 'upstream', projectId: link?.upstreamProjectId ?? projectId}
-        }
-        return {id: key, name: graph.branches.find(b => b.id === key)?.name ?? 'branch', projectId}
-    }
-    return {source: end(arrow.from), target: end(arrow.to), pending: arrow.pending, state: arrow.state, auto: arrow.auto}
 }
 
 function clampZoom(zoom: number): number {
@@ -172,15 +159,13 @@ function clampZoom(zoom: number): number {
  * The graph in its own scrolling pane, centred while it fits. Drag the background to pan, Ctrl+wheel to zoom around
  * the pointer, or use the zoom buttons in the corner.
  */
-function GraphCanvas({graph, layout, selected, current, onSelect, onMerge}: {
+function GraphCanvas({graph, layout, selected, current, onSelect}: {
     graph: BranchGraph
     layout: Layout
     selected: string | undefined
     current: string | undefined
     onSelect: (id: string) => void
-    onMerge: (arrow: Arrow) => void
 }) {
-    const canMerge = useCanMerge()
     const {operation} = useWorkspace()
     const own = useProjectWorkspace()
     const {ask, dialog} = useSwitchBranch()
@@ -249,7 +234,7 @@ function GraphCanvas({graph, layout, selected, current, onSelect, onMerge}: {
     // Drag the background to pan.
     const pan = (event: ReactPointerEvent<HTMLDivElement>) => {
         const element = scroller.current
-        if (!element || event.button !== 0 || (event.target as Element).closest('.graph-node, .edge-pill, .graph-arrow-hit.clickable')) return
+        if (!element || event.button !== 0 || (event.target as Element).closest('.graph-node, .edge-pill')) return
         const start = {x: event.clientX, y: event.clientY, left: element.scrollLeft, top: element.scrollTop}
         const target = event.currentTarget
         target.setPointerCapture(event.pointerId)
@@ -294,7 +279,7 @@ function GraphCanvas({graph, layout, selected, current, onSelect, onMerge}: {
                                     <g key={arrow.key} className={`graph-arrow ${tone} ${arrow.auto ? 'auto' : ''} ${edge.kind === 'upstream' ? 'upstream' : ''} ${lit ? 'lit' : ''}`}>
                                         <path d={arrow.path} className="graph-arrow-line"/>
                                         <path d={arrow.head} className="graph-arrowhead"/>
-                                        <path d={arrow.path} className={`graph-arrow-hit ${canMerge ? 'clickable' : ''}`} onClick={canMerge ? () => onMerge(arrow) : undefined}>
+                                        <path d={arrow.path} className="graph-arrow-hit">
                                             <title>{describeArrow(arrow, name(arrow.from), name(arrow.to))}</title>
                                         </path>
                                     </g>
@@ -302,8 +287,7 @@ function GraphCanvas({graph, layout, selected, current, onSelect, onMerge}: {
                             })}
                         </svg>
                         {arrows.map(({arrow, lit}) => (
-                            <ArrowPill key={arrow.key} arrow={arrow} lit={lit} title={describeArrow(arrow, name(arrow.from), name(arrow.to)) + (canMerge ? '\nClick to review and merge' : '')}
-                                       onClick={canMerge ? () => onMerge(arrow) : undefined}/>
+                            <ArrowPill key={arrow.key} arrow={arrow} lit={lit} title={describeArrow(arrow, name(arrow.from), name(arrow.to))}/>
                         ))}
                         {layout.nodes.map(node => node.branch
                             ? <BranchNodeView key={node.key} node={node} branch={node.branch} graph={graph} active={node.key === selected} current={node.key === current}
@@ -357,15 +341,13 @@ function describeArrow(arrow: Arrow, from: string, to: string): string {
 }
 
 /** The count on an arrow with something waiting, in the arrow's color. */
-function ArrowPill({arrow, lit, title, onClick}: {arrow: Arrow; lit: boolean; title: string; onClick?: () => void}) {
+function ArrowPill({arrow, lit, title}: {arrow: Arrow; lit: boolean; title: string}) {
     const tone = toneOf(arrow.state)
     if (tone === 'idle' && !arrow.pending) return null
     const text = arrow.pending ? String(arrow.pending) : tone === 'conflicts' ? '!' : '•'
     return (
         <div className={`edge-pills ${lit ? 'lit' : ''}`} style={{left: arrow.label.x, top: arrow.label.y}}>
-            {onClick
-                ? <button type="button" className={`edge-pill ${tone} clickable`} title={title} onClick={onClick}>{text}</button>
-                : <span className={`edge-pill ${tone}`} title={title}>{text}</span>}
+            <span className={`edge-pill ${tone}`} title={title}>{text}</span>
         </div>
     )
 }
@@ -431,7 +413,7 @@ function GraphLegend() {
     )
 }
 
-function BranchDetails({graph, branch, onMerge, onChanged}: {graph: BranchGraph; branch: BranchNode; onMerge: (plan: MergePlan) => void; onChanged: () => void}) {
+function BranchDetails({graph, branch, onMerge, onChanged}: {graph: BranchGraph; branch: BranchNode; onMerge: (plans: MergePlan[]) => void; onChanged: () => void}) {
     const {project} = useSession()
     const canMerge = useCanMerge()
     const {status, operation} = useWorkspace()
@@ -449,6 +431,16 @@ function BranchDetails({graph, branch, onMerge, onChanged}: {graph: BranchGraph;
     const isCurrent = own?.branchId === branch.id
     const changes = status?.changes.length ?? 0
     const children = graph.branches.filter(b => b.parentId === branch.id)
+    // Everything waiting to come in: related branches with revisions it doesn't have, and upstreams it's behind.
+    const incomingPlans: MergePlan[] = project ? [
+        ...incoming.map(f => flowPlan(f, project.id, name)),
+        ...upstreams.filter(u => u.behind > 0).map(u => ({
+            source: {id: u.upstreamBranchId, name: `${u.upstreamProject}/${u.upstreamBranch}`, projectId: u.upstreamProjectId},
+            target: {id: branch.id, name: branch.name, projectId: project.id},
+            pending: u.behind,
+            state: u.pullState,
+        })),
+    ] : []
 
     return (
         <article className="detail">
@@ -496,11 +488,9 @@ function BranchDetails({graph, branch, onMerge, onChanged}: {graph: BranchGraph;
             ) : (
                 <ul className="flow-list">
                     {incoming.map(f => <FlowItem key={`in-${f.sourceId}`} flow={f} text={<>{plural(f.pending, 'revision')} from <b>{name(f.sourceId)}</b> not merged in</>} direction="in"
-                                                 command={`vx merge ${name(f.sourceId)} --into ${branch.name}`}
-                                                 onMerge={canMerge && project ? () => onMerge(flowPlan(f, project.id, name)) : undefined}/>)}
+                                                 command={`vx merge ${name(f.sourceId)} --into ${branch.name}`}/>)}
                     {outgoing.map(f => <FlowItem key={`out-${f.targetId}`} flow={f} text={<>{plural(f.pending, 'revision')} not merged into <b>{name(f.targetId)}</b></>} direction="out"
-                                                 command={`vx merge ${branch.name} --into ${name(f.targetId)}`}
-                                                 onMerge={canMerge && project ? () => onMerge(flowPlan(f, project.id, name)) : undefined}/>)}
+                                                 command={`vx merge ${branch.name} --into ${name(f.targetId)}`}/>)}
                 </ul>
             )}
 
@@ -508,8 +498,15 @@ function BranchDetails({graph, branch, onMerge, onChanged}: {graph: BranchGraph;
                 <Banner tone="warning">{plural(changes, 'file')} changed here. Switching asks whether to bring them along, stash them or shelve them.</Banner>
             )}
             <div className="detail-actions">
+                {incomingPlans.length > 0 && (
+                    <button type="button" className="button primary" disabled={!canMerge} title={canMerge ? `Review and merge what waits to come into ${branch.name}` : MERGE_DENIED}
+                            onClick={() => onMerge(incomingPlans)}>
+                        <Icon name="download" size={14}/>
+                        Merge incoming changes
+                    </button>
+                )}
                 {own && !isCurrent && (
-                    <button type="button" className="button primary" disabled={operation !== undefined} onClick={() => ask(branch.id, branch.name)}>
+                    <button type="button" className={`button ${incomingPlans.length > 0 ? '' : 'primary'}`} disabled={operation !== undefined} onClick={() => ask(branch.id, branch.name)}>
                         <Icon name="branch" size={14}/>
                         Switch to {branch.name}
                     </button>
@@ -525,7 +522,7 @@ function BranchDetails({graph, branch, onMerge, onChanged}: {graph: BranchGraph;
             </div>
             {own && !isCurrent && <p className="muted">Switching downloads only the files that differ between the branches.</p>}
             {dialog}
-            <p className="muted">Click an arrow in the graph to merge either way. Delete branches with <code>vx branch delete</code> for now.</p>
+            <p className="muted">Delete branches with <code>vx branch delete</code> for now.</p>
         </article>
     )
 }
@@ -596,7 +593,7 @@ function AutoMergeEditor({graph, branch, onChanged}: {graph: BranchGraph; branch
     )
 }
 
-function FlowItem({flow, text, direction, command, onMerge}: {flow: BranchFlow; text: ReactNode; direction: 'in' | 'out'; command: string; onMerge?: () => void}) {
+function FlowItem({flow, text, direction, command}: {flow: BranchFlow; text: ReactNode; direction: 'in' | 'out'; command: string}) {
     const tone = toneOf(flow.state)
     return (
         <li>
@@ -607,11 +604,7 @@ function FlowItem({flow, text, direction, command, onMerge}: {flow: BranchFlow; 
                 {flow.state === 'Conflicts' && <span className="muted"> · conflicts: <code>{command} --take-source</code> or <code>--keep-target</code></span>}
                 {flow.lastMergedRevision != null && <span className="muted"> · last merged at {formatRevision(flow.lastMergedRevision)}</span>}
             </span>
-            {onMerge && (
-                <button type="button" className="button small" onClick={onMerge} title="Review what would come across and merge it">
-                    {flow.state === 'Conflicts' ? 'Resolve…' : 'Merge…'}
-                </button>
-            )}
+
         </li>
     )
 }
