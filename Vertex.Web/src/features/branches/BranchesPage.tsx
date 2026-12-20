@@ -40,7 +40,7 @@ function rememberFilter(projectId: string | undefined, filter: string) {
  * How the project's branches relate, like Perforce's stream graph: each branch under the one it was made from,
  * automatic merge targets and upstreams from other projects, with two arrows between every related pair, one each way.
  * An arrow is green when that merge would go through, red when it would conflict, grey when there's nothing to merge;
- * dashed when it runs by itself after every revision. The graph takes most of the window and sits in its middle; drag
+ * solid when it runs by itself after every revision, dashed when it's merged by hand. The graph takes most of the window and sits in its middle; drag
  * to pan, Ctrl+wheel or the buttons to zoom, and filter by name in big projects (matches keep their ancestors). Select
  * a branch for its details and merges; in the desktop app, double-click switches the workspace to it.
  */
@@ -406,8 +406,8 @@ function GraphLegend() {
             <span><i className="legend-line ready"/>ready to merge</span>
             <span><i className="legend-line conflicts"/>conflicts</span>
             <span><i className="legend-line idle"/>nothing to merge</span>
-            <span><i className="legend-line idle"/>by hand</span>
-            <span><i className="legend-line idle auto"/>automatic</span>
+            <span><i className="legend-line idle manual"/>by hand</span>
+            <span><i className="legend-line idle"/>automatic</span>
             <span className="legend-hint">Drag to pan · Ctrl+wheel to zoom · double-click to switch</span>
         </div>
     )
