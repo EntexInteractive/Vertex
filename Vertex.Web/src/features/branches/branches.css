@@ -77,9 +77,6 @@
 .graph-arrow.idle:not(.lit) {
   opacity: 0.75;
 }
-.graph-arrow-hit.clickable {
-  cursor: pointer;
-}
 .graph-arrow-hit {
   fill: none;
   stroke: transparent;
@@ -194,12 +191,6 @@ button.graph-node.project:hover {
   font-style: normal;
   font-weight: 600;
   white-space: nowrap;
-}
-button.edge-pill.clickable {
-  cursor: pointer;
-}
-button.edge-pill.clickable:hover {
-  filter: brightness(1.25);
 }
 .edge-pill.pending {
   border-color: color-mix(in srgb, var(--color-orange) 50%, transparent);
@@ -375,10 +366,6 @@ button.edge-pill.clickable:hover {
   color: var(--color-red-text);
   font-size: var(--text-xs);
 }
-.flow-list .button.small {
-  margin-left: auto;
-  flex: none;
-}
 
 /* The merge dialog. */
 .merge-form {
@@ -458,4 +445,9 @@ button.edge-pill.clickable:hover {
   margin-right: 4px;
   vertical-align: -2px;
   color: var(--color-green);
+}
+.merge-source {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
 }

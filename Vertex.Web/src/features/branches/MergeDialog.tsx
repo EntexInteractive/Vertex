@@ -25,12 +25,17 @@ export type MergePlan = {
 const CONFLICTS_SHOWN = 200
 
 /**
- * Reviews and runs one merge, like `vx merge <source> --into <target>`: what waits to go across and whether it would
+ * Reviews and runs a merge into a branch, from the branch's details (Merge incoming changes). With several branches
+ * waiting to come in, it starts with the one with most waiting and lets you pick another. Each merge is like
+ * `vx merge <source> --into <target>`: what waits to go across and whether it would
  * conflict, an optional description, and for conflicts which side wins (`--keep-target` / `--take-source`). A merge
  * refused by conflicts lists them and offers the choice, so nothing is written until someone decides. Afterwards it
  * shows the revision it wrote and how the target's own merge chain carried on.
  */
-export function MergeDialog({plan, onClose, onMerged}: {plan: MergePlan; onClose: () => void; onMerged: () => void}) {
+export function MergeDialog({plans, onClose, onMerged}: {plans: MergePlan[]; onClose: () => void; onMerged: () => void}) {
+    const choices = [...plans].sort((a, b) => (b.pending ?? 0) - (a.pending ?? 0))
+    const [index, setIndex] = useState(0)
+    const plan = choices[Math.min(index, choices.length - 1)]
     const {source, target} = plan
     const [message, setMessage] = useState('')
     const [resolve, setResolve] = useState<MergeChoice>('None')
@@ -41,6 +46,13 @@ export function MergeDialog({plan, onClose, onMerged}: {plan: MergePlan; onClose
     const conflicts = result && result.revision == null && result.conflictsTotal > 0
     const offerChoice = plan.state === 'Conflicts' || conflicts
     const done = result !== undefined && !conflicts
+
+    const choose = (next: number) => {
+        setIndex(next)
+        setResult(undefined)
+        setResolve('None')
+        setError(undefined)
+    }
 
     const submit = async (event: FormEvent) => {
         event.preventDefault()
@@ -85,6 +97,18 @@ export function MergeDialog({plan, onClose, onMerged}: {plan: MergePlan; onClose
                     <MergeOutcome result={result} source={source.name} target={target.name}/>
                 ) : (
                     <>
+                        {choices.length > 1 && (
+                            <label className="field merge-source">
+                                <span>Merge from <span className="muted">({choices.length} branches have changes for {target.name})</span></span>
+                                <select value={index} onChange={e => choose(Number(e.target.value))}>
+                                    {choices.map((choice, i) => (
+                                        <option key={`${choice.source.projectId}:${choice.source.id}`} value={i}>
+                                            {choice.source.name}{choice.pending ? ` · ${plural(choice.pending, 'change')} waiting` : ''}{choice.state === 'Conflicts' ? ' · conflicts' : ''}
+                                        </option>
+                                    ))}
+                                </select>
+                            </label>
+                        )}
                         <div className="merge-route">
                             <span className="merge-end"><Icon name={source.projectId === target.projectId ? 'branch' : 'cloud'} size={13}/>{source.name}</span>
                             <Icon name="chevron" size={14}/>
@@ -142,14 +166,16 @@ export function MergeDialog({plan, onClose, onMerged}: {plan: MergePlan; onClose
 }
 
 function describe(plan: MergePlan): string {
-    const waiting = plan.pending ? plural(plan.pending, 'revision') : 'Changes'
+    const waiting = plan.pending ? plural(plan.pending, 'change') : 'Changes'
     switch (plan.state) {
         case 'Ready':
             return `${waiting} waiting, and they merge cleanly.`
         case 'Conflicts':
             return `${waiting} waiting, but some files changed on both branches: choose which side wins, or the merge stops.`
         case 'UpToDate':
-            return `${plan.target.name} already has everything from ${plan.source.name}; merging does nothing.`
+            return plan.pending
+                ? `${waiting} not merged yet, but ${plan.target.name} already has the same files; merging only records it.`
+                : `${plan.target.name} already has everything from ${plan.source.name}; merging does nothing.`
         case 'Behind':
             return `Take in ${plan.target.name}'s latest revisions on ${plan.source.name} first; until then the server refuses this merge.`
         default:

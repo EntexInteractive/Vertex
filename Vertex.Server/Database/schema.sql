@@ -513,3 +513,6 @@ CREATE TABLE IF NOT EXISTS shelves.files
 -- granted_by has no foreign key: users are never deleted, and the column is only shown.
 ALTER TABLE projects.access ADD COLUMN IF NOT EXISTS granted_at BIGINT NULL;
 ALTER TABLE projects.access ADD COLUMN IF NOT EXISTS granted_by UUID NULL;
+
+-- The branch graph counts a branch's own revisions (not merges); this finds the merge that wrote a revision.
+CREATE INDEX IF NOT EXISTS idx_merges_target_revision ON revisions.merges (target_branch_id, target_revision);
