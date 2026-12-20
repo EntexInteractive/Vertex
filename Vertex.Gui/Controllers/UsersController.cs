@@ -12,8 +12,7 @@ using Vertex.Gui.Hosting;
 namespace Vertex.Gui.Controllers
 {
     /// <summary>
-    /// The Users section: users (<c>vx user</c>, server admins only), groups to grant access to, and what the logged-in
-    /// user may manage, on the server the app is logged in to.
+    /// The Users section: users (<c>vx user</c>, server admins only) and what the logged-in user may manage, on the server the app is logged in to.
     /// </summary>
     [ApiController]
     [Route("api")]
@@ -100,17 +99,6 @@ namespace Vertex.Gui.Controllers
             using UsersInterface users = session.Connect((server, token) => new UsersInterface(server, token));
             UpdateUserRequest update = new(request.Disabled, request.IsAdmin);
             return UserDto.From(ServerResults.Unwrap(await users.UpdateUserAsync(username, update, cancellationToken), "change the user"));
-        }
-
-        /// <summary>
-        /// Every group, like <c>vx group list</c>, to grant access to.
-        /// </summary>
-        [HttpGet("groups")]
-        public async Task<IReadOnlyList<GroupDto>> Groups(CancellationToken cancellationToken)
-        {
-            using GroupsInterface groups = session.Connect((server, token) => new GroupsInterface(server, token));
-            IReadOnlyList<VGroup> result = ServerResults.Unwrap(await groups.ListGroupsAsync(cancellationToken), "list groups");
-            return result.Select(g => new GroupDto(g.Name, g.MemberCount)).ToList();
         }
     }
 }

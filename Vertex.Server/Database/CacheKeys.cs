@@ -55,11 +55,6 @@ namespace Vertex.Server.Database
             return $"access:{globalGeneration}:{projectGeneration}:{projectId:N}:{userId:N}";
         }
 
-        public static string Grants(string globalGeneration, string projectGeneration, Guid projectId)
-        {
-            return $"access:grants:{globalGeneration}:{projectGeneration}:{projectId:N}";
-        }
-
         // Branches
 
         public static string BranchById(Guid projectId, Guid branchId)

@@ -20,11 +20,13 @@ namespace Vertex.Server.Projects
         private readonly UpstreamsRepository _upstreams;
         private readonly UpstreamLinks _links;
         private readonly BranchGraphRepository _graph;
+        private readonly BranchCreation _creation;
         private readonly ILogger<BranchesController> _logger;
 
         public BranchesController(BranchesRepository branches, AccessService access, UpstreamsRepository upstreams, UpstreamLinks links, BranchGraphRepository graph,
-            ILogger<BranchesController> logger)
+            BranchCreation creation, ILogger<BranchesController> logger)
         {
+            _creation = creation;
             _graph = graph;
             _logger = logger;
             _branches = branches;
@@ -50,31 +52,8 @@ namespace Vertex.Server.Projects
         public async Task<ActionResult<VBranch>> CreateBranchAsync([FromQuery] string name, [FromQuery] Guid projectId, [FromQuery] Guid? parentId = null,
             [FromQuery] Guid? mergeToId = null, CancellationToken cancellationToken = default)
         {
-            if (await DenyAsync(projectId, AccessLevel.Manage, cancellationToken) is ActionResult denied) return denied;
-
-            // With a parent, the branch starts with the parent's files; without one it starts empty. With a merge
-            // target, every revision on it is merged on into that branch.
-            VBranch branch = new VBranch(name, projectId, parentId, mergeToId);
-            bool added;
-            try
-            {
-                added = await _branches.AddBranchAsync(branch, User.GetUserId(), cancellationToken);
-            }
-            catch (ArgumentException ex)
-            {
-                return BadRequest(ex.Message);
-            }
-
-            if (!added)
-            {
-                // Only look up why on the failure path, so a successful create stays one query.
-                if (await _branches.GetBranchByNameAsync(projectId, name, cancellationToken) is not null)
-                    return Conflict($"Branch '{name}' already exists.");
-
-                return BadRequest();
-            }
-
-            return StatusCode(StatusCodes.Status201Created, branch);
+            AdminResult<VBranch> result = await _creation.CreateAsync(User, projectId, name, parentId, mergeToId, cancellationToken);
+            return result.Succeeded ? StatusCode(result.StatusCode, result.Value) : StatusCode(result.StatusCode, result.Error);
         }
 
         /// <summary>

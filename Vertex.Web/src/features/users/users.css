@@ -9,17 +9,106 @@
   display: flex;
   flex-direction: column;
 }
+/* Every tab is one full-width table: an icon, the name, then columns that differ per tab. */
 .users-columns,
 .users-row {
   display: grid;
-  grid-template-columns: 28px minmax(0, 1fr) 120px 100px;
+  grid-template-columns: 28px minmax(0, 1fr) 120px 110px;
   align-items: center;
-  gap: 10px;
-  padding: 0 var(--space-3);
+  gap: 12px;
+  padding: 0 var(--space-4);
+}
+.users-columns.accounts,
+.users-row.accounts {
+  grid-template-columns: 28px minmax(0, 1fr) 120px 120px 120px 30px;
 }
 .users-columns.access,
 .users-row.access {
-  grid-template-columns: 28px minmax(0, 1fr) 120px 28px;
+  grid-template-columns: 28px minmax(0, 1fr) 110px 120px 140px 116px 28px;
+}
+.users-columns.groups,
+.users-row.groups {
+  grid-template-columns: 28px minmax(0, 1fr) 110px 120px 30px;
+}
+.users-columns.services,
+.users-row.services {
+  grid-template-columns: 28px minmax(0, 1fr) 90px 120px 120px 30px;
+}
+.users-row.clickable {
+  cursor: pointer;
+}
+.users-row .row-menu {
+  justify-self: end;
+}
+.users-row .granted {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  overflow: hidden;
+  white-space: nowrap;
+}
+.users-row .granted small {
+  overflow: hidden;
+  color: var(--color-text-dim);
+  font-size: var(--text-xs);
+  text-overflow: ellipsis;
+}
+.role-tag.group {
+  color: var(--color-accent-text);
+  background: var(--color-accent-surface);
+}
+/* The members and tokens dialogs: a compact list inside a modal. */
+.dialog-list {
+  max-height: 320px;
+  overflow: auto;
+  margin: 0;
+  padding: 0;
+  border: 1px solid var(--color-border-subtle);
+  border-radius: var(--radius);
+  list-style: none;
+}
+.dialog-list li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 40px;
+  padding: 6px 10px;
+  border-bottom: 1px solid var(--color-border-subtle);
+  font-size: var(--text-sm);
+}
+.dialog-list li:last-child {
+  border-bottom: 0;
+}
+.dialog-list .group-badge.service {
+  color: var(--color-blue-text);
+  background: var(--color-blue-surface);
+}
+.users-name {
+  flex: 1;
+}
+.dialog-list time {
+  color: var(--color-text-muted);
+  white-space: nowrap;
+}
+.dialog-list .empty {
+  justify-content: center;
+  color: var(--color-text-muted);
+}
+.secret-box {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: 8px 10px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius);
+  background: var(--color-bg-input);
+}
+.secret-box code {
+  min-width: 0;
+  flex: 1;
+  overflow-wrap: anywhere;
+  font-size: var(--text-sm);
 }
 .access-pane {
   background: var(--color-bg-pane);
@@ -159,7 +248,8 @@
   font-size: var(--text-sm);
 }
 .grant-level:focus {
-  border-color: var(--color-accent);
+  border-color: var(--color-accent-deep);
+  box-shadow: 0 0 0 3px var(--color-accent-haze);
 }
 .grant-form .button {
   height: 30px;

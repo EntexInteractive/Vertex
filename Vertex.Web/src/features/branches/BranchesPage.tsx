@@ -1,6 +1,7 @@
-import {type ReactNode, useMemo, useState} from 'react'
+import {type PointerEvent as ReactPointerEvent, type ReactNode, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState} from 'react'
 import {useNavigate} from 'react-router'
 import {useSession} from '../../app/session'
+import {useShell} from '../../app/shell'
 import {useProjectWorkspace, useShownBranch, useWorkspace} from '../../app/workspace'
 import {EmptyState} from '../../components/EmptyState'
 import {Icon} from '../../components/Icon'
@@ -9,22 +10,56 @@ import {Banner, DetailTabs, PaneHeader} from '../../components/ui'
 import {call, host} from '../../host/client'
 import {useHostEvents, useHostQuery} from '../../host/useHost'
 import {formatDateTime, formatRelativeTime, formatRevision, plural} from '../../lib/format'
+import {CREATE_BRANCH_DENIED, MERGE_DENIED, useCanCreateBranch, useCanMerge} from './canCreateBranch'
+import {MergeDialog, type MergeEnd, type MergePlan} from './MergeDialog'
 import {useSwitchBranch} from './useSwitchBranch'
-import {type Arrow, type BranchFlow, type BranchGraph, type BranchNode, type Edge, layoutGraph, type MergeState, NODE_HEIGHT, NODE_WIDTH, type PlacedNode} from './graphLayout'
+import {type Arrow, type BranchFlow, type BranchGraph, type BranchNode, type Edge, type Layout, layoutGraph, type MergeState, NODE_HEIGHT, NODE_WIDTH, type PlacedNode} from './graphLayout'
+
+const MIN_ZOOM = 0.25
+const MAX_ZOOM = 1.5
+
+function rememberedFilter(projectId: string | undefined): string {
+    try {
+        return projectId ? localStorage.getItem(`vertex.branchFilter.${projectId}`) ?? '' : ''
+    } catch {
+        return ''
+    }
+}
+
+function rememberFilter(projectId: string | undefined, filter: string) {
+    if (!projectId) return
+    try {
+        if (filter) localStorage.setItem(`vertex.branchFilter.${projectId}`, filter)
+        else localStorage.removeItem(`vertex.branchFilter.${projectId}`)
+    } catch {
+        // Only the filter is lost.
+    }
+}
 
 /**
  * How the project's branches relate, like Perforce's stream graph: each branch under the one it was made from,
  * automatic merge targets and upstreams from other projects, with two arrows between every related pair, one each way.
  * An arrow is green when that merge would go through, red when it would conflict, grey when there's nothing to merge;
- * dashed when it runs by itself after every revision. Select a branch for its details and merges; in the desktop app,
- * double-click switches the workspace to it.
+ * dashed when it runs by itself after every revision. The graph takes most of the window and sits in its middle; drag
+ * to pan, Ctrl+wheel or the buttons to zoom, and filter by name in big projects (matches keep their ancestors). Select
+ * a branch for its details and merges; in the desktop app, double-click switches the workspace to it.
  */
 export function BranchesPage() {
-    const {project} = useSession()
+    const {project, reloadBranches} = useSession()
+    const [merge, setMerge] = useState<MergePlan>()
     const shown = useShownBranch()
     const own = useProjectWorkspace()
+    const {openDialog} = useShell()
+    const canCreate = useCanCreateBranch()
     const [reload, setReload] = useState(0)
     const [selected, setSelected] = useState<string>()
+    // The filter is remembered per project; switching projects shows that project's.
+    const [typed, setTyped] = useState<{projectId: string | undefined; value: string}>(() => ({projectId: project?.id, value: rememberedFilter(project?.id)}))
+    const filter = typed.projectId === project?.id ? typed.value : rememberedFilter(project?.id)
+    const setFilter = (value: string) => {
+        setTyped({projectId: project?.id, value})
+        rememberFilter(project?.id, value)
+    }
 
     const graph = useHostQuery(
         signal => project
@@ -33,60 +68,206 @@ export function BranchesPage() {
         [project?.id, reload],
     )
 
-    // New revisions change what waits to be merged.
+    // New revisions change what waits to be merged; a new branch changes the graph.
     useHostEvents(event => {
         if (event.type === 'workspace.activity' && (event.data as {kind?: string}).kind === 'Submitted') setReload(n => n + 1)
         if (event.type === 'operation.done') setReload(n => n + 1)
     })
+    // A branch created here or elsewhere in the app reloads the session's branch list; redraw with it.
+    const {branches} = useSession()
+    const branchCount = useRef(branches.length)
+    useEffect(() => {
+        if (branchCount.current === branches.length) return
+        branchCount.current = branches.length
+        setReload(n => n + 1)
+    }, [branches.length])
 
-    const layout = useMemo(() => (graph.data ? layoutGraph(graph.data) : undefined), [graph.data])
+    const layout = useMemo(() => (graph.data ? layoutGraph(graph.data, filter) : undefined), [graph.data, filter])
 
     const branch = graph.data?.branches.find(b => b.id === (selected ?? shown?.id)) ?? graph.data?.branches[0]
 
+    const filtering = filter.trim().length > 0
     const list = (
         <div className="branches-pane">
-            <PaneHeader title="Branches" count={graph.data?.branches.length}>
+            <PaneHeader title="Branches" count={layout ? (filtering ? `${layout.shown} of ${layout.total}` : layout.total) : undefined}>
                 <button type="button" className="icon-button" title="Refresh" aria-label="Refresh" onClick={() => setReload(n => n + 1)} disabled={!project}>
                     <Icon name="refresh" size={15}/>
                 </button>
+                <button type="button" className="button small primary" disabled={!project || !canCreate} title={canCreate ? 'Make a branch, like vx branch' : CREATE_BRANCH_DENIED}
+                        onClick={() => openDialog('new-branch', branch?.id)}>
+                    <Icon name="plus" size={13}/>
+                    New branch
+                </button>
             </PaneHeader>
-            {graph.error && <Banner tone="error">{graph.error.message}</Banner>}
-            <div className="branch-graph-scroll">
-                {!project ? (
-                    <EmptyState icon="branch" title="No project">Pick a project in the top bar to see its branches.</EmptyState>
-                ) : !layout ? (
-                    graph.error ? null : <EmptyState icon="clock" title="Loading branches…"/>
-                ) : (
-                    <GraphCanvas graph={graph.data!} layout={layout} selected={branch?.id} current={own?.branchId} onSelect={setSelected}/>
-                )}
+            <div className="changes-toolbar">
+                <label className="filter">
+                    <Icon name="search" size={13}/>
+                    <input value={filter} onChange={e => setFilter(e.target.value)} placeholder="Filter branches by name"
+                           onKeyDown={e => {
+                               if (e.key === 'Escape') setFilter('')
+                           }}/>
+                    {filtering && (
+                        <button type="button" className="icon-button" aria-label="Clear the filter" title="Clear (Esc)" onClick={() => setFilter('')}>
+                            <Icon name="close" size={12}/>
+                        </button>
+                    )}
+                </label>
             </div>
+            {graph.error && <Banner tone="error">{graph.error.message}</Banner>}
+            {project && layout && layout.shown > 0 ? (
+                <GraphCanvas key={project.id} graph={graph.data!} layout={layout} selected={branch?.id} current={own?.branchId} onSelect={setSelected}
+                             onMerge={arrow => setMerge(planFor(graph.data!, project.id, arrow))}/>
+            ) : (
+                <div className="branch-graph-scroll">
+                    {!project ? (
+                        <EmptyState icon="branch" title="No project">Pick a project in the top bar to see its branches.</EmptyState>
+                    ) : !layout ? (
+                        graph.error ? null : <EmptyState icon="clock" title="Loading branches…"/>
+                    ) : (
+                        <EmptyState icon="search" title="No matching branches">No branch name contains “{filter.trim()}”.</EmptyState>
+                    )}
+                </div>
+            )}
             {layout && <GraphLegend/>}
         </div>
     )
 
     const detail = branch && graph.data ? (
         <DetailTabs label="Branch" tabs={[
-            {id: 'details', label: 'Details', content: <BranchDetails graph={graph.data} branch={branch}/>},
+            {id: 'details', label: 'Details', content: <BranchDetails graph={graph.data} branch={branch} onMerge={setMerge} onChanged={() => {
+                setReload(n => n + 1)
+                reloadBranches()
+            }}/>},
             {id: 'merges', label: 'Merges', content: <BranchMerges graph={graph.data} branch={branch}/>},
         ]}/>
     ) : (
         <EmptyState icon="branch" title="Select a branch"/>
     )
 
-    return <SplitPane id="branches" list={list} detail={detail} initial={720} max={1400}/>
+    return (
+        <>
+            <SplitPane id="branches" list={list} detail={detail} fixed="detail" initial={380} min={300} max={640}/>
+            {merge && <MergeDialog plan={merge} onClose={() => setMerge(undefined)} onMerged={() => setReload(n => n + 1)}/>}
+        </>
+    )
 }
 
-function GraphCanvas({graph, layout, selected, current, onSelect}: {
+/** The merge an arrow stands for: its two ends (an upstream lives in another project) and what the graph knows of it. */
+function planFor(graph: BranchGraph, projectId: string, arrow: Arrow): MergePlan {
+    const end = (key: string): MergeEnd => {
+        if (key.startsWith('up:')) {
+            const link = graph.upstreams.find(u => u.upstreamBranchId === key.slice(3))
+            return {id: key.slice(3), name: link ? `${link.upstreamProject}/${link.upstreamBranch}` : 'upstream', projectId: link?.upstreamProjectId ?? projectId}
+        }
+        return {id: key, name: graph.branches.find(b => b.id === key)?.name ?? 'branch', projectId}
+    }
+    return {source: end(arrow.from), target: end(arrow.to), pending: arrow.pending, state: arrow.state, auto: arrow.auto}
+}
+
+function clampZoom(zoom: number): number {
+    return Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, Math.round(zoom * 100) / 100))
+}
+
+/**
+ * The graph in its own scrolling pane, centred while it fits. Drag the background to pan, Ctrl+wheel to zoom around
+ * the pointer, or use the zoom buttons in the corner.
+ */
+function GraphCanvas({graph, layout, selected, current, onSelect, onMerge}: {
     graph: BranchGraph
-    layout: ReturnType<typeof layoutGraph>
+    layout: Layout
     selected: string | undefined
     current: string | undefined
     onSelect: (id: string) => void
+    onMerge: (arrow: Arrow) => void
 }) {
+    const canMerge = useCanMerge()
     const {operation} = useWorkspace()
     const own = useProjectWorkspace()
     const {ask, dialog} = useSwitchBranch()
     const touches = (edge: Edge) => edge.from === selected || edge.to === selected
+    const scroller = useRef<HTMLDivElement>(null)
+    const [zoom, setZoom] = useState(1)
+    // Where to keep still while zooming: a graph point and where it is in the pane.
+    const anchor = useRef<{x: number; y: number; px: number; py: number} | null>(null)
+    const zoomRef = useRef(zoom)
+    useLayoutEffect(() => {
+        zoomRef.current = zoom
+    }, [zoom])
+
+    const zoomTo = useCallback((next: number, px?: number, py?: number) => {
+        const element = scroller.current
+        const z = zoomRef.current
+        const target = clampZoom(next)
+        if (!element || target === z) return
+        const x = px ?? element.clientWidth / 2
+        const y = py ?? element.clientHeight / 2
+        anchor.current = {x: (element.scrollLeft + x) / z, y: (element.scrollTop + y) / z, px: x, py: y}
+        setZoom(target)
+    }, [])
+
+    const fit = () => {
+        const element = scroller.current
+        if (!element) return
+        zoomTo(Math.min(1, (element.clientWidth - 24) / layout.width, (element.clientHeight - 24) / layout.height))
+    }
+
+    // Ctrl+wheel zooms around the pointer. React's wheel listener is passive, so this one is added by hand.
+    useEffect(() => {
+        const element = scroller.current
+        if (!element) return
+        const onWheel = (event: WheelEvent) => {
+            if (!event.ctrlKey && !event.metaKey) return
+            event.preventDefault()
+            const box = element.getBoundingClientRect()
+            zoomTo(zoomRef.current * (event.deltaY < 0 ? 1.1 : 1 / 1.1), event.clientX - box.left, event.clientY - box.top)
+        }
+        element.addEventListener('wheel', onWheel, {passive: false})
+        return () => element.removeEventListener('wheel', onWheel)
+    }, [zoomTo])
+
+    useLayoutEffect(() => {
+        const element = scroller.current
+        const point = anchor.current
+        if (!element || !point) return
+        anchor.current = null
+        element.scrollLeft = point.x * zoom - point.px
+        element.scrollTop = point.y * zoom - point.py
+    }, [zoom])
+
+    // On opening, bring the selected or current branch into the middle of the view.
+    const centred = useRef(false)
+    useLayoutEffect(() => {
+        const element = scroller.current
+        if (centred.current || !element) return
+        centred.current = true
+        const node = layout.nodes.find(n => n.key === (selected ?? current))
+        if (!node) return
+        element.scrollLeft = node.x + NODE_WIDTH / 2 - element.clientWidth / 2
+        element.scrollTop = node.y + NODE_HEIGHT / 2 - element.clientHeight / 2
+    }, [layout, selected, current])
+
+    // Drag the background to pan.
+    const pan = (event: ReactPointerEvent<HTMLDivElement>) => {
+        const element = scroller.current
+        if (!element || event.button !== 0 || (event.target as Element).closest('.graph-node, .edge-pill, .graph-arrow-hit.clickable')) return
+        const start = {x: event.clientX, y: event.clientY, left: element.scrollLeft, top: element.scrollTop}
+        const target = event.currentTarget
+        target.setPointerCapture(event.pointerId)
+        target.classList.add('panning')
+        const move = (e: PointerEvent) => {
+            element.scrollLeft = start.left - (e.clientX - start.x)
+            element.scrollTop = start.top - (e.clientY - start.y)
+        }
+        const up = () => {
+            target.classList.remove('panning')
+            target.removeEventListener('pointermove', move)
+            target.removeEventListener('pointerup', up)
+            target.removeEventListener('pointercancel', up)
+        }
+        target.addEventListener('pointermove', move)
+        target.addEventListener('pointerup', up)
+        target.addEventListener('pointercancel', up)
+    }
 
     const switchTo = (node: BranchNode) => {
         if (!own || node.id === own.branchId || operation) return
@@ -97,34 +278,53 @@ function GraphCanvas({graph, layout, selected, current, onSelect}: {
         ?? graph.upstreams.find(u => `up:${u.upstreamBranchId}` === key)?.upstreamProject
         ?? 'another branch'
 
+    // Lit arrows (the selected branch's) last, so they're drawn on top.
+    const arrows = layout.edges.flatMap(edge => [edge.forward, edge.back].map(arrow => ({edge, arrow, lit: touches(edge)})))
+        .sort((a, b) => Number(a.lit) - Number(b.lit))
+
     return (
-        <div className="branch-graph" style={{width: layout.width, height: layout.height}}>
-            <svg width={layout.width} height={layout.height}>
-                <defs>
-                    {(['ready', 'conflicts', 'idle'] as const).map(tone => (
-                        <marker key={tone} id={`graph-arrow-${tone}`} viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" markerUnits="userSpaceOnUse"
-                                orient="auto-start-reverse">
-                            <path d="M 0 0 L 10 5 L 0 10 z" className={`graph-arrowhead ${tone}`}/>
-                        </marker>
-                    ))}
-                </defs>
-                {layout.edges.flatMap(edge => [edge.forward, edge.back].map(arrow => (
-                    <g key={arrow.key} className={`graph-arrow ${toneOf(arrow.state)} ${arrow.auto ? 'auto' : ''} ${edge.kind === 'upstream' ? 'upstream' : ''} ${touches(edge) ? 'lit' : ''}`}>
-                        <path d={arrow.path} className="graph-arrow-line" markerEnd={`url(#graph-arrow-${toneOf(arrow.state)})`}/>
-                        <path d={arrow.path} className="graph-arrow-hit">
-                            <title>{describeArrow(arrow, name(arrow.from), name(arrow.to))}</title>
-                        </path>
-                    </g>
-                )))}
-            </svg>
-            {layout.edges.flatMap(edge => [edge.forward, edge.back].map(arrow => (
-                <ArrowPill key={arrow.key} arrow={arrow} lit={touches(edge)} title={describeArrow(arrow, name(arrow.from), name(arrow.to))}/>
-            )))}
-            {layout.nodes.map(node => node.branch
-                ? <BranchNodeView key={node.key} node={node} branch={node.branch} graph={graph} active={node.key === selected} current={node.key === current}
-                                  onSelect={() => onSelect(node.key)} onSwitch={() => switchTo(node.branch!)}/>
-                : <UpstreamNodeView key={node.key} node={node}/>)}
-            {dialog}
+        <div className="branch-graph-frame">
+            <div className="branch-graph-scroll" ref={scroller}>
+                <div className="branch-graph-stage" style={{width: layout.width * zoom, height: layout.height * zoom}} onPointerDown={pan}>
+                    <div className="branch-graph" style={{width: layout.width, height: layout.height, transform: `scale(${zoom})`}}>
+                        <svg width={layout.width} height={layout.height}>
+                            {arrows.map(({edge, arrow, lit}) => {
+                                const tone = toneOf(arrow.state)
+                                return (
+                                    <g key={arrow.key} className={`graph-arrow ${tone} ${arrow.auto ? 'auto' : ''} ${edge.kind === 'upstream' ? 'upstream' : ''} ${lit ? 'lit' : ''}`}>
+                                        <path d={arrow.path} className="graph-arrow-line"/>
+                                        <path d={arrow.head} className="graph-arrowhead"/>
+                                        <path d={arrow.path} className={`graph-arrow-hit ${canMerge ? 'clickable' : ''}`} onClick={canMerge ? () => onMerge(arrow) : undefined}>
+                                            <title>{describeArrow(arrow, name(arrow.from), name(arrow.to))}</title>
+                                        </path>
+                                    </g>
+                                )
+                            })}
+                        </svg>
+                        {arrows.map(({arrow, lit}) => (
+                            <ArrowPill key={arrow.key} arrow={arrow} lit={lit} title={describeArrow(arrow, name(arrow.from), name(arrow.to)) + (canMerge ? '\nClick to review and merge' : '')}
+                                       onClick={canMerge ? () => onMerge(arrow) : undefined}/>
+                        ))}
+                        {layout.nodes.map(node => node.branch
+                            ? <BranchNodeView key={node.key} node={node} branch={node.branch} graph={graph} active={node.key === selected} current={node.key === current}
+                                              onSelect={() => onSelect(node.key)} onSwitch={() => switchTo(node.branch!)}/>
+                            : <UpstreamNodeView key={node.key} node={node}/>)}
+                    </div>
+                    {dialog}
+                </div>
+            </div>
+            <div className="zoom-controls" role="group" aria-label="Zoom">
+                <button type="button" className="icon-button" title="Zoom out (Ctrl+wheel)" aria-label="Zoom out" onClick={() => zoomTo(zoom / 1.2)} disabled={zoom <= MIN_ZOOM}>
+                    <Icon name="zoom-out" size={15}/>
+                </button>
+                <button type="button" className="zoom-level" title="Actual size" onClick={() => zoomTo(1)}>{Math.round(zoom * 100)}%</button>
+                <button type="button" className="icon-button" title="Zoom in (Ctrl+wheel)" aria-label="Zoom in" onClick={() => zoomTo(zoom * 1.2)} disabled={zoom >= MAX_ZOOM}>
+                    <Icon name="zoom-in" size={15}/>
+                </button>
+                <button type="button" className="icon-button" title="Fit the graph in the pane" aria-label="Fit" onClick={fit}>
+                    <Icon name="fit" size={14}/>
+                </button>
+            </div>
         </div>
     )
 }
@@ -157,13 +357,15 @@ function describeArrow(arrow: Arrow, from: string, to: string): string {
 }
 
 /** The count on an arrow with something waiting, in the arrow's color. */
-function ArrowPill({arrow, lit, title}: {arrow: Arrow; lit: boolean; title: string}) {
+function ArrowPill({arrow, lit, title, onClick}: {arrow: Arrow; lit: boolean; title: string; onClick?: () => void}) {
     const tone = toneOf(arrow.state)
     if (tone === 'idle' && !arrow.pending) return null
     const text = arrow.pending ? String(arrow.pending) : tone === 'conflicts' ? '!' : '•'
     return (
         <div className={`edge-pills ${lit ? 'lit' : ''}`} style={{left: arrow.label.x, top: arrow.label.y}}>
-            <span className={`edge-pill ${tone}`} title={title}>{text}</span>
+            {onClick
+                ? <button type="button" className={`edge-pill ${tone} clickable`} title={title} onClick={onClick}>{text}</button>
+                : <span className={`edge-pill ${tone}`} title={title}>{text}</span>}
         </div>
     )
 }
@@ -180,9 +382,9 @@ function BranchNodeView({node, branch, graph, active, current, onSelect, onSwitc
     const parent = graph.branches.find(b => b.id === branch.parentId)
     const waiting = graph.flows.filter(f => f.targetId === branch.id).reduce((sum, f) => sum + f.pending, 0)
     return (
-        <button type="button" className={`graph-node project ${active ? 'active' : ''} ${current ? 'current' : ''}`}
+        <button type="button" className={`graph-node project ${active ? 'active' : ''} ${current ? 'current' : ''} ${node.dim ? 'dim' : ''}`}
                 style={{left: node.x, top: node.y, width: NODE_WIDTH, height: NODE_HEIGHT}} onClick={onSelect} onDoubleClick={onSwitch}
-                title={`${branch.name}\n${parent ? `Made from ${parent.name} at ${formatRevision(branch.baseRevision)}` : 'Started empty'}${current ? '\nYour workspace is on this branch' : ''}`}>
+                title={`${branch.name}\n${parent ? `Made from ${parent.name} at ${formatRevision(branch.baseRevision)}` : 'Started empty'}${current ? '\nYour workspace is on this branch' : ''}${node.dim ? '\nShown to connect the matches to the root' : ''}`}>
             <span className="graph-node-name">
                 <Icon name="branch" size={13}/>
                 <b>{branch.name}</b>
@@ -221,19 +423,24 @@ function GraphLegend() {
             <span><i className="legend-node upstream"/>upstream branch</span>
             <span><i className="legend-line ready"/>ready to merge</span>
             <span><i className="legend-line conflicts"/>conflicts</span>
-            <span><i className="legend-line idle"/>up to date</span>
-            <span><i className="legend-line idle"/>manual</span>
+            <span><i className="legend-line idle"/>nothing to merge</span>
+            <span><i className="legend-line idle"/>by hand</span>
             <span><i className="legend-line idle auto"/>automatic</span>
+            <span className="legend-hint">Drag to pan · Ctrl+wheel to zoom · double-click to switch</span>
         </div>
     )
 }
 
-function BranchDetails({graph, branch}: {graph: BranchGraph; branch: BranchNode}) {
+function BranchDetails({graph, branch, onMerge, onChanged}: {graph: BranchGraph; branch: BranchNode; onMerge: (plan: MergePlan) => void; onChanged: () => void}) {
+    const {project} = useSession()
+    const canMerge = useCanMerge()
     const {status, operation} = useWorkspace()
     const own = useProjectWorkspace()
     const {ask, dialog} = useSwitchBranch()
     const navigate = useNavigate()
     const shown = useShownBranch()
+    const {openDialog} = useShell()
+    const canCreate = useCanCreateBranch()
     const name = (id: string) => graph.branches.find(b => b.id === id)?.name ?? 'another branch'
     const parent = branch.parentId ? graph.branches.find(b => b.id === branch.parentId) : undefined
     const incoming = graph.flows.filter(f => f.targetId === branch.id && f.pending > 0)
@@ -260,7 +467,7 @@ function BranchDetails({graph, branch}: {graph: BranchGraph; branch: BranchNode}
                 <dt>Latest</dt>
                 <dd>{branch.head > 0 ? formatRevision(branch.head) : 'No revisions yet'}</dd>
                 <dt>Merges into</dt>
-                <dd>{branch.mergeTo ? <>{name(branch.mergeTo)} <span className="muted">automatically, after every revision</span></> : 'Nothing automatically'}</dd>
+<dd><AutoMergeEditor graph={graph} branch={branch} onChanged={onChanged}/></dd>
                 {children.length > 0 && (
                     <>
                         <dt>Branches made from it</dt>
@@ -283,14 +490,17 @@ function BranchDetails({graph, branch}: {graph: BranchGraph; branch: BranchNode}
             </dl>
 
             <h3 className="section-title">Waiting to merge</h3>
+            {!canMerge && (incoming.length > 0 || outgoing.length > 0) && <p className="muted">{MERGE_DENIED}</p>}
             {incoming.length === 0 && outgoing.length === 0 ? (
                 <p className="muted">Nothing: this branch and the branches it's related to are in step.</p>
             ) : (
                 <ul className="flow-list">
                     {incoming.map(f => <FlowItem key={`in-${f.sourceId}`} flow={f} text={<>{plural(f.pending, 'revision')} from <b>{name(f.sourceId)}</b> not merged in</>} direction="in"
-                                                 command={`vx merge ${name(f.sourceId)} --into ${branch.name}`}/>)}
+                                                 command={`vx merge ${name(f.sourceId)} --into ${branch.name}`}
+                                                 onMerge={canMerge && project ? () => onMerge(flowPlan(f, project.id, name)) : undefined}/>)}
                     {outgoing.map(f => <FlowItem key={`out-${f.targetId}`} flow={f} text={<>{plural(f.pending, 'revision')} not merged into <b>{name(f.targetId)}</b></>} direction="out"
-                                                 command={`vx merge ${branch.name} --into ${name(f.targetId)}`}/>)}
+                                                 command={`vx merge ${branch.name} --into ${name(f.targetId)}`}
+                                                 onMerge={canMerge && project ? () => onMerge(flowPlan(f, project.id, name)) : undefined}/>)}
                 </ul>
             )}
 
@@ -308,10 +518,14 @@ function BranchDetails({graph, branch}: {graph: BranchGraph; branch: BranchNode}
                     <Icon name="history" size={14}/>
                     Show history
                 </button>
+                <button type="button" className="button" disabled={!canCreate} title={canCreate ? undefined : CREATE_BRANCH_DENIED} onClick={() => openDialog('new-branch', branch.id)}>
+                    <Icon name="plus" size={14}/>
+                    New branch from here
+                </button>
             </div>
             {own && !isCurrent && <p className="muted">Switching downloads only the files that differ between the branches.</p>}
             {dialog}
-            <p className="muted">Create, delete and merge branches with <code>vx branch</code> and <code>vx merge</code> for now.</p>
+            <p className="muted">Click an arrow in the graph to merge either way. Delete branches with <code>vx branch delete</code> for now.</p>
         </article>
     )
 }
@@ -325,7 +539,64 @@ function FactPair({label, children}: {label: string; children: ReactNode}) {
     )
 }
 
-function FlowItem({flow, text, direction, command}: {flow: BranchFlow; text: ReactNode; direction: 'in' | 'out'; command: string}) {
+function flowPlan(flow: BranchFlow, projectId: string, name: (id: string) => string): MergePlan {
+    return {
+        source: {id: flow.sourceId, name: name(flow.sourceId), projectId},
+        target: {id: flow.targetId, name: name(flow.targetId), projectId},
+        pending: flow.pending,
+        state: flow.state,
+    }
+}
+
+/**
+ * The branch this one merges into after every revision (`vx branch --merge-to`), changeable by people with manage
+ * access. Picking one that would merge in a loop is refused by the server with a message saying so.
+ */
+function AutoMergeEditor({graph, branch, onChanged}: {graph: BranchGraph; branch: BranchNode; onChanged: () => void}) {
+    const {project} = useSession()
+    const canManage = useCanCreateBranch()
+    const [busy, setBusy] = useState(false)
+    const [error, setError] = useState<string>()
+    const name = (id: string) => graph.branches.find(b => b.id === id)?.name ?? 'another branch'
+
+    if (!canManage || !project) {
+        return branch.mergeTo
+            ? <>{name(branch.mergeTo)} <span className="muted">automatically, after every revision</span></>
+            : <>Nothing automatically</>
+    }
+
+    const change = async (value: string) => {
+        setBusy(true)
+        setError(undefined)
+        try {
+            await call(host.PUT('/api/projects/{projectId}/branches/{branchId}/merge-to', {
+                params: {path: {projectId: project.id, branchId: branch.id}},
+                body: {mergeToId: value || null},
+            }))
+            onChanged()
+        } catch (e) {
+            setError(e instanceof Error ? e.message : String(e))
+        } finally {
+            setBusy(false)
+        }
+    }
+
+    return (
+        <div className="auto-merge">
+            <select className="grant-level" value={branch.mergeTo ?? ''} disabled={busy} onChange={e => void change(e.target.value)}
+                    title="Every revision on this branch is merged on into the chosen one, like vx branch --merge-to">
+                <option value="">Nothing automatically</option>
+                {graph.branches.filter(b => b.id !== branch.id).sort((a, b) => a.name.localeCompare(b.name)).map(b => (
+                    <option key={b.id} value={b.id}>{b.name}</option>
+                ))}
+            </select>
+            {branch.mergeTo && <span className="muted"> after every revision</span>}
+            {error && <span className="auto-merge-error">{error}</span>}
+        </div>
+    )
+}
+
+function FlowItem({flow, text, direction, command, onMerge}: {flow: BranchFlow; text: ReactNode; direction: 'in' | 'out'; command: string; onMerge?: () => void}) {
     const tone = toneOf(flow.state)
     return (
         <li>
@@ -336,6 +607,11 @@ function FlowItem({flow, text, direction, command}: {flow: BranchFlow; text: Rea
                 {flow.state === 'Conflicts' && <span className="muted"> · conflicts: <code>{command} --take-source</code> or <code>--keep-target</code></span>}
                 {flow.lastMergedRevision != null && <span className="muted"> · last merged at {formatRevision(flow.lastMergedRevision)}</span>}
             </span>
+            {onMerge && (
+                <button type="button" className="button small" onClick={onMerge} title="Review what would come across and merge it">
+                    {flow.state === 'Conflicts' ? 'Resolve…' : 'Merge…'}
+                </button>
+            )}
         </li>
     )
 }

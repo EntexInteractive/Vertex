@@ -7,6 +7,7 @@ import {canManageAccess, canManageUsers, useSession} from '../session'
 import {useShell} from '../shell'
 import {hasDesktopHost} from '../../host/client'
 import {useWorkspace} from '../workspace'
+import {useCanCreateBranch} from '../../features/branches/canCreateBranch'
 
 /** `desktop`: needs a local workspace, so the browser leaves it out. `hidden`: not for this user, e.g. Users without admin. */
 type Command = {id: string; label: string; hint?: string; icon: IconName; group: string; run: () => void; disabled?: boolean; desktop?: boolean; hidden?: boolean}
@@ -20,7 +21,8 @@ const MAX_FILES = 50
 export function CommandPalette({onClose}: {onClose: () => void}) {
     const navigate = useNavigate()
     const workspace = useWorkspace()
-    const {branches, selectBranch, permissions} = useSession()
+    const {branches, selectBranch, permissions, project} = useSession()
+    const canCreateBranch = useCanCreateBranch()
     const {openDialog, focusSubmit} = useShell()
     const [query, setQuery] = useState('')
     const [active, setActive] = useState(0)
@@ -30,6 +32,8 @@ export function CommandPalette({onClose}: {onClose: () => void}) {
         const busy = operation !== undefined
         const list: Command[] = [
             {id: 'sync', desktop: true, group: 'Actions', label: 'Sync with server', hint: status?.newRevisions ? `${status.newRevisions} new` : undefined, icon: 'download', run: () => void workspace.sync(), disabled: !current || busy},
+            {id: 'sync-clean', desktop: true, group: 'Actions', label: 'Sync and clean workspace…', icon: 'eraser', run: () => openDialog('sync-clean'), disabled: !current || busy},
+            {id: 'new-branch', group: 'Actions', label: 'New branch…', icon: 'branch', run: () => openDialog('new-branch'), hidden: !canCreateBranch, disabled: !project},
             {id: 'submit', desktop: true, group: 'Actions', label: 'Submit changes…', hint: status ? plural(status.changes.length, 'change') : undefined, icon: 'upload', run: () => {
                 navigate('/workspace/changes')
                 setTimeout(focusSubmit, 0)
@@ -49,6 +53,8 @@ export function CommandPalette({onClose}: {onClose: () => void}) {
             {id: 'go-history', group: 'Go to', label: 'History', icon: 'history', run: () => navigate('/history')},
             {id: 'go-branches', group: 'Go to', label: 'Branches', icon: 'branch', run: () => navigate('/branches')},
             {id: 'go-users', group: 'Go to', label: 'Users', icon: 'users', run: () => navigate('/users/accounts'), hidden: !canManageUsers(permissions)},
+            {id: 'go-groups', group: 'Go to', label: 'Users: Groups', icon: 'users', run: () => navigate('/users/groups'), hidden: !canManageUsers(permissions) && !canManageAccess(permissions)},
+            {id: 'go-services', group: 'Go to', label: 'Users: Services', icon: 'bot', run: () => navigate('/users/services'), hidden: !canManageUsers(permissions)},
             {id: 'go-access', group: 'Go to', label: 'Users: Project access', icon: 'lock', run: () => navigate('/users/access'), hidden: !canManageAccess(permissions)},
             {id: 'go-account', group: 'Go to', label: 'Account', icon: 'user', run: () => navigate('/account')},
             {id: 'go-tasks', group: 'Previews', label: 'Tasks (preview)', icon: 'tasks', run: () => navigate('/tasks')},
@@ -71,7 +77,7 @@ export function CommandPalette({onClose}: {onClose: () => void}) {
         }
 
         return list.filter(c => !c.hidden && (desktop || !c.desktop))
-    }, [workspace, status, current, operation, recent, branches, selectBranch, permissions, navigate, openDialog, focusSubmit])
+    }, [workspace, status, current, operation, recent, branches, selectBranch, permissions, project, canCreateBranch, navigate, openDialog, focusSubmit])
 
     const needle = query.trim().toLocaleLowerCase()
     const visible = useMemo(() => {

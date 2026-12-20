@@ -38,6 +38,8 @@ export type SessionState = {
     branches: Branch[]
     branch: Branch | undefined
     selectBranch: (id: string) => void
+    /** Loads the project's branches again, e.g. after creating one. */
+    reloadBranches: () => void
 
     /** What the logged-in user may manage: server admin, and their level in the selected project. Undefined while loading. */
     permissions: Permissions | undefined

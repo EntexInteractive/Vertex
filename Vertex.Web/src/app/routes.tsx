@@ -36,6 +36,13 @@ export const router = createHashRouter([
                     {index: true, lazy: async () => ({Component: (await import('../features/users/UsersLayout')).UsersIndex})},
                     {path: 'accounts', lazy: async () => ({Component: (await import('../features/users/AccountsTab')).AccountsTab})},
                     {path: 'access', lazy: async () => ({Component: (await import('../features/users/AccessTab')).AccessTab})},
+                    {path: 'groups', lazy: async () => ({Component: (await import('../features/users/GroupsTab')).GroupsTab})},
+                    {
+                        path: 'services', lazy: async () => {
+                            const [{ServicesTab}, {AdminOnly}] = await Promise.all([import('../features/users/ServicesTab'), import('../features/users/UsersLayout')])
+                            return {Component: () => <AdminOnly><ServicesTab/></AdminOnly>}
+                        },
+                    },
                 ],
             },
             {path: 'tasks', lazy: async () => ({Component: (await import('../features/tasks/TasksPage')).TasksPage})},

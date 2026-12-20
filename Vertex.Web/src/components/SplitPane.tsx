@@ -17,14 +17,19 @@ type SplitPaneProps = {
     initial?: number
     min?: number
     max?: number
+    /** Which side keeps the remembered width: the list (default), or the detail so the list takes the rest. */
+    fixed?: 'list' | 'detail'
 }
 
 /**
  * The list/detail layout every page uses: a resizable list on the left and the selected item's details on the right.
- * Drag the divider, or focus it and use the arrow keys.
+ * Drag the divider, or focus it and use the arrow keys. With `fixed="detail"` the detail keeps its width and the list
+ * (e.g. the branch graph) takes the rest of the window.
  */
-export function SplitPane({id, list, detail, initial = 380, min = 260, max = 720}: SplitPaneProps) {
-    const key = `vertex.split.${id}`
+export function SplitPane({id, list, detail, initial = 380, min = 260, max = 720, fixed = 'list'}: SplitPaneProps) {
+    const key = fixed === 'detail' ? `vertex.split.${id}.detail` : `vertex.split.${id}`
+    // Dragging right widens the list: the fixed width grows with it for the list, shrinks for the detail.
+    const sign = fixed === 'detail' ? -1 : 1
     const [width, setWidth] = useState(() => rememberedWidth(key, initial))
     const dragging = useRef(false)
 
@@ -39,7 +44,7 @@ export function SplitPane({id, list, detail, initial = 380, min = 260, max = 720
     }, [key, min, max])
 
     return (
-        <div className="split-pane" style={{gridTemplateColumns: `${width}px 1px minmax(0, 1fr)`}}>
+        <div className="split-pane" style={{gridTemplateColumns: fixed === 'detail' ? `minmax(0, 1fr) 1px ${width}px` : `${width}px 1px minmax(0, 1fr)`}}>
             <section className="split-list">{list}</section>
             <div
                 className="split-divider"
@@ -56,7 +61,7 @@ export function SplitPane({id, list, detail, initial = 380, min = 260, max = 720
                     const target = event.currentTarget
                     target.setPointerCapture(event.pointerId)
                     const move = (e: PointerEvent) => {
-                        if (dragging.current) commit(startWidth + e.clientX - startX)
+                        if (dragging.current) commit(startWidth + sign * (e.clientX - startX))
                     }
                     const up = () => {
                         dragging.current = false
@@ -67,8 +72,8 @@ export function SplitPane({id, list, detail, initial = 380, min = 260, max = 720
                     target.addEventListener('pointerup', up)
                 }}
                 onKeyDown={event => {
-                    if (event.key === 'ArrowLeft') commit(width - 24)
-                    if (event.key === 'ArrowRight') commit(width + 24)
+                    if (event.key === 'ArrowLeft') commit(width - sign * 24)
+                    if (event.key === 'ArrowRight') commit(width + sign * 24)
                 }}
             />
             <section className="split-detail">{detail}</section>

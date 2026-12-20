@@ -7,14 +7,13 @@ using Vertex.Core.Security;
 using Vertex.Core.Web;
 using Vertex.Server.Access;
 using Vertex.Server.Auth;
-using Vertex.Server.Groups;
 using Vertex.Server.Users;
 
 namespace Vertex.Server.Web
 {
     /// <summary>
-    /// The Users section in the browser: users (<c>vx user</c>, server admins only), groups to grant access to, and
-    /// what the logged-in user may manage. The same routes and shapes as the desktop app's
+    /// The Users section in the browser: users (<c>vx user</c>, server admins only) and what the
+    /// logged-in user may manage. The same routes and shapes as the desktop app's
     /// <c>Vertex.Gui/Controllers/UsersController</c>.
     /// </summary>
     [ApiController, WebJson]
@@ -22,14 +21,12 @@ namespace Vertex.Server.Web
     public sealed class WebUsersController : ControllerBase
     {
         private readonly UsersRepository _users;
-        private readonly GroupsRepository _groups;
         private readonly UserAccounts _accounts;
         private readonly AccessService _access;
 
-        public WebUsersController(UsersRepository users, GroupsRepository groups, UserAccounts accounts, AccessService access)
+        public WebUsersController(UsersRepository users, UserAccounts accounts, AccessService access)
         {
             _users = users;
-            _groups = groups;
             _accounts = accounts;
             _access = access;
         }
@@ -77,16 +74,6 @@ namespace Vertex.Server.Web
         {
             UserChange change = await _accounts.UpdateAsync(User, username, new UpdateUserRequest(request.Disabled, request.IsAdmin), cancellationToken);
             return Answer(change);
-        }
-
-        /// <summary>
-        /// Every group, like <c>vx group list</c>, to grant access to.
-        /// </summary>
-        [HttpGet("groups")]
-        public async Task<IReadOnlyList<GroupDto>> Groups(CancellationToken cancellationToken)
-        {
-            IReadOnlyList<VGroup> groups = await _groups.ListGroupsAsync(cancellationToken);
-            return groups.Select(g => new GroupDto(g.Name, g.MemberCount)).ToList();
         }
 
         private ActionResult<UserDto> Answer(UserChange change)

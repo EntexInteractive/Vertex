@@ -508,3 +508,8 @@ CREATE TABLE IF NOT EXISTS shelves.files
     CONSTRAINT chk_shelf_files_file_id CHECK ((action = 2) = (file_id IS NULL)),
     CONSTRAINT chk_shelf_files_previous_path CHECK ((action = 3) = (previous_path IS NOT NULL))
 );
+
+-- When a grant was given or last changed, and by whom (the Access tab shows both). NULL for grants from before.
+-- granted_by has no foreign key: users are never deleted, and the column is only shown.
+ALTER TABLE projects.access ADD COLUMN IF NOT EXISTS granted_at BIGINT NULL;
+ALTER TABLE projects.access ADD COLUMN IF NOT EXISTS granted_by UUID NULL;

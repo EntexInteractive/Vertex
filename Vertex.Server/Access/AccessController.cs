@@ -62,7 +62,7 @@ namespace Vertex.Server.Access
             AccessCheck check = await _access.CheckAsync(User, projectId, AccessLevel.Manage, cancellationToken);
             if (!check.Allowed) return StatusCode(check.StatusCode, check.Message);
 
-            VAccessGrant? grant = await _access.GrantAsync(projectId, request.Name.Trim(), request.Level, cancellationToken);
+            VAccessGrant? grant = await _access.GrantAsync(projectId, request.Name.Trim(), request.Level, User.GetUserId(), cancellationToken);
             if (grant is null) return NotFound($"No user or group is named '{request.Name}'. Run 'vx user list' or 'vx group list' to see them.");
             return Ok(grant);
         }

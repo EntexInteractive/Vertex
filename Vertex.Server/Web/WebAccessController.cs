@@ -5,6 +5,7 @@ using Vertex.Core.Data;
 using Vertex.Core.Security;
 using Vertex.Core.Web;
 using Vertex.Server.Access;
+using Vertex.Server.Auth;
 
 namespace Vertex.Server.Web
 {
@@ -49,7 +50,7 @@ namespace Vertex.Server.Web
             if (!check.Allowed) return Problem(check.Message, statusCode: check.StatusCode);
 
             string name = request.Name?.Trim() ?? string.Empty;
-            VAccessGrant? grant = name.Length == 0 ? null : await _access.GrantAsync(projectId, name, request.Level, cancellationToken);
+            VAccessGrant? grant = name.Length == 0 ? null : await _access.GrantAsync(projectId, name, request.Level, User.GetUserId(), cancellationToken);
             if (grant is null) return Problem($"No user or group is named '{name}'. Pick one from the list.", statusCode: StatusCodes.Status404NotFound);
             return AccessGrantDto.From(grant);
         }

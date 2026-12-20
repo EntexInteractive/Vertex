@@ -39,6 +39,7 @@ export function SessionProvider({children}: {children: ReactNode}) {
     const [projectId, setProjectId] = useState(() => remembered(PROJECT_KEY))
     const [branchId, setBranchId] = useState(() => remembered(BRANCH_KEY))
     const [error, setError] = useState<HostError>()
+    const [branchesVersion, setBranchesVersion] = useState(0)
 
     useEffect(() => {
         const controller = new AbortController()
@@ -80,7 +81,7 @@ export function SessionProvider({children}: {children: ReactNode}) {
             },
         )
         return () => controller.abort()
-    }, [loggedIn, project])
+    }, [loggedIn, project, branchesVersion])
 
     const branch = branches.find(b => b.id === branchId) ?? branches.find(b => b.name === 'main') ?? branches[0]
 
@@ -126,6 +127,7 @@ export function SessionProvider({children}: {children: ReactNode}) {
             setBranchId(id)
             remember(BRANCH_KEY, id)
         },
+        reloadBranches: () => setBranchesVersion(n => n + 1),
         permissions: permissions && permissions.login === login ? permissions.value : undefined,
         permissionsCurrent: permissions !== undefined && permissions.login === login && permissions.projectId === project?.id,
         reloadPermissions: () => setPermissionsVersion(n => n + 1),
