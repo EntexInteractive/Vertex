@@ -226,7 +226,10 @@ namespace Vertex.Server.Branches
                 int index = i;
                 VBranchFlow flow = flows[i];
                 if (flow.Pending == 0) flows[i] = flow with { State = VMergeState.UpToDate };
-                else previews.Add((flow.SourceId, flow.TargetId, projectId, null, state => flows[index] = flows[index] with { State = state }));
+                // The preview compares files, as the merge itself does: when it finds nothing to bring across (the target
+                // already has the same content), merging would write and record nothing, so nothing counts as waiting.
+                else previews.Add((flow.SourceId, flow.TargetId, projectId, null,
+                    state => flows[index] = flows[index] with { State = state, Pending = state == VMergeState.UpToDate ? 0 : flows[index].Pending }));
             }
 
             for (int i = 0; i < upstreams.Count; i++)
