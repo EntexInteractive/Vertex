@@ -97,17 +97,41 @@ namespace Vertex.Server.History
 
         /// <summary>
         /// The paths an upstream owns, as lowercase entries (a folder or a file, matched with <see cref="InScope"/>):
-        /// @Paths, plus with @AutoScope the top-level folders and files @ScopeBranch has now.
+        /// @Scope, from <see cref="ReadScopeAsync"/>. Materialized, so it is worked out once per statement: inlined into
+        /// <see cref="InScope"/>'s per-row test it read the upstream's whole file list again for every differing path
+        /// (minutes on a 350k-file upstream).
         /// </summary>
         internal const string ScopeSql =
-            "SELECT lower(trim(BOTH '/' FROM p)) AS p FROM unnest(@Paths::TEXT[]) AS p " +
-            "UNION " +
-            "SELECT split_part(h.path_key, '/', 1) FROM revisions.head h WHERE @AutoScope AND h.branch_id = @ScopeBranch";
+            "SELECT DISTINCT lower(trim(BOTH '/' FROM p)) AS p FROM unnest(@Scope::TEXT[]) AS p WHERE trim(BOTH '/' FROM p) <> ''";
+
+        /// <summary>The CTE <c>scope</c> (<see cref="ScopeSql"/>), to start a WITH list.</summary>
+        internal const string ScopeCte = "scope AS MATERIALIZED (" + ScopeSql + ")";
 
         /// <summary>True when the path key <paramref name="key"/> is in the CTE <c>scope</c>: one of its entries, or under one.</summary>
         internal static string InScope(string key)
         {
             return $"EXISTS (SELECT 1 FROM scope WHERE scope.p = {key} OR starts_with({key}, scope.p || '/'))";
+        }
+
+        /// <summary>A branch's top-level folders and files (path keys).</summary>
+        private const string TopLevelSql = "SELECT DISTINCT split_part(path_key, '/', 1) FROM revisions.head WHERE branch_id = @Branch;";
+
+        /// <summary>How long a branch's top-level entries stay cached. Keyed by its head, so this only frees memory.</summary>
+        private static readonly TimeSpan TopLevelLifetime = TimeSpan.FromHours(6);
+
+        /// <summary>
+        /// The entries an upstream owns, for @Scope: <paramref name="paths"/> when the link names them, else the
+        /// upstream's top-level folders and files at <paramref name="head"/>. Those take a pass over its whole file list
+        /// (about 1.7 s for 350k files), so they're cached under the head, which is all they depend on.
+        /// </summary>
+        internal static async Task<string[]> ReadScopeAsync(NpgsqlConnection connection, CacheContext cache, Guid branchId, long head, string[]? paths,
+            CancellationToken cancellationToken)
+        {
+            if (paths is not null) return paths;
+            string[]? entries = await cache.GetOrSetAsync<string[]>(CacheKeys.TopLevel(branchId, head), async ct =>
+                (await connection.QueryAsync<string>(new CommandDefinition(TopLevelSql, new { Branch = branchId }, commandTimeout: 120, cancellationToken: ct))).ToArray(),
+                TopLevelLifetime, cancellationToken);
+            return entries ?? [];
         }
 
         /// <summary>The same test as <see cref="InScope"/>, for one path key against entries from <see cref="ScopeSql"/>.</summary>
@@ -221,50 +245,107 @@ namespace Vertex.Server.History
 
         /// <summary>
         /// Every path whose content differs between the branches, with its file id at the base (the files of
-        /// @BaseBranch at @Base, rebuilt from history along its parent chain), on the source and on the target.
+        /// @BaseBranch at @Base, rebuilt from history along its parent chain), on the source and on the target: the
+        /// paths in <c>diff</c> (<see cref="HeadsDiffSql"/> or <see cref="ChangedDiffSql"/>), then their base.
         /// </summary>
         /// <remarks>
-        /// Comparing the two heads is one join over both branches' head rows, with no history. A differing path's base
-        /// is then @BaseBranch's head row when that was last written at or before @Base (nothing changed it since), and
-        /// only otherwise (changed or deleted after @Base, or never on that branch) one lookup of that path's history
-        /// (<c>idx_changes_path_key</c>); with no base (@Base 0) there is nothing to look up. So the cost follows the
-        /// differences, never the size of the history: reading every change along the parent chain instead took 10-30 s
-        /// on a real project.
+        /// A differing path's base is @BaseBranch's head row when that was last written at or before @Base (nothing
+        /// changed it since), and only otherwise (changed or deleted after @Base, or never on that branch) one lookup of
+        /// that path's history (<c>idx_changes_path_key</c>); with no base (@Base 0) there is nothing to look up. So the
+        /// cost follows the differences, never the size of the history: reading every change along the parent chain
+        /// instead took 10-30 s on a real project.
         /// <para>
-        /// With @Scoped, only paths in the scope (<see cref="ScopeSql"/>, owned by @ScopeBranch) are compared: a merge
+        /// With @Scoped, only paths in the scope (<see cref="ScopeSql"/>, what the target owns) are compared: a merge
         /// into an upstream sends only what it owns.
         /// </para>
         /// </remarks>
-        private static readonly string FilesSql =
-            "WITH RECURSIVE scope AS (" + ScopeSql + "), diff AS (" +
+        private static string FilesSql(string diff)
+        {
+            return "WITH RECURSIVE " + ScopeCte + ", " + diff + ", lineage AS (" +
+                   "  SELECT id, parent_id, base_revision, @Base::BIGINT AS upto FROM branches.branches WHERE id = @BaseBranch " +
+                   "  UNION ALL " +
+                   "  SELECT p.id, p.parent_id, p.base_revision, LEAST(l.upto, l.base_revision) " +
+                   "  FROM lineage l JOIN branches.branches p ON p.id = l.parent_id WHERE l.base_revision > 0" +
+                   ") " +
+                   "SELECT d.path_key AS PathKey, d.path AS Path, CASE WHEN bh.path_key IS NOT NULL THEN bh.file_id ELSE hb.file_id END AS BaseFileId, " +
+                   "d.source_id AS SourceFileId, d.target_id AS TargetFileId " +
+                   "FROM diff d " +
+                   "LEFT JOIN revisions.head bh ON bh.branch_id = @BaseBranch AND bh.path_key = d.path_key AND bh.revision <= @Base " +
+                   "LEFT JOIN LATERAL (" +
+                   "  SELECT c.file_id FROM revisions.changes c " +
+                   "  JOIN revisions.revisions r ON r.id = c.revision_id " +
+                   "  JOIN lineage l ON l.id = r.branch_id AND r.number <= l.upto " +
+                   "  WHERE bh.path_key IS NULL AND @Base > 0 AND lower(c.path) = d.path_key " +
+                   "  ORDER BY r.number DESC LIMIT 1" +
+                   ") hb ON TRUE " +
+                   "ORDER BY d.path_key;";
+        }
+
+        /// <summary>
+        /// The paths whose head ids differ, by comparing both branches' whole file lists: one join over every head row of
+        /// both. For branches of different projects (an upstream), which share no history to narrow it down.
+        /// </summary>
+        private static readonly string HeadsDiffSql =
+            "diff AS (" +
             "  SELECT COALESCE(s.path_key, t.path_key) AS path_key, COALESCE(s.path, t.path) AS path, s.file_id AS source_id, t.file_id AS target_id " +
             "  FROM (SELECT path_key, path, file_id FROM revisions.head WHERE branch_id = @Source) s " +
             "  FULL JOIN (SELECT path_key, path, file_id FROM revisions.head WHERE branch_id = @Target) t ON t.path_key = s.path_key " +
             "  WHERE s.file_id IS DISTINCT FROM t.file_id AND (NOT @Scoped OR " + InScope("COALESCE(s.path_key, t.path_key)") + ")" +
-            "), lineage AS (" +
-            "  SELECT id, parent_id, base_revision, @Base::BIGINT AS upto FROM branches.branches WHERE id = @BaseBranch " +
+            ")";
+
+        /// <summary>
+        /// The same paths as <see cref="HeadsDiffSql"/> for two branches of one project with a common ancestor, looking
+        /// only at what changed since they shared their files, so the cost follows those changes, not the file count.
+        /// </summary>
+        /// <remarks>
+        /// A branch's head rows are only ever written by its own revisions (which record every write and delete in
+        /// <c>revisions.changes</c>) and by the copy of its parent's head when it was made, at its base revision. So a
+        /// branch's files are its nearest common ancestor's (<see cref="AncestorSql"/>'s chains) as of how far the branch
+        /// reaches into it, plus the own changes of every branch on its chain below the ancestor; the ancestor's own
+        /// changes between how far each side reaches are the rest. Any path that differs is in one of those, whatever
+        /// merges did in between, and each is then compared by its head rows. On production's 350k-370k-file branches
+        /// this took 70-200 ms where the join took 1.8-4.8 s.
+        /// </remarks>
+        private static readonly string ChangedDiffSql =
+            "a AS (" +
+            "  SELECT id, parent_id, base_revision, @SourceHead::BIGINT AS upto, 0 AS depth FROM branches.branches WHERE id = @Source " +
             "  UNION ALL " +
-            "  SELECT p.id, p.parent_id, p.base_revision, LEAST(l.upto, l.base_revision) " +
-            "  FROM lineage l JOIN branches.branches p ON p.id = l.parent_id WHERE l.base_revision > 0" +
-            ") " +
-            "SELECT d.path_key AS PathKey, d.path AS Path, CASE WHEN bh.path_key IS NOT NULL THEN bh.file_id ELSE hb.file_id END AS BaseFileId, " +
-            "d.source_id AS SourceFileId, d.target_id AS TargetFileId " +
-            "FROM diff d " +
-            "LEFT JOIN revisions.head bh ON bh.branch_id = @BaseBranch AND bh.path_key = d.path_key AND bh.revision <= @Base " +
-            "LEFT JOIN LATERAL (" +
-            "  SELECT c.file_id FROM revisions.changes c " +
-            "  JOIN revisions.revisions r ON r.id = c.revision_id " +
-            "  JOIN lineage l ON l.id = r.branch_id AND r.number <= l.upto " +
-            "  WHERE bh.path_key IS NULL AND @Base > 0 AND lower(c.path) = d.path_key " +
-            "  ORDER BY r.number DESC LIMIT 1" +
-            ") hb ON TRUE " +
-            "ORDER BY d.path_key;";
+            "  SELECT p.id, p.parent_id, p.base_revision, LEAST(l.upto, l.base_revision), l.depth + 1 " +
+            "  FROM a l JOIN branches.branches p ON p.id = l.parent_id WHERE l.depth < 64" +
+            "), b AS (" +
+            "  SELECT id, parent_id, base_revision, @TargetHead::BIGINT AS upto, 0 AS depth FROM branches.branches WHERE id = @Target " +
+            "  UNION ALL " +
+            "  SELECT p.id, p.parent_id, p.base_revision, LEAST(l.upto, l.base_revision), l.depth + 1 " +
+            "  FROM b l JOIN branches.branches p ON p.id = l.parent_id WHERE l.depth < 64" +
+            "), common AS MATERIALIZED (" +
+            "  SELECT a.id, a.depth AS da, b.depth AS db, a.upto AS ua, b.upto AS ub FROM a JOIN b ON b.id = a.id ORDER BY a.depth LIMIT 1" +
+            "), ranges AS (" +
+            "  SELECT a.id AS branch_id, 0::BIGINT AS lo, a.upto AS hi FROM a, common WHERE a.depth < common.da " +
+            "  UNION ALL SELECT b.id, 0::BIGINT, b.upto FROM b, common WHERE b.depth < common.db " +
+            "  UNION ALL SELECT id, LEAST(ua, ub), GREATEST(ua, ub) FROM common" +
+            "), changed AS (" +
+            "  SELECT DISTINCT lower(c.path) AS path_key FROM ranges g " +
+            "  JOIN revisions.revisions r ON r.branch_id = g.branch_id AND r.number > g.lo AND r.number <= g.hi " +
+            "  JOIN revisions.changes c ON c.revision_id = r.id" +
+            "), diff AS (" +
+            "  SELECT k.path_key, COALESCE(s.path, t.path) AS path, s.file_id AS source_id, t.file_id AS target_id " +
+            "  FROM changed k " +
+            "  LEFT JOIN revisions.head s ON s.branch_id = @Source AND s.path_key = k.path_key " +
+            "  LEFT JOIN revisions.head t ON t.branch_id = @Target AND t.path_key = k.path_key " +
+            "  WHERE s.file_id IS DISTINCT FROM t.file_id AND (NOT @Scoped OR " + InScope("k.path_key") + ")" +
+            ")";
+
+        private static readonly string HeadsFilesSql = FilesSql(HeadsDiffSql);
+
+        private static readonly string ChangedFilesSql = FilesSql(ChangedDiffSql);
 
         private readonly PostgresDatabase _database;
+        private readonly CacheContext _cache;
 
-        public MergesRepository(PostgresDatabase database)
+        public MergesRepository(PostgresDatabase database, CacheContext cache)
         {
             _database = database;
+            _cache = cache;
         }
 
         /// <summary>
@@ -301,8 +382,7 @@ namespace Vertex.Server.History
         /// </summary>
         /// <param name="projectId">The target's project.</param>
         /// <param name="sourceProjectId">The source's project when it's another one (a branch and its upstream).</param>
-        public async Task<VMergeState> PreviewAsync(Guid projectId, Guid sourceId, Guid targetId, Guid? sourceProjectId, CacheContext cache,
-            CancellationToken cancellationToken)
+        public async Task<VMergeState> PreviewAsync(Guid projectId, Guid sourceId, Guid targetId, Guid? sourceProjectId, CancellationToken cancellationToken)
         {
             await using NpgsqlConnection connection = _database.CreateConnection();
             await connection.OpenAsync(cancellationToken);
@@ -318,7 +398,7 @@ namespace Vertex.Server.History
 
             string key = CacheKeys.MergePreview(sourceId, targetId, basis.State.SourceHead, basis.State.TargetHead, basis.State.LastMergeId, basis.Link?.Agreed,
                 basis.BaseRevision);
-            VMergeState? state = await cache.GetOrSetAsync<VMergeState?>(key, async ct =>
+            VMergeState? state = await _cache.GetOrSetAsync<VMergeState?>(key, async ct =>
             {
                 IReadOnlyList<MergeFileRow> files = await ReadFilesAsync(connection, sourceId, targetId, basis, ct);
                 MergePlan plan = Classify(files, MergeResolve.None);
@@ -431,17 +511,24 @@ namespace Vertex.Server.History
         /// <summary>
         /// Every path whose content differs between the branches, with its id at the base (<see cref="FilesSql"/>).
         /// </summary>
-        private static async Task<IReadOnlyList<MergeFileRow>> ReadFilesAsync(NpgsqlConnection connection, Guid sourceId, Guid targetId, PlanBasis basis,
+        private async Task<IReadOnlyList<MergeFileRow>> ReadFilesAsync(NpgsqlConnection connection, Guid sourceId, Guid targetId, PlanBasis basis,
             CancellationToken cancellationToken)
         {
+            // A merge into an upstream only compares the paths the upstream (the target) owns.
+            bool scoped = basis.AutoScope || basis.Paths is not null;
+            string[] scope = scoped ? await ReadScopeAsync(connection, _cache, targetId, basis.State.TargetHead, basis.AutoScope ? null : basis.Paths, cancellationToken) : [];
+            // Within a project, only what changed since the two shared their files can differ (see ChangedDiffSql);
+            // that needs their common ancestor, which a merge between them implies but deleted branches can break.
+            bool related = basis.Link is null && await connection.ExecuteScalarAsync<Guid?>(new CommandDefinition(AncestorSql,
+                new { Source = sourceId, Target = targetId, basis.State.SourceHead, basis.State.TargetHead }, cancellationToken: cancellationToken)) is not null;
             object parameters = new
             {
-                Source = sourceId, Target = targetId, BaseBranch = basis.BaseBranch, Base = basis.BaseRevision, Paths = basis.Paths ?? [], basis.AutoScope,
-                Scoped = basis.AutoScope || basis.Paths is not null, ScopeBranch = targetId
+                Source = sourceId, Target = targetId, basis.State.SourceHead, basis.State.TargetHead, BaseBranch = basis.BaseBranch, Base = basis.BaseRevision,
+                Scope = scope, Scoped = scoped
             };
 
-            IEnumerable<MergeFileRow> rows = await connection.QueryAsync<MergeFileRow>(new CommandDefinition(FilesSql, parameters, commandTimeout: 300,
-                cancellationToken: cancellationToken));
+            IEnumerable<MergeFileRow> rows = await connection.QueryAsync<MergeFileRow>(new CommandDefinition(related ? ChangedFilesSql : HeadsFilesSql, parameters,
+                commandTimeout: 300, cancellationToken: cancellationToken));
             return basis.BaseIsTarget ? rows.Select(f => f with { BaseFileId = f.TargetFileId }).ToList() : rows.ToReadOnly();
         }
 

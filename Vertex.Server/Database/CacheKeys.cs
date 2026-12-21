@@ -139,5 +139,14 @@ namespace Vertex.Server.Database
         {
             return $"merge-preview:{sourceId:N}:{targetId:N}:{sourceHead}:{targetHead}:{lastMergeId}:{agreed}:{baseRevision}";
         }
+
+        /// <summary>
+        /// A branch's top-level folders and files as of <paramref name="head"/> (what an upstream owns when its link names
+        /// no paths). The head is all they depend on, so it never needs invalidating.
+        /// </summary>
+        public static string TopLevel(Guid branchId, long head)
+        {
+            return $"top-level:{branchId:N}:{head}";
+        }
     }
 }
