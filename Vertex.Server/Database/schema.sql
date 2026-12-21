@@ -520,3 +520,71 @@ ALTER TABLE projects.access ADD COLUMN IF NOT EXISTS granted_by UUID NULL;
 
 -- The branch graph counts a branch's own revisions (not merges); this finds the merge that wrote a revision.
 CREATE INDEX IF NOT EXISTS idx_merges_target_revision ON revisions.merges (target_branch_id, target_revision);
+
+-- Build agents (VertexAgent): machines that run jobs, shared by every project. Each logs in with its own token (vxa_...,
+-- only its SHA-256 is kept), never a user's. labels are the admin's ('vx agent label'); reported_labels and the
+-- machine columns are what the agent said when it last connected. stream_id is its open Listen stream (NULL when none):
+-- a newer stream replaces it, and the instance holding the old one closes that. An agent is online while stream_id is
+-- set and last_seen_at is recent (instances write it once a minute for their agents, so a crashed instance's agents go
+-- stale instead of staying online). created_by has no foreign key: it's only shown.
+CREATE SCHEMA IF NOT EXISTS agents;
+CREATE TABLE IF NOT EXISTS agents.agents
+(
+    id              UUID         PRIMARY KEY,
+    name            VARCHAR(64)  NOT NULL,
+    token_hash      BYTEA        NOT NULL,
+    labels          TEXT[]       NOT NULL DEFAULT '{}',
+    enabled         BOOLEAN      NOT NULL DEFAULT TRUE,
+    created_by      UUID         NULL,
+    created_at      BIGINT       NOT NULL,
+    reported_labels TEXT[]       NOT NULL DEFAULT '{}',
+    host            VARCHAR(255) NULL,
+    os              VARCHAR(32)  NULL,
+    arch            VARCHAR(32)  NULL,
+    version         VARCHAR(64)  NULL,
+    cores           INT          NULL,
+    memory_bytes    BIGINT       NULL,
+    stream_id       UUID         NULL,
+    connected_at    BIGINT       NULL,
+    disconnected_at BIGINT       NULL,
+    last_seen_at    BIGINT       NULL
+);
+
+CREATE UNIQUE INDEX IF NOT EXISTS uq_agents_name ON agents.agents (lower(name));
+CREATE UNIQUE INDEX IF NOT EXISTS uq_agents_token_hash ON agents.agents (token_hash);
+
+-- Jobs for agents. Each belongs to a project and branch (its events go in that project's journal: job.created,
+-- job.assigned, job.requeued, job.completed) and goes queued -> assigned -> running -> succeeded | failed, or back to
+-- queued when its agent goes away first. requirements are labels the agent must all have. kind is 'test' until build
+-- definitions exist. agent_name keeps who ran it after the agent is removed. created_by is who asked for it; agents'
+-- events are recorded under that user, with the agent's name as the host.
+CREATE TABLE IF NOT EXISTS agents.jobs
+(
+    id          UUID         PRIMARY KEY,
+    number      BIGINT       GENERATED ALWAYS AS IDENTITY,
+    project_id  UUID         NOT NULL,
+    branch_id   UUID         NOT NULL,
+    revision    BIGINT       NOT NULL DEFAULT 0,
+    kind        VARCHAR(32)  NOT NULL,
+    requirements TEXT[]      NOT NULL DEFAULT '{}',
+    status      VARCHAR(16)  NOT NULL,
+    agent_id    UUID         NULL,
+    agent_name  VARCHAR(64)  NULL,
+    message     TEXT         NULL,
+    created_by  UUID         NOT NULL,
+    created_at  BIGINT       NOT NULL,
+    assigned_at BIGINT       NULL,
+    started_at  BIGINT       NULL,
+    finished_at BIGINT       NULL,
+
+    CONSTRAINT uq_jobs_number UNIQUE (number),
+    CONSTRAINT fk_jobs_branch FOREIGN KEY (branch_id, project_id) REFERENCES branches.branches (id, project_id) ON DELETE CASCADE,
+    CONSTRAINT fk_jobs_agent FOREIGN KEY (agent_id) REFERENCES agents.agents (id) ON DELETE SET NULL,
+    CONSTRAINT fk_jobs_user FOREIGN KEY (created_by) REFERENCES auth.users (id) ON DELETE RESTRICT,
+    CONSTRAINT chk_jobs_status CHECK (status IN ('queued', 'assigned', 'running', 'succeeded', 'failed', 'cancelled'))
+);
+
+-- The dispatcher's two questions: what's waiting (oldest first), and what each agent holds.
+CREATE INDEX IF NOT EXISTS idx_jobs_queued ON agents.jobs (created_at) WHERE status = 'queued';
+CREATE INDEX IF NOT EXISTS idx_jobs_agent_active ON agents.jobs (agent_id) WHERE status IN ('assigned', 'running');
+CREATE INDEX IF NOT EXISTS idx_jobs_project ON agents.jobs (project_id, number DESC);

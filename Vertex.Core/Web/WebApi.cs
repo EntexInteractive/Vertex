@@ -215,6 +215,21 @@ namespace Vertex.Core.Web
     /// <summary>A new token's secret, shown only this once.</summary>
     public sealed record NewServiceTokenDto(string Token, Guid TokenId, string Service);
 
+    /// <summary>A new build agent, like <c>vx agent add</c>.</summary>
+    /// <param name="Labels">Labels jobs can ask it for, e.g. <c>ue5</c> or <c>gpu</c>.</param>
+    public sealed record CreateAgentDto(string Name, IReadOnlyList<string>? Labels);
+
+    /// <summary>Changes to a build agent. Null leaves a value as it is; <paramref name="Labels"/> replaces the admin's labels.</summary>
+    public sealed record UpdateAgentDto(bool? Enabled, IReadOnlyList<string>? Labels);
+
+    /// <summary>An agent's new token, shown only this once. The page builds the <c>VertexAgent --server … --token …</c> line from it.</summary>
+    public sealed record AgentTokenDto(string Token, VAgent Agent);
+
+    /// <summary>A test job, like <c>vx agent test</c>.</summary>
+    /// <param name="BranchId">The branch it's for, or null for the project's default branch.</param>
+    /// <param name="Agent">Send it to this agent only, or null for any agent.</param>
+    public sealed record TestJobDto(Guid ProjectId, Guid? BranchId, string? Agent);
+
     /// <summary>The versions shown in the status bar.</summary>
     /// <param name="Client">The desktop app's version, or in the browser the web UI's (the server's own).</param>
     /// <param name="Server">The server's version, or null when it can't be reached.</param>

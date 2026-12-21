@@ -29,6 +29,21 @@ namespace Vertex.Server.Events
 
         /// <summary>A shelf was deleted (<see cref="ShelfPayload"/>).</summary>
         public const string ShelfDeleted = "shelf.deleted";
+
+        /// <summary>A job was queued for a build agent (<see cref="JobPayload"/>).</summary>
+        public const string JobCreated = "job.created";
+
+        /// <summary>A build agent was given a job (<see cref="JobPayload"/>).</summary>
+        public const string JobAssigned = "job.assigned";
+
+        /// <summary>A job went back in the queue because its agent went away first (<see cref="JobPayload"/>).</summary>
+        public const string JobRequeued = "job.requeued";
+
+        /// <summary>A build agent finished a job, succeeded or failed (<see cref="JobPayload"/>).</summary>
+        public const string JobCompleted = "job.completed";
+
+        /// <summary>The prefix all job events share.</summary>
+        public const string JobPrefix = "job.";
     }
 
     /// <summary>
@@ -58,6 +73,15 @@ namespace Vertex.Server.Events
     /// <param name="Files">How many changed files it holds.</param>
     /// <param name="Owner">The user who made the shelf (for shelf.deleted, the event's user may be a project admin).</param>
     public sealed record ShelfPayload(long Number, string? Message, int Files, Guid Owner);
+
+    /// <param name="JobId">The job (<c>agents.jobs.id</c>).</param>
+    /// <param name="Number">The job's number on the server (#12).</param>
+    /// <param name="Kind">What it does; <c>test</c> for now.</param>
+    /// <param name="Status">Its status after the event: queued, assigned, succeeded or failed.</param>
+    /// <param name="Agent">The agent it's assigned to or that ran it, or null while queued.</param>
+    /// <param name="Message">Why it failed or was requeued, or null.</param>
+    /// <param name="Revision">The revision it's for, or 0.</param>
+    public sealed record JobPayload(Guid JobId, long Number, string Kind, string Status, string? Agent, string? Message, long Revision);
 
     /// <summary>
     /// An event to record, before it has a seq.

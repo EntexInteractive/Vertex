@@ -17,14 +17,15 @@ type Section = {
 }
 
 // The sections of Vertex, about the project picked in the top bar. Only areas that work today get an entry: Code
-// Review comes next, and Agents (managing Vertex.Agent machines) only for people with manage or admin access. Users
-// shows only to those who can run 'vx user' (server admins) or change the project's access (manage). Actions that
-// don't need a page go in the command palette instead.
+// Review comes next. Users shows only to those who can run 'vx user' (server admins) or change the project's access
+// (manage), and Agents (build machines running VertexAgent, 'vx agent') only to server admins, since agents are shared
+// by every project. Actions that don't need a page go in the command palette instead.
 const sections: ReadonlyArray<Section> = [
     {path: '/workspace', icon: 'folder', label: 'Workspace', desktopOnly: true, badge: c => c.changes},
     {path: '/history', icon: 'history', label: 'History'},
     {path: '/branches', icon: 'branch', label: 'Branches'},
     {path: '/users', icon: 'users', label: 'Users', allowed: p => canManageUsers(p) || canManageAccess(p)},
+    {path: '/agents', icon: 'server', label: 'Agents', allowed: canManageUsers},
 ]
 
 /** The slim column on the left: search, the sections as icons (named on hover), and the account at the bottom. */

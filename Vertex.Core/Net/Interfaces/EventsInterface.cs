@@ -7,7 +7,8 @@ using Vertex.Server;
 namespace Vertex.Core.Net.Interfaces
 {
     /// <summary>
-    /// The project event stream: everything that happens in a project, pushed as it happens.
+    /// The event streams: everything that happens in a project, and server-wide events (build agents), pushed as they
+    /// happen.
     /// </summary>
     public class EventsInterface : BaseInterface
     {
@@ -27,6 +28,17 @@ namespace Vertex.Core.Net.Interfaces
         {
             SubscribeRequest request = new() { ProjectId = projectId.ToString(), BranchId = branchId.ToString(), AfterSeq = afterSeq };
             using AsyncServerStreamingCall<EventMessage> call = EventFeedClient.Subscribe(request, cancellationToken: ct);
+            await foreach (EventMessage message in call.ResponseStream.ReadAllAsync(ct)) yield return message;
+        }
+
+        /// <summary>
+        /// Streams server-wide events (build agents) for a server admin: a Resync first (load what you show), then events
+        /// as they happen, with heartbeats, until the server ends the stream or <paramref name="ct"/> is cancelled.
+        /// Nothing is replayed: after reconnecting, reload on the new Resync.
+        /// </summary>
+        public async IAsyncEnumerable<EventMessage> SubscribeServerAsync([EnumeratorCancellation] CancellationToken ct = default)
+        {
+            using AsyncServerStreamingCall<EventMessage> call = EventFeedClient.SubscribeServer(new SubscribeServerRequest(), cancellationToken: ct);
             await foreach (EventMessage message in call.ResponseStream.ReadAllAsync(ct)) yield return message;
         }
     }

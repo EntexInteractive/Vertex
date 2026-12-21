@@ -2,6 +2,7 @@
 
 using Spectre.Console.Cli;
 using Vertex.Cli.Access;
+using Vertex.Cli.Agents;
 using Vertex.Cli.Auth;
 using Vertex.Cli.Branches;
 using Vertex.Cli.Config;
@@ -124,6 +125,27 @@ namespace Vertex.Cli
                 branch.AddCommand<ServiceTokenCommand>("token").WithDescription("Makes another token for a service account, e.g. to rotate one.");
                 branch.AddCommand<RevokeServiceCommand>("revoke").WithDescription("Revokes a service account's tokens, or one with --token.");
             });
+
+            config.AddBranch("agent", branch =>
+            {
+                branch.SetDescription("Manages build agents: machines running VertexAgent that take jobs from the server (server admins only).");
+                branch.SetDefaultCommand<ListAgentsCommand>();
+                branch.AddCommand<AddAgentCommand>("add").WithDescription("Adds a build agent and prints the line that starts it on its machine.")
+                    .WithExample("agent", "add", "build-01")
+                    .WithExample("agent", "add", "build-01", "--label", "ue5,gpu");
+                branch.AddCommand<ListAgentsCommand>("list").WithDescription("Lists build agents: connected or not, and what they're doing. Same as 'vx agents'.");
+                branch.AddCommand<AgentLabelCommand>("label").WithDescription("Shows an agent's labels, adds some, or takes them away with --remove.")
+                    .WithExample("agent", "label", "build-01", "ue5", "gpu")
+                    .WithExample("agent", "label", "build-01", "gpu", "--remove");
+                branch.AddCommand<DisableAgentCommand>("disable").WithDescription("Stops an agent from taking new jobs. It stays connected.");
+                branch.AddCommand<EnableAgentCommand>("enable").WithDescription("Lets a disabled agent take jobs again.");
+                branch.AddCommand<AgentTokenCommand>("token").WithDescription("Gives an agent a new token. The old one stops working at once.");
+                branch.AddCommand<RemoveAgentCommand>("remove").WithDescription("Removes an agent. Its job goes back in the queue.");
+                branch.AddCommand<TestAgentCommand>("test").WithDescription("Sends a test job and waits for an agent to report it back.")
+                    .WithExample("agent", "test")
+                    .WithExample("agent", "test", "build-01");
+            });
+            config.AddCommand<ListAgentsCommand>("agents").WithDescription("Lists build agents. Same as 'vx agent list'.");
 
             config.AddBranch("group", branch =>
             {

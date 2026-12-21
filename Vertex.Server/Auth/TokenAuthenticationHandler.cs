@@ -35,6 +35,9 @@ namespace Vertex.Server.Auth
             string? token = ReadToken();
             if (token is null) return AuthenticateResult.NoResult();
 
+            // Build agents' tokens log in under their own scheme, which only the agent hub accepts.
+            if (token.StartsWith(Agents.AgentTokens.Prefix, StringComparison.Ordinal)) return AuthenticateResult.NoResult();
+
             if (!token.StartsWith(AccessTokens.Prefix, StringComparison.Ordinal)) return AuthenticateResult.Fail("Unrecognized token.");
 
             TokenSession? session = await _tokens.FindSessionAsync(AccessTokens.Hash(token));

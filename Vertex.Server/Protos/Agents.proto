@@ -1,0 +1,88 @@
+syntax = "proto3";
+option csharp_namespace = "Vertex.Server";
+package agents;
+
+// Build agents: machines that run jobs for the server (VertexAgent).
+//
+// An agent logs in with its own token (vxa_..., from 'vx agent add'), never a user's, and that token reaches only this
+// service. The agent keeps Listen open; the server hands it jobs over that stream as they're created, so an agent behind
+// NAT or a firewall needs no open port. The agent reports progress with UpdateJob.
+//
+// Listen is a server stream, which works over gRPC-Web. It sends a heartbeat every 30 s so proxies that close idle
+// connections keep it open, and ends after a while so agents spread across server instances; agents simply listen again.
+service AgentHub {
+  rpc Listen(ListenRequest) returns (stream AgentMessage);
+  rpc UpdateJob(UpdateJobRequest) returns (UpdateJobResponse);
+}
+
+message ListenRequest {
+  string version = 1;              // The agent's version.
+  string host = 2;                 // Machine name.
+  string os = 3;                   // "windows", "linux" or "macos".
+  string arch = 4;                 // "x64", "arm64", ...
+  int32 cores = 5;
+  int64 memory_bytes = 6;
+  repeated string labels = 7;      // Labels the agent gives itself (os, arch); admins add more with 'vx agent label'.
+  string current_job_id = 8;       // The job the agent is still working on, or empty. Others assigned to it are requeued.
+}
+
+message AgentMessage {
+  oneof body {
+    Welcome welcome = 1;
+    AgentHeartbeat heartbeat = 2;
+    JobAssigned job = 3;
+    AgentStopped stopped = 4;
+  }
+}
+
+// The first message on every stream, and again whenever an admin changes the agent (labels, enabled): who the server
+// knows the agent as.
+message Welcome {
+  string name = 1;
+  repeated string labels = 2;      // Every label jobs are matched against: the agent's, the admin's and agent:<name>.
+  bool enabled = 3;                // A disabled agent stays connected but gets no jobs.
+  string server_version = 4;
+}
+
+// Nothing happened; the connection is alive.
+message AgentHeartbeat {
+}
+
+// A job for this agent. It's the agent's until it reports it finished (or stops listening without reporting it).
+message JobAssigned {
+  string job_id = 1;
+  int64 number = 2;                // The job's number, for logs (#12).
+  string kind = 3;                 // "test" for now; build jobs come later.
+  string project_id = 4;
+  string project = 5;
+  string branch_id = 6;
+  string branch = 7;
+  int64 revision = 8;              // 0 for jobs that don't build a revision (test).
+  string requested_by = 9;
+  int64 created_at = 10;           // Unix milliseconds.
+}
+
+// The server ended the stream on purpose. For "removed" and "token" (its token was replaced) the agent's login no longer
+// works: it should stop and say why. For "replaced" another stream for the same agent took over (the same token running
+// on two machines, or a reconnect overtaking a stale stream): it waits a while before listening again.
+message AgentStopped {
+  string reason = 1;               // "removed", "token", "replaced"
+  string message = 2;              // For people, naming the fix.
+}
+
+message UpdateJobRequest {
+  string job_id = 1;
+  JobState state = 2;
+  string message = 3;              // Why it failed, or a short summary.
+}
+
+enum JobState {
+  JOB_STATE_UNSPECIFIED = 0;
+  JOB_STATE_RUNNING = 1;
+  JOB_STATE_SUCCEEDED = 2;
+  JOB_STATE_FAILED = 3;
+}
+
+message UpdateJobResponse {
+  bool cancelled = 1;              // The job is no longer this agent's (cancelled or requeued): stop working on it.
+}

@@ -112,6 +112,26 @@ namespace Vertex.Server.Telemetry
         /// <summary>Clients following a project's event stream on this instance.</summary>
         public static readonly UpDownCounter<long> EventStreams = Meter.CreateUpDownCounter<long>("vertex.event_streams", "{stream}", "Open event streams.");
 
+        // ---- Build agents and their jobs.
+
+        /// <summary>Bucket boundaries for time a job waits for an agent: 50 ms to 1 h.</summary>
+        private static readonly InstrumentAdvice<double> QueueSeconds = new()
+        {
+            HistogramBucketBoundaries = [0.05, 0.1, 0.25, 0.5, 1, 2.5, 5, 10, 30, 60, 300, 900, 3_600]
+        };
+
+        /// <summary>Jobs created, tagged with <c>kind</c>.</summary>
+        public static readonly Counter<long> JobsCreated = Meter.CreateCounter<long>("vertex.jobs.created", "{job}", "Jobs created for build agents.");
+
+        /// <summary>Jobs finished, tagged with <c>kind</c> and <c>result</c> (succeeded, failed).</summary>
+        public static readonly Counter<long> JobsCompleted = Meter.CreateCounter<long>("vertex.jobs.completed", "{job}", "Jobs agents finished, by result.");
+
+        /// <summary>Jobs put back in the queue because their agent went away before finishing them.</summary>
+        public static readonly Counter<long> JobsRequeued = Meter.CreateCounter<long>("vertex.jobs.requeued", "{job}", "Jobs requeued because their agent went away.");
+
+        /// <summary>Time from a job being queued to an agent being given it, tagged with <c>kind</c>.</summary>
+        public static readonly Histogram<double> JobQueueWait = Meter.CreateHistogram("vertex.jobs.queue_wait", "s", "Time jobs wait in the queue for an agent.", advice: QueueSeconds);
+
         // ---- Transfer and storage.
 
         /// <summary>Compressed chunk bytes received from clients.</summary>
@@ -201,6 +221,9 @@ namespace Vertex.Server.Telemetry
         /// <summary>Reports transfer slots in use and in total; set by the transfer budget.</summary>
         public static Func<(int InUse, int Total)>? TransferSlots { get; set; }
 
+        /// <summary>Reports how many build agents have a stream open to this instance; set by the job dispatcher.</summary>
+        public static Func<int>? ConnectedAgents { get; set; }
+
         static VertexMetrics()
         {
             Meter.CreateObservableGauge("vertex.redis.connected", () => RedisState?.Invoke() ?? 0, "1", "Whether Redis is connected (1) or not (0).");
@@ -209,6 +232,7 @@ namespace Vertex.Server.Telemetry
                 .Select(lag => new Measurement<long>(lag.Value, new KeyValuePair<string, object?>("handler", lag.Key))), "{event}", "Events an event handler is behind, worst project.");
             Meter.CreateObservableGauge("vertex.transfer.slots_used", () => TransferSlots?.Invoke().InUse ?? 0, "{chunk}", "Transfer slots in use on this instance.");
             Meter.CreateObservableGauge("vertex.transfer.slots", () => TransferSlots?.Invoke().Total ?? 0, "{chunk}", "Transfer slots on this instance.");
+            Meter.CreateObservableGauge("vertex.agents.connected", () => ConnectedAgents?.Invoke() ?? 0, "{agent}", "Build agents connected to this instance.");
         }
 
         /// <summary>
