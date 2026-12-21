@@ -213,6 +213,10 @@ CREATE TABLE IF NOT EXISTS revisions.changes
     CONSTRAINT chk_changes_file_id CHECK ((action = 2) = (file_id IS NULL))
 );
 
+-- A path's history by its key, so a merge finds a file's state at its base with a lookup per differing path
+-- instead of reading every change the base branch ever made.
+CREATE INDEX IF NOT EXISTS idx_changes_path_key ON revisions.changes (lower(path), revision_id);
+
 -- The current content of every file on each branch, so sync and submit never replay history. path_key is
 -- lower(path): game projects live on case-insensitive file systems, so two paths differing only in case are one file.
 -- revision is the number of the revision that last changed the file, which sync uses to fetch only what's new.
