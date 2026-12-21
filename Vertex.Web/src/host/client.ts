@@ -121,18 +121,23 @@ export type HostEvent = {type: string; data: unknown}
 
 const HEARTBEAT_TIMEOUT_MS = 45_000
 
-/**
- * Calls `onEvent` for every host event until `signal` aborts. Reconnects on its own (1 s back-off, up to 30 s) and
- * treats 45 s without the host's 15 s heartbeat as a dead connection. Uses fetch instead of EventSource because
- * EventSource can't send the token header.
- */
+/** Calls `onEvent` for every desktop host event (`GET /api/events`) until `signal` aborts. Only the desktop app has any. */
 export function subscribeHostEvents(onEvent: (event: HostEvent) => void, signal: AbortSignal): void {
     if (token === null) return
+    subscribeEvents('/api/events', onEvent, signal)
+}
+
+/**
+ * Calls `onEvent` for every event of a Server-Sent Events route both hosts answer, such as `/api/agents/events`, until
+ * `signal` aborts. Reconnects on its own (1 s back-off, up to 30 s) and treats 45 s without the host's 15 s heartbeat
+ * as a dead connection. Uses fetch instead of EventSource because EventSource can't send the token header.
+ */
+export function subscribeEvents(path: string, onEvent: (event: HostEvent) => void, signal: AbortSignal): void {
     void (async () => {
         let delay = 1_000
         while (!signal.aborted) {
             try {
-                await readEventStream(token, onEvent, signal, () => {
+                await readEventStream(path, onEvent, signal, () => {
                     delay = 1_000
                 })
             } catch {
@@ -145,14 +150,16 @@ export function subscribeHostEvents(onEvent: (event: HostEvent) => void, signal:
     })()
 }
 
-async function readEventStream(token: string, onEvent: (event: HostEvent) => void, signal: AbortSignal, onConnected: () => void) {
+async function readEventStream(path: string, onEvent: (event: HostEvent) => void, signal: AbortSignal, onConnected: () => void) {
     const connection = new AbortController()
     const abort = () => connection.abort()
     signal.addEventListener('abort', abort)
     let watchdog = setTimeout(abort, HEARTBEAT_TIMEOUT_MS)
 
     try {
-        const response = await fetch('/api/events', {headers: {[TOKEN_HEADER]: token}, signal: connection.signal})
+        // The desktop host takes its token; the server takes its login cookie, sent only with the client header.
+        const headers: Record<string, string> = token !== null ? {[TOKEN_HEADER]: token} : {[CLIENT_HEADER]: 'web'}
+        const response = await fetch(path, {headers, signal: connection.signal})
         if (!response.ok || !response.body) throw new Error(`Event stream returned ${response.status}`)
         onConnected()
 

@@ -324,6 +324,21 @@
         }
       }
     },
+    "/api/agents/events": {
+      "get": {
+        "tags": [
+          "Agents"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "text/event-stream": { }
+            }
+          }
+        }
+      }
+    },
     "/api/events": {
       "get": {
         "tags": [

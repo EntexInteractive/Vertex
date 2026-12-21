@@ -41,9 +41,11 @@ project-wide rules.
   transaction. `JobDispatcher` (one per instance) holds the streams connected to it, wakes on any project event or
   its 30 s tick, and claims the oldest job each idle agent's labels cover in one `FOR UPDATE SKIP LOCKED` statement,
   so instances never hand out a job twice. Presence (`last_seen_at`) is one batched write per instance per minute;
-  jobs of an agent that reconnects without them, or goes 2.5 minutes unseen, are requeued. Admin changes publish on
-  the Redis channel `agents:changed` so every instance re-reads its agents at once. `AgentAdmin` holds the rules the
-  REST `AgentsController` and `Web/WebAgentsController` share (server admins only).
+  jobs of an agent that reconnects without them, or goes 2.5 minutes unseen, are requeued and the agent is marked
+  disconnected. Every agent change is a server event (`agent.added`/`updated`/`removed`/`connected`/`disconnected`/
+  `busy`/`idle`, see `Events/ServerEvents.cs`): dispatchers re-read their agents on admin changes, and the Agents page
+  reloads on all of them. `AgentAdmin` holds the rules the REST `AgentsController` and `Web/WebAgentsController`
+  share (server admins only).
 - `Telemetry/VertexMetrics.cs`: Vertex's own OpenTelemetry metrics. With `VX_METRICS_PORT` set, `ServerApp` exports
   them plus the built-in ASP.NET Core, Kestrel, runtime and Npgsql meters for Prometheus on `/metrics`, on that port
   only. Add a counter or histogram there for anything worth graphing, and list it in the wiki's `server/monitoring.md`; never
@@ -110,7 +112,10 @@ project-wide rules.
   `EventFeedService` streams events (`Events.proto`) with 30 s heartbeats and a 30 min maximum per stream.
   `EventDispatcher` runs `IEventHandler`s with durable per-project cursors (`events.cursors`, `FOR UPDATE SKIP
   LOCKED`), at least once and one instance at a time; `LoggingEventHandler` is registered in Development only.
-  `EventPruner` deletes events older than 7 days.
+  `EventPruner` deletes events older than 7 days. `ServerEvents` is the other bus, for server-wide live state that
+  belongs to no project (build agents): one Redis channel (`server:events`) fanned out to local subscribers, nothing
+  recorded. `EventFeed.SubscribeServer` (server admins) starts with a `Resync` so clients load the state first, then
+  streams events; `Web/WebAgentsController` serves the same to the browser as Server-Sent Events.
 - `Files/FileTransferService.cs` implements `Protos/Files.proto`: existence checks, batched chunk upload, manifests and
   chunk download. Uploads must stay unary because clients use gRPC-Web. `Storage/TransferBudget.cs` limits
   concurrent transfers. `Files/FilesRepository.cs` is the content index (`files.chunks`, `files.manifests`): which

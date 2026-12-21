@@ -1,5 +1,7 @@
 // Copyright 2026 Entex Interactive
 
+using System.Threading.Channels;
+using Microsoft.AspNetCore.Http.Features;
 using Microsoft.AspNetCore.Mvc;
 using Vertex.Core.Data;
 using Vertex.Core.Net.Requests;
@@ -7,6 +9,7 @@ using Vertex.Core.Net.Responses;
 using Vertex.Core.Web;
 using Vertex.Server.Agents;
 using Vertex.Server.Auth;
+using Vertex.Server.Events;
 
 namespace Vertex.Server.Web
 {
@@ -19,10 +22,50 @@ namespace Vertex.Server.Web
     public sealed class WebAgentsController : ControllerBase
     {
         private readonly AgentAdmin _agents;
+        private readonly ServerEvents _serverEvents;
 
-        public WebAgentsController(AgentAdmin agents)
+        public WebAgentsController(AgentAdmin agents, ServerEvents serverEvents)
         {
             _agents = agents;
+            _serverEvents = serverEvents;
+        }
+
+        /// <summary>
+        /// Streams agent events as Server-Sent Events while the Agents page is open: <c>resync</c> first, then
+        /// <c>agent.connected</c>, <c>agent.busy</c> and the rest as they happen, from any server instance.
+        /// </summary>
+        [HttpGet("events")]
+        [Produces("text/event-stream")]
+        public async Task<IActionResult> Events(CancellationToken cancellationToken)
+        {
+            if (!User.IsServerAdmin()) return Problem(statusCode: StatusCodes.Status403Forbidden, detail: AgentAdmin.AdminOnly);
+
+            HttpContext.Features.Get<IHttpResponseBodyFeature>()?.DisableBuffering();
+            Response.ContentType = "text/event-stream";
+            Response.Headers.CacheControl = "no-cache";
+            await EventStreams.WriteAsync<AgentEventDto>(Response.Body, e => e.Type, async (writer, ct) =>
+            {
+                // Subscribe before the Resync, so nothing that happens while the page reloads is missed.
+                IAsyncEnumerator<ServerEvent> events = _serverEvents.SubscribeAsync(ct).GetAsyncEnumerator(ct);
+                try
+                {
+                    Task<bool> first = events.MoveNextAsync().AsTask();
+                    await writer.WriteAsync(AgentEventDto.Resync(), ct);
+                    for (Task<bool> next = first; await next; next = events.MoveNextAsync().AsTask())
+                    {
+                        if (events.Current.Agent is { } agent)
+                        {
+                            await writer.WriteAsync(new AgentEventDto(events.Current.Type, agent.Name, agent.Status, agent.JobNumber, agent.Reason, events.Current.Username,
+                                events.Current.CreatedAt), ct);
+                        }
+                    }
+                }
+                finally
+                {
+                    await events.DisposeAsync();
+                }
+            }, cancellationToken);
+            return new EmptyResult();
         }
 
         /// <summary>

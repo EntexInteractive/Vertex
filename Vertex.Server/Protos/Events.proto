@@ -14,6 +14,16 @@ package events;
 // subscribe again.
 service EventFeed {
   rpc Subscribe(SubscribeRequest) returns (stream EventMessage);
+
+  // Server-wide events, which belong to no project: build agents being added, changed or removed, connecting,
+  // disconnecting, and taking or finishing jobs. Server admins only. They describe live state rather than history, so
+  // they aren't recorded: the stream starts with a Resync (load the state you show, e.g. the agent list), then sends
+  // each event as it happens, with the same heartbeats and maximum duration as Subscribe. seq is always 0. A client
+  // that reconnects gets a Resync again and reloads.
+  rpc SubscribeServer(SubscribeServerRequest) returns (stream EventMessage);
+}
+
+message SubscribeServerRequest {
 }
 
 message SubscribeRequest {
@@ -26,7 +36,7 @@ message EventMessage {
   // The event's number, and the seq to resume from. For a heartbeat, the latest seq the server has checked, which may
   // be ahead of the last event sent because events for other branches are skipped.
   int64 seq = 1;
-  string type = 2;          // "lock.locked", "lock.released", "revision.created", "job.created", ...
+  string type = 2;          // "lock.locked", "lock.released", "revision.created", "job.created", "agent.connected", ...
   string username = 3;      // Who did it.
   string workspace_id = 4;
   string host = 5;
@@ -39,6 +49,7 @@ message EventMessage {
     Heartbeat heartbeat = 12;
     Resync resync = 13;
     JobChange job = 14;
+    AgentChange agent = 15;
   }
 }
 
@@ -64,6 +75,15 @@ message JobChange {
   string agent = 5;         // The agent it's assigned to, or empty.
   string message = 6;       // Why it failed or was requeued, or empty.
   int64 revision = 7;
+}
+
+// A build agent changed (server-wide events only): agent.added, agent.updated (labels, enabled, token), agent.removed,
+// agent.connected, agent.disconnected, agent.busy (took a job), agent.idle (finished one).
+message AgentChange {
+  string name = 1;
+  string status = 2;        // What it is now: "online", "busy", "offline", "disabled"; empty for agent.removed.
+  int64 job_number = 3;     // agent.busy and agent.idle: the job, else 0.
+  string reason = 4;        // agent.disconnected: why, e.g. "stopped responding"; else empty.
 }
 
 // Nothing happened; the connection is alive.

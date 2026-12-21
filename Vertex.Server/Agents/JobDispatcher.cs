@@ -3,7 +3,6 @@
 using System.Collections.Concurrent;
 using System.Threading.Channels;
 using EntexInteractive.Extensions;
-using Vertex.Server.Database;
 using Vertex.Server.Events;
 using Vertex.Server.Telemetry;
 
@@ -88,12 +87,12 @@ namespace Vertex.Server.Agents
     ///
     /// Once a minute it also vouches for its streams in one statement (<c>last_seen_at</c>), picks up what admins
     /// changed, closes streams whose agent was removed, re-tokened or taken over by a newer stream, and requeues jobs
-    /// whose agent stopped responding. Admin changes are announced on the Redis channel <c>agents:changed</c>, so every
-    /// instance applies them at once instead of at its next round.
+    /// whose agent stopped responding, marking those agents disconnected. Admin changes arrive as server events
+    /// (<c>agent.updated</c>, <c>agent.removed</c>, see <see cref="ServerEvents"/>), so every instance applies them at
+    /// once instead of at its next round. It announces <c>agent.busy</c> when it hands an agent a job.
     /// </remarks>
     public sealed class JobDispatcher : BackgroundService
     {
-        private const string ChangedChannel = "agents:changed";
         private static readonly TimeSpan IdleInterval = TimeSpan.FromSeconds(30);
         private static readonly TimeSpan RoundInterval = TimeSpan.FromMinutes(1);
 
@@ -101,18 +100,18 @@ namespace Vertex.Server.Agents
         private readonly AgentsRepository _agents;
         private readonly JobsRepository _jobs;
         private readonly INotificationService _notifications;
-        private readonly CacheContext _cache;
+        private readonly ServerEvents _serverEvents;
         private readonly ConcurrentDictionary<Guid, AgentStream> _streams = new();
         private readonly SemaphoreSlim _wake = new(0, 1);
         private volatile bool _refreshRequested;
 
-        public JobDispatcher(ILogger<JobDispatcher> logger, AgentsRepository agents, JobsRepository jobs, INotificationService notifications, CacheContext cache)
+        public JobDispatcher(ILogger<JobDispatcher> logger, AgentsRepository agents, JobsRepository jobs, INotificationService notifications, ServerEvents serverEvents)
         {
             _logger = logger;
             _agents = agents;
             _jobs = jobs;
             _notifications = notifications;
-            _cache = cache;
+            _serverEvents = serverEvents;
             VertexMetrics.ConnectedAgents = () => _streams.Count;
         }
 
@@ -152,26 +151,9 @@ namespace Vertex.Server.Agents
             }
         }
 
-        /// <summary>
-        /// Tells every instance an admin changed agents (labels, enabled, token, removed), so streams follow at once.
-        /// </summary>
-        public async Task AgentsChangedAsync()
-        {
-            _refreshRequested = true;
-            Wake();
-            if (_cache.HasRedis) await _cache.TryPublishAsync(ChangedChannel, "1");
-        }
-
         protected override async Task ExecuteAsync(CancellationToken stoppingToken)
         {
-            if (_cache.HasRedis)
-            {
-                await _cache.SubscribeAsync(ChangedChannel, _ =>
-                {
-                    _refreshRequested = true;
-                    Wake();
-                });
-            }
+            Task follow = FollowAdminChangesAsync(stoppingToken);
 
             long nextRound = 0;
             while (!stoppingToken.IsCancellationRequested)
@@ -189,6 +171,12 @@ namespace Vertex.Server.Agents
                             nextRound = now + (long)RoundInterval.TotalMilliseconds;
                             int requeued = await _jobs.RequeueStaleAsync(now - AgentsRepository.OnlineWindowMs, stoppingToken);
                             if (requeued > 0) _logger.LogWarning("Requeued {Jobs} job(s) whose agent stopped responding", requeued);
+                            foreach ((string name, bool enabled) in await _agents.ExpireAsync(now - AgentsRepository.OnlineWindowMs, stoppingToken))
+                            {
+                                _logger.LogWarning("Agent {Agent} stopped responding; marked it disconnected", name);
+                                await _serverEvents.PublishAgentAsync(ServerEventTypes.AgentDisconnected,
+                                    new AgentChangePayload(name, enabled ? AgentStatusText.Offline : AgentStatusText.Disabled, Reason: "stopped responding"));
+                            }
                         }
                     }
 
@@ -205,8 +193,30 @@ namespace Vertex.Server.Agents
                 }
                 catch (OperationCanceledException)
                 {
-                    return;
+                    break;
                 }
+            }
+
+            await follow;
+        }
+
+        /// <summary>
+        /// Re-reads this instance's agents as soon as an admin changes or removes one, on any instance.
+        /// </summary>
+        private async Task FollowAdminChangesAsync(CancellationToken ct)
+        {
+            try
+            {
+                await foreach (ServerEvent serverEvent in _serverEvents.SubscribeAsync(ct))
+                {
+                    if (serverEvent.Type is not (ServerEventTypes.AgentUpdated or ServerEventTypes.AgentRemoved)) continue;
+                    _refreshRequested = true;
+                    Wake();
+                }
+            }
+            catch (OperationCanceledException)
+            {
+                // Shutting down.
             }
         }
 
@@ -231,6 +241,7 @@ namespace Vertex.Server.Agents
                         BranchId = job.BranchId.ToString(), Branch = job.Branch, Revision = job.Revision, RequestedBy = job.RequestedBy, CreatedAt = job.CreatedAt
                     }
                 });
+                await _serverEvents.PublishAgentAsync(ServerEventTypes.AgentBusy, new AgentChangePayload(stream.Name, AgentStatusText.Busy, job.Number));
 
                 if (!await _jobs.AnyQueuedAsync(ct)) return;
             }

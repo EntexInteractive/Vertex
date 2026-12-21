@@ -13,8 +13,8 @@ React + TypeScript + Tailwind CSS web UI, built with Vite. See the root AGENTS.m
   and `vx access`) shows only to people who could run those commands, from `useSession().permissions`
   (`GET /api/permissions`): its Users tab for server admins, its Access tab for manage access to the project. Gate any
   future admin-only screen the same way, and let the server's own check be the real one. Agents (`vx agent`,
-  `features/agents/`) is for server admins only. It's the one page that refetches on a timer (every 15 s while open, and
-  on focus), because agent presence isn't a project event; don't copy that elsewhere. Server
+  `features/agents/`) is for server admins only. It follows `/api/agents/events` (`useEventStream`, Server-Sent Events
+  both hosts answer, in the browser too) and reloads its list on each burst of agent events and on `resync`. Server
   sections show the selected project (`useSession().project`) and the top bar's branch (`useShownBranch()`).
 - Detail panes use `DetailTabs` from `components/ui.tsx`, with **Diff** first where files are shown
   (`DiffPlaceholder` until diffs exist).

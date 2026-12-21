@@ -1,7 +1,12 @@
 // Copyright 2026 Entex Interactive
 
+using System.Threading.Channels;
+using Grpc.Core;
+using Microsoft.AspNetCore.Http.Features;
 using Microsoft.AspNetCore.Mvc;
+using Vertex.Server;
 using Vertex.Core.Data;
+using Vertex.Core.Net;
 using Vertex.Core.Net.Interfaces;
 using Vertex.Core.Net.Requests;
 using Vertex.Core.Net.Responses;
@@ -80,6 +85,67 @@ namespace Vertex.Gui.Controllers
             using AgentsInterface agents = Connect();
             return ServerResults.Unwrap(await agents.CreateTestJobAsync(new CreateTestJobRequest(request.ProjectId, request.BranchId, request.Agent), cancellationToken),
                 "send a test job");
+        }
+
+        /// <summary>
+        /// Streams agent events as Server-Sent Events while the Agents page is open: <c>resync</c> when the stream
+        /// (re)connects to the server, then <c>agent.connected</c>, <c>agent.busy</c> and the rest as they happen. The page
+        /// reloads its list on each. Relays the server's <c>EventFeed.SubscribeServer</c>, reconnecting on its own.
+        /// </summary>
+        [HttpGet("events")]
+        [Produces("text/event-stream")]
+        public async Task Events(CancellationToken cancellationToken)
+        {
+            HttpContext.Features.Get<IHttpResponseBodyFeature>()?.DisableBuffering();
+            Response.ContentType = "text/event-stream";
+            Response.Headers.CacheControl = "no-cache";
+            await EventStreams.WriteAsync<AgentEventDto>(Response.Body, e => e.Type, RelayAsync, cancellationToken);
+        }
+
+        private async Task RelayAsync(ChannelWriter<AgentEventDto> writer, CancellationToken ct)
+        {
+            TimeSpan delay = TimeSpan.FromSeconds(1);
+            while (!ct.IsCancellationRequested)
+            {
+                try
+                {
+                    using EventsInterface events = session.Connect((server, token) => new EventsInterface(server, token));
+                    await foreach (EventMessage message in events.SubscribeServerAsync(ct))
+                    {
+                        delay = TimeSpan.FromSeconds(1);
+                        if (message.BodyCase == EventMessage.BodyOneofCase.Resync) await writer.WriteAsync(AgentEventDto.Resync(), ct);
+                        else if (message.BodyCase == EventMessage.BodyOneofCase.Agent) await writer.WriteAsync(ToDto(message), ct);
+                    }
+                }
+                catch (RpcException ex) when (ex.StatusCode is Grpc.Core.StatusCode.PermissionDenied or Grpc.Core.StatusCode.Unauthenticated)
+                {
+                    // Not an admin, or logged out: nothing to follow.
+                    return;
+                }
+                catch (NotLoggedInException)
+                {
+                    return;
+                }
+                catch (Exception) when (!ct.IsCancellationRequested)
+                {
+                    // The server went away; the page keeps what it has until the next Resync.
+                }
+
+                await Task.Delay(delay, ct);
+                delay = TimeSpan.FromTicks(Math.Min(delay.Ticks * 2, TimeSpan.FromSeconds(30).Ticks));
+            }
+        }
+
+        private static AgentEventDto ToDto(EventMessage message)
+        {
+            AgentChange agent = message.Agent;
+            return new AgentEventDto(message.Type, agent.Name, NullIfEmpty(agent.Status), agent.JobNumber == 0 ? null : agent.JobNumber, NullIfEmpty(agent.Reason),
+                NullIfEmpty(message.Username), message.CreatedAt);
+        }
+
+        private static string? NullIfEmpty(string value)
+        {
+            return value.Length == 0 ? null : value;
         }
 
         private AgentsInterface Connect()

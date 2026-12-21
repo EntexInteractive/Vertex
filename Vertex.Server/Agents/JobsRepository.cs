@@ -160,7 +160,8 @@ namespace Vertex.Server.Agents
         /// Records an agent's report on its job: started, or finished (succeeded or failed, recording <c>job.completed</c>).
         /// Repeating a report the server already has is fine, so an agent can retry one whose answer it never got.
         /// </summary>
-        public async Task<JobUpdateResult> UpdateAsync(Guid agentId, Guid jobId, string status, string? message, CancellationToken ct)
+        /// <returns>The result, and the job's number when this report finished it.</returns>
+        public async Task<(JobUpdateResult Result, long? Finished)> UpdateAsync(Guid agentId, Guid jobId, string status, string? message, CancellationToken ct)
         {
             message = string.IsNullOrWhiteSpace(message) ? null : message.Length > 4_000 ? message[..4_000] : message;
             if (status == JobStatuses.Running)
@@ -169,7 +170,7 @@ namespace Vertex.Server.Agents
                 int started = await connection.ExecuteAsync(new CommandDefinition(
                     "UPDATE agents.jobs SET status = 'running', started_at = @Now WHERE id = @Id AND agent_id = @AgentId AND status IN ('assigned', 'running');",
                     new { Id = jobId, AgentId = agentId, Now = Now() }, cancellationToken: ct));
-                return started == 1 ? JobUpdateResult.Updated : JobUpdateResult.NotYours;
+                return (started == 1 ? JobUpdateResult.Updated : JobUpdateResult.NotYours, null);
             }
 
             FinishRow? row;
@@ -189,7 +190,7 @@ namespace Vertex.Server.Agents
                     // Already recorded (a retried report), or not this agent's job any more.
                     string? current = await connection.ExecuteScalarAsync<string?>(new CommandDefinition("SELECT status FROM agents.jobs WHERE id = @Id AND agent_id = @AgentId;",
                         new { Id = jobId, AgentId = agentId }, transaction, cancellationToken: ct));
-                    return current == status ? JobUpdateResult.Updated : JobUpdateResult.NotYours;
+                    return (current == status ? JobUpdateResult.Updated : JobUpdateResult.NotYours, null);
                 }
 
                 seq = await EventStore.AppendAsync(connection, transaction, row.ProjectId, new NewEvent(EventTypes.JobCompleted, row.BranchId, row.CreatedBy, null, row.AgentName,
@@ -200,7 +201,7 @@ namespace Vertex.Server.Agents
             VertexMetrics.JobsCompleted.Add(1, VertexMetrics.Tag("kind", row.Kind), VertexMetrics.Tag("result", status));
             VertexMetrics.EventsRecorded.Add(1, VertexMetrics.Tag("type", EventTypes.JobCompleted));
             await ProjectCalls.AfterCommitAsync(_cache, _notifications, row.ProjectId, seq);
-            return JobUpdateResult.Updated;
+            return (JobUpdateResult.Updated, row.Number);
         }
 
         /// <summary>

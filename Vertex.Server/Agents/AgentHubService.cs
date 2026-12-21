@@ -3,6 +3,7 @@
 using Grpc.Core;
 using Microsoft.AspNetCore.Authorization;
 using Vertex.Core.Data;
+using Vertex.Server.Events;
 
 namespace Vertex.Server.Agents
 {
@@ -23,13 +24,15 @@ namespace Vertex.Server.Agents
         private readonly AgentsRepository _agents;
         private readonly JobsRepository _jobs;
         private readonly JobDispatcher _dispatcher;
+        private readonly ServerEvents _serverEvents;
 
-        public AgentHubService(ILogger<AgentHubService> logger, AgentsRepository agents, JobsRepository jobs, JobDispatcher dispatcher)
+        public AgentHubService(ILogger<AgentHubService> logger, AgentsRepository agents, JobsRepository jobs, JobDispatcher dispatcher, ServerEvents serverEvents)
         {
             _logger = logger;
             _agents = agents;
             _jobs = jobs;
             _dispatcher = dispatcher;
+            _serverEvents = serverEvents;
         }
 
         public override async Task Listen(ListenRequest request, IServerStreamWriter<AgentMessage> responseStream, ServerCallContext context)
@@ -47,6 +50,7 @@ namespace Vertex.Server.Agents
 
             AgentStream stream = _dispatcher.Register(row, streamId);
             _logger.LogInformation("Agent {Agent} connected from {Host} ({Os} {Arch}, version {Version})", row.Name, row.Host, row.Os, row.Arch, row.Version);
+            await _serverEvents.PublishAgentAsync(ServerEventTypes.AgentConnected, new AgentChangePayload(row.Name, AgentStatusText.Connected(row.Enabled, keep is not null)));
 
             using CancellationTokenSource lifetime = CancellationTokenSource.CreateLinkedTokenSource(context.CancellationToken);
             lifetime.CancelAfter(MaximumStreamDuration);
@@ -87,8 +91,13 @@ namespace Vertex.Server.Agents
                         await _jobs.RequeueUnsentAsync(agentId, jobId, CancellationToken.None);
                 }
 
-                await _agents.DisconnectAsync(agentId, streamId);
-                _logger.LogInformation("Agent {Agent} disconnected", row.Name);
+                // A stream replaced by a newer one isn't a disconnect: the agent is still connected.
+                if (await _agents.DisconnectAsync(agentId, streamId))
+                {
+                    _logger.LogInformation("Agent {Agent} disconnected", row.Name);
+                    await _serverEvents.PublishAgentAsync(ServerEventTypes.AgentDisconnected,
+                        new AgentChangePayload(row.Name, stream.Enabled ? AgentStatusText.Offline : AgentStatusText.Disabled));
+                }
             }
         }
 
@@ -105,8 +114,19 @@ namespace Vertex.Server.Agents
                 _ => throw new RpcException(new Status(StatusCode.InvalidArgument, "state must be running, succeeded or failed."))
             };
 
-            JobUpdateResult result = await _jobs.UpdateAsync(agentId, jobId, status, request.Message, context.CancellationToken);
+            (JobUpdateResult result, long? finished) = await _jobs.UpdateAsync(agentId, jobId, status, request.Message, context.CancellationToken);
             if (status != JobStatuses.Running) _dispatcher.Wake();
+            if (finished is not null)
+            {
+                // The report may reach another instance than the agent's stream, so read whether it's enabled.
+                AgentRow? agent = await _agents.GetAsync(agentId, context.CancellationToken);
+                if (agent is not null)
+                {
+                    await _serverEvents.PublishAgentAsync(ServerEventTypes.AgentIdle,
+                        new AgentChangePayload(agent.Name, agent.Enabled ? AgentStatusText.Online : AgentStatusText.Disabled, finished));
+                }
+            }
+
             return new UpdateJobResponse { Cancelled = result == JobUpdateResult.NotYours };
         }
     }

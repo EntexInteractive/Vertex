@@ -200,11 +200,23 @@ namespace Vertex.Server.Agents
         /// <summary>
         /// Records that a stream ended, unless another stream has taken over the agent since.
         /// </summary>
-        public async Task DisconnectAsync(Guid id, Guid streamId)
+        public async Task<bool> DisconnectAsync(Guid id, Guid streamId)
         {
             const string sql = "UPDATE agents.agents SET stream_id = NULL, disconnected_at = @Now, last_seen_at = @Now WHERE id = @Id AND stream_id = @StreamId;";
             await using NpgsqlConnection connection = _database.CreateConnection();
-            await connection.ExecuteAsync(new CommandDefinition(sql, new { Id = id, StreamId = streamId, Now = Now() }));
+            return await connection.ExecuteAsync(new CommandDefinition(sql, new { Id = id, StreamId = streamId, Now = Now() })) == 1;
+        }
+
+        /// <summary>
+        /// Marks agents disconnected whose instance stopped vouching for them (it crashed or lost the database), so
+        /// they show offline and admins hear about it.
+        /// </summary>
+        /// <returns>The agents marked, with whether each is enabled.</returns>
+        public async Task<IReadOnlyList<(string Name, bool Enabled)>> ExpireAsync(long cutoff, CancellationToken ct)
+        {
+            const string sql = "UPDATE agents.agents SET stream_id = NULL, disconnected_at = @Now WHERE stream_id IS NOT NULL AND last_seen_at < @Cutoff RETURNING name, enabled;";
+            await using NpgsqlConnection connection = _database.CreateConnection();
+            return (await connection.QueryAsync<(string, bool)>(new CommandDefinition(sql, new { Cutoff = cutoff, Now = Now() }, cancellationToken: ct))).AsList();
         }
 
         /// <summary>
@@ -214,7 +226,8 @@ namespace Vertex.Server.Agents
         public async Task<IReadOnlyList<AgentRow>> TouchAsync(IReadOnlyCollection<(Guid AgentId, Guid StreamId)> streams, CancellationToken ct)
         {
             if (streams.Count == 0) return [];
-            const string sql = "UPDATE agents.agents a SET last_seen_at = @Now FROM unnest(@Ids, @Streams) AS s(id, stream) WHERE a.id = s.id AND a.stream_id = s.stream; " +
+            const string sql = "UPDATE agents.agents a SET last_seen_at = @Now, stream_id = s.stream FROM unnest(@Ids, @Streams) AS s(id, stream) " +
+                               "WHERE a.id = s.id AND (a.stream_id = s.stream OR a.stream_id IS NULL); " +
                                "SELECT " + Columns + " FROM agents.agents WHERE id = ANY(@Ids);";
 
             await using NpgsqlConnection connection = _database.CreateConnection();

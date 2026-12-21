@@ -177,6 +177,8 @@ namespace Vertex.Server
             builder.Services.AddSingleton<NotificationService>();
             builder.Services.AddSingleton<INotificationService>(services => services.GetRequiredService<NotificationService>());
             builder.Services.AddHostedService(services => services.GetRequiredService<NotificationService>());
+            builder.Services.AddSingleton<ServerEvents>();
+            builder.Services.AddHostedService(services => services.GetRequiredService<ServerEvents>());
             builder.Services.AddHostedService<EventDispatcher>();
             builder.Services.AddHostedService<EventPruner>();
             if (builder.Environment.IsDevelopment()) builder.Services.AddSingleton<IEventHandler, LoggingEventHandler>();

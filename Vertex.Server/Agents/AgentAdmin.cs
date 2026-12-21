@@ -27,18 +27,18 @@ namespace Vertex.Server.Agents
 
         private readonly AgentsRepository _agents;
         private readonly JobsRepository _jobs;
-        private readonly JobDispatcher _dispatcher;
+        private readonly ServerEvents _serverEvents;
         private readonly ProjectsRepository _projects;
         private readonly BranchesRepository _branches;
         private readonly INotificationService _notifications;
         private readonly EventStore _events;
 
-        public AgentAdmin(AgentsRepository agents, JobsRepository jobs, JobDispatcher dispatcher, ProjectsRepository projects, BranchesRepository branches,
+        public AgentAdmin(AgentsRepository agents, JobsRepository jobs, ServerEvents serverEvents, ProjectsRepository projects, BranchesRepository branches,
             INotificationService notifications, EventStore events)
         {
             _agents = agents;
             _jobs = jobs;
-            _dispatcher = dispatcher;
+            _serverEvents = serverEvents;
             _projects = projects;
             _branches = branches;
             _notifications = notifications;
@@ -78,7 +78,9 @@ namespace Vertex.Server.Agents
                 return AdminResult<AgentTokenResponse>.Fail(StatusCodes.Status409Conflict,
                     $"There's already an agent named '{trimmed}'. Pick another name, or make a new token for it with 'vx agent token {trimmed}'.");
 
-            return AdminResult<AgentTokenResponse>.Ok(new AgentTokenResponse(created.Value.Token, ToAgent(created.Value.Agent, null, Now())), StatusCodes.Status201Created);
+            VAgent added = ToAgent(created.Value.Agent, null, Now());
+            await PublishAsync(ServerEventTypes.AgentAdded, added, caller);
+            return AdminResult<AgentTokenResponse>.Ok(new AgentTokenResponse(created.Value.Token, added), StatusCodes.Status201Created);
         }
 
         /// <summary>
@@ -110,9 +112,10 @@ namespace Vertex.Server.Agents
             AgentRow? updated = await _agents.UpdateAsync(agent.Id, request.Enabled, labels, ct);
             if (updated is null) return AdminResult<VAgent>.Fail(StatusCodes.Status404NotFound, NotFound(name));
 
-            await _dispatcher.AgentsChangedAsync();
             IReadOnlyDictionary<Guid, VJob> current = await _jobs.GetCurrentAsync([updated.Id], ct);
-            return AdminResult<VAgent>.Ok(ToAgent(updated, current.GetValueOrDefault(updated.Id), Now()));
+            VAgent result = ToAgent(updated, current.GetValueOrDefault(updated.Id), Now());
+            await PublishAsync(ServerEventTypes.AgentUpdated, result, caller);
+            return AdminResult<VAgent>.Ok(result);
         }
 
         /// <summary>
@@ -126,8 +129,9 @@ namespace Vertex.Server.Agents
             string? token = agent is null ? null : await _agents.ReplaceTokenAsync(agent, ct);
             if (token is null) return AdminResult<AgentTokenResponse>.Fail(StatusCodes.Status404NotFound, NotFound(name));
 
-            await _dispatcher.AgentsChangedAsync();
-            return AdminResult<AgentTokenResponse>.Ok(new AgentTokenResponse(token, ToAgent(agent!, null, Now())));
+            VAgent result = ToAgent(agent!, null, Now());
+            await PublishAsync(ServerEventTypes.AgentUpdated, result, caller);
+            return AdminResult<AgentTokenResponse>.Ok(new AgentTokenResponse(token, result));
         }
 
         /// <summary>
@@ -142,7 +146,7 @@ namespace Vertex.Server.Agents
                 return AdminResult<bool>.Fail(StatusCodes.Status404NotFound, NotFound(name));
 
             await _agents.ForgetTokenAsync(agent.TokenHash, ct);
-            await _dispatcher.AgentsChangedAsync();
+            await _serverEvents.PublishAgentAsync(ServerEventTypes.AgentRemoved, new AgentChangePayload(agent.Name, null), caller.Identity?.Name);
             return AdminResult<bool>.Ok(true);
         }
 
@@ -228,6 +232,14 @@ namespace Vertex.Server.Agents
             AgentStatus status = !row.Enabled ? AgentStatus.Disabled : !online ? AgentStatus.Offline : current is not null ? AgentStatus.Busy : AgentStatus.Online;
             return new VAgent(row.Id, row.Name, status, online, row.Enabled, row.Labels, row.ReportedLabels, row.Host, row.Os, row.Arch, row.Version, row.Cores, row.MemoryBytes,
                 row.CreatedAt, row.ConnectedAt, row.LastSeenAt, current);
+        }
+
+        /// <summary>
+        /// Tells every instance an admin changed an agent: their dispatchers re-read it, and admins' pages reload.
+        /// </summary>
+        private Task PublishAsync(string type, VAgent agent, ClaimsPrincipal caller)
+        {
+            return _serverEvents.PublishAgentAsync(type, new AgentChangePayload(agent.Name, AgentStatusText.Of(agent.Status)), caller.Identity?.Name);
         }
 
         private static string NotFound(string name)

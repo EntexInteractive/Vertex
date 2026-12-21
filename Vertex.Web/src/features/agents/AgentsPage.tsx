@@ -1,4 +1,4 @@
-import {type FormEvent, useEffect, useState} from 'react'
+import {type FormEvent, useEffect, useRef, useState} from 'react'
 import {Navigate, useSearchParams} from 'react-router'
 import {canManageUsers, useSession} from '../../app/session'
 import {useShownBranch} from '../../app/workspace'
@@ -8,7 +8,7 @@ import {Banner, ConfirmDialog, ContextMenu, type MenuItem, Modal, PaneHeader} fr
 import {useMenuAt} from '../../components/useMenuAt'
 import {VirtualList} from '../../components/VirtualList'
 import {call, host, type HostSchemas} from '../../host/client'
-import {useHostQuery} from '../../host/useHost'
+import {useEventStream, useHostQuery} from '../../host/useHost'
 import {formatBytes, plural} from '../../lib/format'
 import {When} from '../users/AccountsTab'
 import {errorText} from '../users/errorText'
@@ -21,8 +21,8 @@ type Notice = {tone: 'success' | 'error' | 'warning' | 'info'; text: string}
 
 const ROW_HEIGHT = 48
 
-/** The list follows agents coming and going while the page is open. Presence isn't a project event, so there's no stream to follow yet. */
-const REFRESH_MS = 15_000
+/** Events tend to come in bursts (a pool of agents reconnecting after a server restart): one reload covers a burst. */
+const RELOAD_DELAY_MS = 250
 
 /**
  * The Agents section, like `vx agent`: machines running VertexAgent that take jobs from the server, shared by every
@@ -48,17 +48,15 @@ export function AgentsPage() {
     const shown = agents.data?.find(a => a.name === open)
     const connected = (agents.data ?? []).filter(a => a.online).length
 
-    useEffect(() => {
-        const refresh = () => {
-            if (document.visibilityState === 'visible') setReload(n => n + 1)
-        }
-        const timer = window.setInterval(refresh, REFRESH_MS)
-        window.addEventListener('focus', refresh)
-        return () => {
-            window.clearInterval(timer)
-            window.removeEventListener('focus', refresh)
-        }
-    }, [])
+    // Follow the server's agent events (agent.connected, agent.busy, ...) and reload on each burst. 'resync' comes
+    // whenever the stream (re)connects, which covers anything missed while it was down.
+    const reloadTimer = useRef<number>(undefined)
+    useEffect(() => () => window.clearTimeout(reloadTimer.current), [])
+    useEventStream(admin ? '/api/agents/events' : null, event => {
+        if (event.type !== 'resync' && !event.type.startsWith('agent.')) return
+        window.clearTimeout(reloadTimer.current)
+        reloadTimer.current = window.setTimeout(() => setReload(n => n + 1), RELOAD_DELAY_MS)
+    })
 
     // The Add dialog lives in the address (?add=1), so the command palette can open it.
     const adding = params.get('add') === '1'
