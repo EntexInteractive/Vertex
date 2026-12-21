@@ -255,9 +255,21 @@ namespace Vertex.Server.Branches
                     {
                         states[i] = await _merges.PreviewAsync(targetProject, source, target, sourceProject, _cache, timeout.Token);
                     }
-                    catch (OperationCanceledException) when (!ct.IsCancellationRequested)
+                    catch (Exception) when (ct.IsCancellationRequested)
                     {
-                        _logger.LogWarning("Previewing the merge from {Source} into {Target} took longer than {Timeout}", source, target, PreviewTimeout);
+                        // The request went away. Npgsql can report a cancelled read as an NpgsqlException ("Operation
+                        // canceled"), so say what happened instead of letting it surface as a server error.
+                        throw new OperationCanceledException(ct);
+                    }
+                    catch (Exception ex) when (timeout.IsCancellationRequested)
+                    {
+                        _logger.LogWarning(ex, "Previewing the merge from {Source} into {Target} took longer than {Timeout}", source, target, PreviewTimeout);
+                        states[i] = VMergeState.Unknown;
+                    }
+                    catch (Exception ex)
+                    {
+                        // One preview that fails leaves its arrow without a state; the rest of the graph still loads.
+                        _logger.LogError(ex, "Couldn't preview the merge from {Source} into {Target}", source, target);
                         states[i] = VMergeState.Unknown;
                     }
                 });

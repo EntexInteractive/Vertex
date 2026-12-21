@@ -224,8 +224,12 @@ namespace Vertex.Server.History
         /// @BaseBranch at @Base, rebuilt from history along its parent chain), on the source and on the target.
         /// </summary>
         /// <remarks>
-        /// Comparing the two heads is one join over both branches' head rows, with no history; only the differing
-        /// paths are then looked up in history.
+        /// Comparing the two heads is one join over both branches' head rows, with no history. A differing path's base
+        /// is then @BaseBranch's head row when that was last written at or before @Base (nothing changed it since), and
+        /// only otherwise (changed or deleted after @Base, or never on that branch) one lookup of that path's history
+        /// (<c>idx_changes_path_key</c>); with no base (@Base 0) there is nothing to look up. So the cost follows the
+        /// differences, never the size of the history: reading every change along the parent chain instead took 10-30 s
+        /// on a real project.
         /// <para>
         /// With @Scoped, only paths in the scope (<see cref="ScopeSql"/>, owned by @ScopeBranch) are compared: a merge
         /// into an upstream sends only what it owns.
@@ -242,15 +246,18 @@ namespace Vertex.Server.History
             "  UNION ALL " +
             "  SELECT p.id, p.parent_id, p.base_revision, LEAST(l.upto, l.base_revision) " +
             "  FROM lineage l JOIN branches.branches p ON p.id = l.parent_id WHERE l.base_revision > 0" +
-            "), based AS (" +
-            "  SELECT DISTINCT ON (lower(c.path)) lower(c.path) AS path_key, c.file_id " +
-            "  FROM lineage l JOIN revisions.revisions r ON r.branch_id = l.id AND r.number <= l.upto " +
-            "  JOIN revisions.changes c ON c.revision_id = r.id " +
-            "  WHERE lower(c.path) IN (SELECT path_key FROM diff) " +
-            "  ORDER BY lower(c.path), r.number DESC" +
             ") " +
-            "SELECT d.path_key AS PathKey, d.path AS Path, b.file_id AS BaseFileId, d.source_id AS SourceFileId, d.target_id AS TargetFileId " +
-            "FROM diff d LEFT JOIN based b ON b.path_key = d.path_key " +
+            "SELECT d.path_key AS PathKey, d.path AS Path, CASE WHEN bh.path_key IS NOT NULL THEN bh.file_id ELSE hb.file_id END AS BaseFileId, " +
+            "d.source_id AS SourceFileId, d.target_id AS TargetFileId " +
+            "FROM diff d " +
+            "LEFT JOIN revisions.head bh ON bh.branch_id = @BaseBranch AND bh.path_key = d.path_key AND bh.revision <= @Base " +
+            "LEFT JOIN LATERAL (" +
+            "  SELECT c.file_id FROM revisions.changes c " +
+            "  JOIN revisions.revisions r ON r.id = c.revision_id " +
+            "  JOIN lineage l ON l.id = r.branch_id AND r.number <= l.upto " +
+            "  WHERE bh.path_key IS NULL AND @Base > 0 AND lower(c.path) = d.path_key " +
+            "  ORDER BY r.number DESC LIMIT 1" +
+            ") hb ON TRUE " +
             "ORDER BY d.path_key;";
 
         private readonly PostgresDatabase _database;
