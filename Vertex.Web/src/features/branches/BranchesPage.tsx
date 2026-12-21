@@ -90,7 +90,8 @@ export function BranchesPage() {
     const list = (
         <div className="branches-pane">
             <PaneHeader title="Branches" count={layout ? (filtering ? `${layout.shown} of ${layout.total}` : layout.total) : undefined}>
-                <button type="button" className="icon-button" title="Refresh" aria-label="Refresh" onClick={() => setReload(n => n + 1)} disabled={!project}>
+                <button type="button" className={graph.loading && project ? 'icon-button busy' : 'icon-button'} title={graph.loading && project ? 'Refreshing…' : 'Refresh'}
+                        aria-label="Refresh" aria-busy={graph.loading && !!project} onClick={() => setReload(n => n + 1)} disabled={!project}>
                     <Icon name="refresh" size={15}/>
                 </button>
                 <button type="button" className="button small primary" disabled={!project || !canCreate} title={canCreate ? 'Make a branch, like vx branch' : CREATE_BRANCH_DENIED}
