@@ -35,27 +35,32 @@ namespace Vertex.Server.Branches
 
         /// <summary>
         /// How far a branch and its upstream are apart: the upstream revision the branch took in last, the upstream's
-        /// head, the upstream revisions after it, and (with @Differences) how many files the upstream owns differ
-        /// between the two heads.
+        /// head, and the upstream revisions after it.
         /// </summary>
-        private static readonly string StatusSql =
-            "WITH RECURSIVE taken AS (" +
+        private const string StatusSql =
+            "WITH taken AS (" +
             "  SELECT MAX(x.upstream_revision) AS revision FROM revisions.merges x " +
             "  WHERE (x.source_branch_id = @Upstream AND x.target_branch_id = @BranchId) OR (x.source_branch_id = @BranchId AND x.target_branch_id = @Upstream)" +
-            "), scope AS (" + MergesRepository.ScopeSql + ") " +
+            ") " +
             "SELECT (SELECT revision FROM taken) AS Taken, " +
             "GREATEST(ub.base_revision, COALESCE((SELECT MAX(r.number) FROM revisions.revisions r WHERE r.branch_id = ub.id), 0)) AS Head, " +
-            "(SELECT COUNT(*) FROM revisions.revisions r WHERE r.branch_id = ub.id AND r.number > COALESCE((SELECT revision FROM taken), 0))::INT AS Behind, " +
-            "CASE WHEN @Differences THEN (SELECT COUNT(*) FROM (SELECT path_key, file_id FROM revisions.head WHERE branch_id = @BranchId) s " +
-            "  FULL JOIN (SELECT path_key, file_id FROM revisions.head WHERE branch_id = @Upstream) t ON t.path_key = s.path_key " +
-            "  WHERE s.file_id IS DISTINCT FROM t.file_id AND " + MergesRepository.InScope("COALESCE(s.path_key, t.path_key)") + ")::INT ELSE 0 END AS Differing " +
+            "(SELECT COUNT(*) FROM revisions.revisions r WHERE r.branch_id = ub.id AND r.number > COALESCE((SELECT revision FROM taken), 0))::INT AS Behind " +
             "FROM branches.branches ub WHERE ub.id = @Upstream;";
 
-        private readonly PostgresDatabase _database;
+        /// <summary>How many files the upstream owns (@Scope, see <see cref="MergesRepository.ReadScopeAsync"/>) differ between the two heads.</summary>
+        private static readonly string DifferingSql =
+            "WITH " + MergesRepository.ScopeCte + " " +
+            "SELECT COUNT(*)::INT FROM (SELECT path_key, file_id FROM revisions.head WHERE branch_id = @BranchId) s " +
+            "FULL JOIN (SELECT path_key, file_id FROM revisions.head WHERE branch_id = @Upstream) t ON t.path_key = s.path_key " +
+            "WHERE s.file_id IS DISTINCT FROM t.file_id AND " + MergesRepository.InScope("COALESCE(s.path_key, t.path_key)") + ";";
 
-        public UpstreamsRepository(PostgresDatabase database)
+        private readonly PostgresDatabase _database;
+        private readonly CacheContext _cache;
+
+        public UpstreamsRepository(PostgresDatabase database, CacheContext cache)
         {
             _database = database;
+            _cache = cache;
         }
 
         /// <summary>
@@ -72,12 +77,17 @@ namespace Vertex.Server.Branches
             for (int i = 0; i < links.Count; i++)
             {
                 VUpstream link = links[i];
-                StatusRow row = await connection.QuerySingleAsync<StatusRow>(new CommandDefinition(StatusSql, new
+                StatusRow row = await connection.QuerySingleAsync<StatusRow>(new CommandDefinition(StatusSql, new { BranchId = branchId, Upstream = link.UpstreamBranchId },
+                    cancellationToken: cancellationToken));
+                int differing = 0;
+                if (differences)
                 {
-                    BranchId = branchId, Upstream = link.UpstreamBranchId, Differences = differences, Paths = link.Paths ?? [], AutoScope = link.Paths is null,
-                    ScopeBranch = link.UpstreamBranchId
-                }, commandTimeout: 120, cancellationToken: cancellationToken));
-                links[i] = link with { TakenRevision = row.Taken, UpstreamHead = row.Head, Behind = row.Behind, Differing = row.Differing };
+                    string[] scope = await MergesRepository.ReadScopeAsync(connection, _cache, link.UpstreamBranchId, row.Head, link.Paths, cancellationToken);
+                    differing = await connection.ExecuteScalarAsync<int>(new CommandDefinition(DifferingSql,
+                        new { BranchId = branchId, Upstream = link.UpstreamBranchId, Scope = scope }, commandTimeout: 120, cancellationToken: cancellationToken));
+                }
+
+                links[i] = link with { TakenRevision = row.Taken, UpstreamHead = row.Head, Behind = row.Behind, Differing = differing };
             }
 
             return links;
@@ -213,7 +223,7 @@ namespace Vertex.Server.Branches
             }
         }
 
-        private sealed record StatusRow(long? Taken, long Head, int Behind, int Differing);
+        private sealed record StatusRow(long? Taken, long Head, int Behind);
 
         private sealed record BranchesRow(string Name, Guid UpstreamProject);
     }

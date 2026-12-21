@@ -92,19 +92,23 @@ namespace Vertex.Server.Branches
         /// <summary>Merge previews run at once, each on its own connection.</summary>
         private const int PreviewConcurrency = 4;
 
-        /// <summary>How long one merge preview may take before the graph shows its direction as unknown.</summary>
+        /// <summary>How long the graph waits for one merge preview before it shows that direction as unknown.</summary>
         private static readonly TimeSpan PreviewTimeout = TimeSpan.FromSeconds(15);
+
+        /// <summary>
+        /// How long a preview the graph stopped waiting for may go on in the background, so its answer is cached for the
+        /// next view instead of being thrown away and paid for again on every one.
+        /// </summary>
+        private static readonly TimeSpan PreviewLimit = TimeSpan.FromMinutes(5);
 
         private readonly PostgresDatabase _database;
         private readonly MergesRepository _merges;
-        private readonly CacheContext _cache;
         private readonly ILogger<BranchGraphRepository> _logger;
 
-        public BranchGraphRepository(PostgresDatabase database, MergesRepository merges, CacheContext cache, ILogger<BranchGraphRepository> logger)
+        public BranchGraphRepository(PostgresDatabase database, MergesRepository merges, ILogger<BranchGraphRepository> logger)
         {
             _database = database;
             _merges = merges;
-            _cache = cache;
             _logger = logger;
         }
 
@@ -249,32 +253,51 @@ namespace Vertex.Server.Branches
                 async (i, ct) =>
                 {
                     (Guid source, Guid target, Guid targetProject, Guid? sourceProject, _) = previews[i];
-                    using CancellationTokenSource timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
-                    timeout.CancelAfter(PreviewTimeout);
-                    try
-                    {
-                        states[i] = await _merges.PreviewAsync(targetProject, source, target, sourceProject, _cache, timeout.Token);
-                    }
-                    catch (Exception) when (ct.IsCancellationRequested)
-                    {
-                        // The request went away. Npgsql can report a cancelled read as an NpgsqlException ("Operation
-                        // canceled"), so say what happened instead of letting it surface as a server error.
-                        throw new OperationCanceledException(ct);
-                    }
-                    catch (Exception ex) when (timeout.IsCancellationRequested)
-                    {
-                        _logger.LogWarning(ex, "Previewing the merge from {Source} into {Target} took longer than {Timeout}", source, target, PreviewTimeout);
-                        states[i] = VMergeState.Unknown;
-                    }
-                    catch (Exception ex)
-                    {
-                        // One preview that fails leaves its arrow without a state; the rest of the graph still loads.
-                        _logger.LogError(ex, "Couldn't preview the merge from {Source} into {Target}", source, target);
-                        states[i] = VMergeState.Unknown;
-                    }
+                    states[i] = await PreviewAsync(source, target, targetProject, sourceProject, ct);
                 });
 
             for (int i = 0; i < previews.Count; i++) previews[i].Set(states[i]);
+        }
+
+        /// <summary>
+        /// One direction's merge state, waiting at most <see cref="PreviewTimeout"/>. A preview that takes longer isn't
+        /// cancelled: it goes on (up to <see cref="PreviewLimit"/>, whether or not the request is still there) and caches
+        /// its answer, so the next view has it.
+        /// </summary>
+        private async Task<VMergeState> PreviewAsync(Guid source, Guid target, Guid targetProject, Guid? sourceProject, CancellationToken cancellationToken)
+        {
+            CancellationTokenSource limit = new(PreviewLimit);
+            Task<VMergeState> preview = _merges.PreviewAsync(targetProject, source, target, sourceProject, limit.Token);
+            _ = preview.ContinueWith(task =>
+            {
+                bool tooLong = limit.IsCancellationRequested;
+                limit.Dispose();
+                if (task.IsFaulted && !tooLong)
+                    _logger.LogError(task.Exception, "Couldn't preview the merge from {Source} into {Target}", source, target);
+                else if (task.IsFaulted || task.IsCanceled)
+                    _logger.LogWarning("Previewing the merge from {Source} into {Target} took longer than {Limit}", source, target, PreviewLimit);
+            }, TaskScheduler.Default);
+
+            try
+            {
+                return await preview.WaitAsync(PreviewTimeout, cancellationToken);
+            }
+            catch (TimeoutException)
+            {
+                _logger.LogWarning("Previewing the merge from {Source} into {Target} took longer than {Timeout}; it goes on in the background", source, target,
+                    PreviewTimeout);
+                return VMergeState.Unknown;
+            }
+            catch (Exception) when (cancellationToken.IsCancellationRequested)
+            {
+                // The request went away; the preview goes on and caches its answer.
+                throw new OperationCanceledException(cancellationToken);
+            }
+            catch (Exception)
+            {
+                // Logged above. One preview that fails leaves its arrow without a state; the rest of the graph still loads.
+                return VMergeState.Unknown;
+            }
         }
 
         /// <remarks>A class with setters because Dapper can't pass a text[] column to a constructor.</remarks>
