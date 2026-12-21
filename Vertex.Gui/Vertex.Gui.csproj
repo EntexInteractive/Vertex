@@ -17,8 +17,11 @@
         <Version>$(VersionPrefix)$(AssemblyVersion)</Version>
         <Authors>$(Company)</Authors>
 
-        <!-- Write the local API's OpenAPI document on build. Vertex.Web generates its typed client from it. -->
-        <OpenApiGenerateDocuments>true</OpenApiGenerateDocuments>
+        <!-- Write the local API's OpenAPI document on build. Vertex.Web generates its typed client from it. Generating
+             it runs the built app, which fails when publishing for another CPU (win-arm64 on an x64 runner), so builds
+             for a runtime identifier skip it and use the committed host-api.json. -->
+        <OpenApiGenerateDocuments Condition="'$(RuntimeIdentifier)' == ''">true</OpenApiGenerateDocuments>
+        <OpenApiGenerateDocuments Condition="'$(RuntimeIdentifier)' != ''">false</OpenApiGenerateDocuments>
         <OpenApiDocumentsDirectory>$(MSBuildThisFileDirectory)../Vertex.Web/src/host</OpenApiDocumentsDirectory>
         <OpenApiGenerateDocumentsOptions>--file-name host-api</OpenApiGenerateDocumentsOptions>
     </PropertyGroup>

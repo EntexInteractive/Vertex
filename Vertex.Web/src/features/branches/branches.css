@@ -42,7 +42,7 @@
 }
 
 /* Two arrows between related branches, one each way: green ready to merge, red conflicts, grey nothing to merge;
-   dashed when the merge runs by itself (a merge target). The head is its own filled triangle, so the line never
+   solid when the merge runs by itself (a merge target), dashed when someone runs it by hand. The head is its own filled triangle, so the line never
    shows through its tip. */
 .graph-arrow {
   --arrow-color: var(--color-border-strong);
@@ -68,7 +68,7 @@
   stroke-width: 0.8;
   stroke-linejoin: round;
 }
-.graph-arrow.auto .graph-arrow-line {
+.graph-arrow:not(.auto) .graph-arrow-line {
   stroke-dasharray: 5 4;
 }
 .graph-arrow.lit .graph-arrow-line {
@@ -248,7 +248,7 @@ button.graph-node.project:hover {
 .legend-line.conflicts {
   border-top-color: var(--color-red);
 }
-.legend-line.auto {
+.legend-line.manual {
   border-top-style: dashed;
 }
 .legend-node {
