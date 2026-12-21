@@ -112,9 +112,42 @@ jobs:
           echo "Upgrading from $tag"
           bash .github/scripts/check-migrations.sh "$tag" dotnet run -c Release --no-build --no-launch-profile --project Vertex.Server -- migrate
 
+  # The version built into the latest images: the last release plus how many commits main is past it, e.g.
+  # 0.3.1+main.5 (assembly version 0.3.1.5), so a server running :latest says which release it's newest past instead
+  # of 0.0.0.0.
+  version:
+    name: Read version
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.describe.outputs.version }}
+      numeric: ${{ steps.describe.outputs.numeric }}
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0   # the release tags
+
+      - name: Describe from the last release tag
+        id: describe
+        run: |
+          tag=$(git describe --tags --abbrev=0 --match 'v[0-9]*' 2>/dev/null || true)
+          if [[ -z "$tag" ]]; then tag=v0.0.0; commits=$(git rev-list --count HEAD); else commits=$(git rev-list --count "$tag..HEAD"); fi
+          base="${tag#v}"
+          if ! [[ "$base" =~ ^([0-9]+)\.([0-9]+)\.([0-9]+) ]]; then
+            echo "::error::The last release tag '$tag' isn't v<major>.<minor>.<patch>[-suffix]."
+            exit 1
+          fi
+          version="$base+main.$commits"
+          numeric="${BASH_REMATCH[1]}.${BASH_REMATCH[2]}.${BASH_REMATCH[3]}.$commits"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "numeric=$numeric" >> "$GITHUB_OUTPUT"
+          echo "Building $version (assembly version $numeric) from ${GITHUB_SHA:0:7}"
+
   docker:
     name: Server image
-    needs: [ build, web, migrations ]
+    needs: [ build, web, migrations, version ]
     # Pull requests (including from forks) only build; images are published from pushes to this repository.
     if: github.event_name == 'push'
     permissions:
@@ -123,13 +156,15 @@ jobs:
     uses: ./.github/workflows/server-image.yml
     with:
       ref: ${{ github.sha }}
+      version: ${{ needs.version.outputs.version }}
+      assembly_version: ${{ needs.version.outputs.numeric }}
       tags: |
         type=raw,value=latest
     secrets: inherit
 
   mirror-docker:
     name: Mirror image
-    needs: [ build ]
+    needs: [ build, version ]
     if: github.event_name == 'push'
     permissions:
       contents: read
@@ -140,6 +175,8 @@ jobs:
       image: vertex-mirror
       dockerfile: ./Vertex.Mirror/Dockerfile
       title: Vertex Mirror
+      version: ${{ needs.version.outputs.version }}
+      assembly_version: ${{ needs.version.outputs.numeric }}
       tags: |
         type=raw,value=latest
     secrets: inherit

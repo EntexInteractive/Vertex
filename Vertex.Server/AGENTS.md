@@ -72,10 +72,17 @@ project-wide rules.
   `FOR UPDATE`, so no branch is created between the check and the delete. Its content is left to garbage collection
   (below), since chunks are shared across projects, and no event is appended since the project's events go with it.
 - Merges (`History/MergesRepository`, `Revisions.Merge`): between any two branches with a common ancestor (parent and
-  child either way, or siblings), on file ids only (content is never read or merged). The base is the source side of
-  the latest merge between the two in either direction (`revisions.merges`), or else their nearest common ancestor
-  branch at the older of the two copies (`AncestorSql`). Paths whose head ids differ between the
-  branches are compared with their id at the base: only the source changed it → take it; only the target → skip;
+  child either way, or siblings), on file ids only (content is never read or merged). The base (`BaseSql`) is the
+  newest state both hold: each branch's holdings are walked through its parent chain and every merge into it
+  (`revisions.merges`), also merges by way of other branches (main → release-1.0 → release-2.0 means release-2.0
+  holds main), and the branch with the newest revision both hold wins. Following only direct merges between the
+  pair gave false conflicts along merge chains. Paths whose head ids differ between the
+  branches are compared with their id at the base. Within a project only paths changed since the two shared their files
+  are looked at (`ChangedDiffSql`: the own changes along both parent chains below the common ancestor, plus the
+  ancestor's between the copy points), so the cost follows the changes, not the file count; with an upstream both file
+  lists are joined (`HeadsDiffSql`). Keep `scope` a `MATERIALIZED` CTE over the `@Scope` array (`ReadScopeAsync`, which caches the
+  upstream's top-level entries under its head): inlined into the per-row `InScope` test it re-read the upstream's
+  whole file list for every differing path. For each path: only the source changed it → take it; only the target → skip;
   both → conflict, which refuses the whole merge unless `resolve` picks a side. The plan is read without the counters
   lock; the write takes it, re-reads both heads and the latest merge in the same round trip, and replans if either
   moved. Locks on the target block the paths a merge would change. Every merge that settles anything is recorded,
