@@ -1,4 +1,4 @@
-﻿FROM mcr.microsoft.com/dotnet/aspnet:10.0 AS base
+FROM mcr.microsoft.com/dotnet/aspnet:10.0 AS base
 # curl runs the health check (below), and is there for probing the server from inside the container.
 RUN apt-get update && apt-get install -y --no-install-recommends curl && rm -rf /var/lib/apt/lists/*
 USER $APP_UID
@@ -7,7 +7,7 @@ EXPOSE 5000
 
 # The web UI (Vertex.Web) is built here rather than by the server's dotnet build, which has no Node.js in this image.
 # Its output is the same on every platform, so it runs on the build machine's own architecture.
-FROM --platform=$BUILDPLATFORM node:22-alpine AS web
+FROM --platform=$BUILDPLATFORM node:26-alpine AS web
 WORKDIR /src/Vertex.Web
 COPY ["Vertex.Web/package.json", "Vertex.Web/package-lock.json", "./"]
 RUN npm ci --include=dev
