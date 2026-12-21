@@ -42,11 +42,16 @@ export function AgentsPage() {
     const [pending, setPending] = useState<Pending>()
     const [busy, setBusy] = useState(false)
     const [testing, setTesting] = useState<string | null>()
+    const [pool, setPool] = useState('')
 
     const admin = canManageUsers(permissions)
     const agents = useHostQuery(signal => admin ? call(host.GET('/api/agents', {signal})) : Promise.resolve([] as Agent[]), [reload, admin])
     const shown = agents.data?.find(a => a.name === open)
     const connected = (agents.data ?? []).filter(a => a.online).length
+    const pools = poolsOf(agents.data ?? [])
+    // A pool that emptied (its last agent was removed) falls back to every agent.
+    const shownPool = pools.some(p => p.key === pool) ? pool : ''
+    const listed = (agents.data ?? []).filter(a => shownPool === '' || poolKey(a) === shownPool)
 
     // Follow the server's agent events (agent.connected, agent.busy, ...) and reload on each burst. 'resync' comes
     // whenever the stream (re)connects, which covers anything missed while it was down.
@@ -124,6 +129,13 @@ export function AgentsPage() {
     return (
         <div className="agents-page">
             <PaneHeader title="Agents" count={agents.data?.length}>
+                {pools.length > 0 && (
+                    <select className="grant-level agents-pool" value={shownPool} onChange={e => setPool(e.target.value)} aria-label="Pool"
+                            title="Agents by the system they run on: the OS and CPU type each one reports">
+                        <option value="">All pools ({connected} of {agents.data?.length ?? 0} online)</option>
+                        {pools.map(p => <option key={p.key} value={p.key}>{p.name} ({p.online} of {p.total} online)</option>)}
+                    </select>
+                )}
                 <button type="button" className="icon-button" title="Refresh" aria-label="Refresh" onClick={() => setReload(n => n + 1)}>
                     <Icon name="refresh" size={15}/>
                 </button>
@@ -159,8 +171,10 @@ export function AgentsPage() {
                     <EmptyState icon="server" title="No build agents yet">
                         Add one, then run the line it gives you on the build machine. It connects to this server and waits for jobs.
                     </EmptyState>
+                ) : listed.length === 0 ? (
+                    <EmptyState icon="server" title="No agents in this pool"/>
                 ) : (
-                    <VirtualList items={agents.data!} rowHeight={ROW_HEIGHT} label="Agents" render={item => (
+                    <VirtualList items={listed} rowHeight={ROW_HEIGHT} label="Agents" render={item => (
                         <AgentRow agent={item} busy={busy || testing !== undefined} onOpen={() => setOpen(item.name)} onLabels={() => setLabelsFor(item)}
                                   onTest={() => void sendTest(item.name)} onDisable={() => ask.disable(item)} onToken={() => ask.token(item)} onRemove={() => ask.remove(item)}/>
                     )}/>
@@ -218,9 +232,47 @@ function StatusBadge({agent}: {agent: Agent}) {
     )
 }
 
-/** Labels jobs can match: the admin's in full, the agent's own (OS, CPU) dimmed. */
+type Pool = {key: string; name: string; online: number; total: number}
+
+const OS_NAMES: Record<string, string> = {windows: 'Windows', linux: 'Linux', macos: 'macOS'}
+
+function osName(os: string): string {
+    return OS_NAMES[os] ?? os.charAt(0).toUpperCase() + os.slice(1)
+}
+
+/** The system an agent runs on, e.g. `windows/x64`; agents that never connected haven't said. */
+function poolKey(agent: Agent): string {
+    return agent.os ? `${agent.os}/${agent.arch ?? ''}` : 'none'
+}
+
+/** One pool per OS and CPU type among the agents, e.g. Windows x64 and Linux arm64, most agents first. */
+function poolsOf(agents: Agent[]): Pool[] {
+    const pools = new Map<string, Pool>()
+    for (const agent of agents) {
+        const key = poolKey(agent)
+        const name = agent.os ? `${osName(agent.os)} ${agent.arch ?? ''}`.trim() : 'Never connected'
+        const pool = pools.get(key) ?? {key, name, online: 0, total: 0}
+        pool.total++
+        if (agent.online) pool.online++
+        pools.set(key, pool)
+    }
+    return [...pools.values()].sort((a, b) => b.total - a.total || a.name.localeCompare(b.name))
+}
+
+/** The OS and CPU type as bubbles next to the machine's name. */
+function SystemChips({agent}: {agent: Agent}) {
+    if (!agent.os) return null
+    return (
+        <>
+            <span className="agent-chip os">{osName(agent.os)}</span>
+            {agent.arch && <span className="agent-chip">{agent.arch}</span>}
+        </>
+    )
+}
+
+/** Labels jobs can match: the admin's in full, the agent's own dimmed. OS and CPU type show as bubbles instead. */
 function Labels({agent}: {agent: Agent}) {
-    const own = agent.reportedLabels.filter(l => !agent.labels.includes(l))
+    const own = agent.reportedLabels.filter(l => !agent.labels.includes(l) && l !== agent.os && l !== agent.arch)
     if (agent.labels.length === 0 && own.length === 0) return <span className="muted">None</span>
     return (
         <span className="agent-labels">
@@ -255,8 +307,11 @@ function AgentRow({agent, busy, onOpen, onLabels, onTest, onDisable, onToken, on
         <div className={`users-row agents clickable ${agent.enabled ? '' : 'disabled'}`} role="row" onClick={onOpen} title={`Show ${agent.name}`}>
             <span className={`group-badge agent ${connected ? 'connected' : ''}`}><Icon name="server" size={14}/></span>
             <span className="users-name">
-                <b>{agent.name}</b>
-                <small>{agent.currentJob ? `Job #${agent.currentJob.number}: ${agent.currentJob.kind} in ${agent.currentJob.project}` : agent.host ? `${agent.host} · ${agent.os} ${agent.arch}` : 'Never connected'}</small>
+                <b>
+                    <span className="agent-host">{agent.host ?? agent.name}</span>
+                    <SystemChips agent={agent}/>
+                </b>
+                <small>{subtitle(agent)}</small>
             </span>
             <StatusBadge agent={agent}/>
             <Labels agent={agent}/>
@@ -277,6 +332,14 @@ function AgentRow({agent, busy, onOpen, onLabels, onTest, onDisable, onToken, on
             )}
         </div>
     )
+}
+
+/** Under the machine's name: the agent's own name when it differs, and the job it's on. */
+function subtitle(agent: Agent): string {
+    if (!agent.host) return 'Never connected'
+    const parts = [agent.host.toLowerCase() !== agent.name.toLowerCase() ? agent.name : null,
+        agent.currentJob ? `Job #${agent.currentJob.number}: ${agent.currentJob.kind} in ${agent.currentJob.project}` : null]
+    return parts.filter(Boolean).join(' · ')
 }
 
 /** Splits "ue5, gpu windows" into labels. */
@@ -415,7 +478,7 @@ function AgentDialog({agent, onClose, onLabels}: {agent: Agent; onClose: () => v
                 <dt>Job</dt>
                 <dd>{job ? `#${job.number} ${job.kind} in ${job.project}/${job.branch}, requested by ${job.requestedBy} (${job.status})` : <span className="muted">None</span>}</dd>
                 <dt>Machine</dt>
-                <dd>{agent.host ? `${agent.host} · ${agent.os} ${agent.arch}` : <span className="muted">Never connected</span>}</dd>
+                <dd>{agent.host ? <span className="agent-machine">{agent.host} <SystemChips agent={agent}/></span> : <span className="muted">Never connected</span>}</dd>
                 {agent.cores ? <><dt>Hardware</dt><dd>{plural(agent.cores, 'core')}{agent.memoryBytes ? `, ${formatBytes(agent.memoryBytes)} memory` : ''}</dd></> : null}
                 <dt>Version</dt>
                 <dd>{agent.version ?? <span className="muted">Unknown</span>}</dd>
