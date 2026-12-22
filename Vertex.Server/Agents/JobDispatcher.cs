@@ -36,7 +36,8 @@ namespace Vertex.Server.Agents
 
         public bool Enabled { get; private set; }
 
-        public IReadOnlyList<string> Labels { get; private set; } = [];
+        /// <summary>The pools jobs are matched against: the agent's and agent:&lt;name&gt;.</summary>
+        public IReadOnlyList<string> Pools { get; private set; } = [];
 
         public ChannelReader<AgentMessage> Outbox => _outbox.Reader;
 
@@ -46,17 +47,17 @@ namespace Vertex.Server.Agents
         /// <returns>True when something the agent should hear about changed.</returns>
         public bool Apply(AgentRow row)
         {
-            IReadOnlyList<string> labels = row.AllLabels;
-            bool changed = row.Enabled != Enabled || !labels.SequenceEqual(Labels);
+            IReadOnlyList<string> pools = row.MatchPools;
+            bool changed = row.Enabled != Enabled || !pools.SequenceEqual(Pools);
             Enabled = row.Enabled;
-            Labels = labels;
+            Pools = pools;
             return changed;
         }
 
         public Welcome CreateWelcome()
         {
             Welcome welcome = new() { Name = Name, Enabled = Enabled, ServerVersion = typeof(AgentStream).Assembly.GetName().Version?.ToString() ?? string.Empty };
-            welcome.Labels.AddRange(Labels);
+            welcome.Pools.AddRange(Pools);
             return welcome;
         }
 
@@ -229,7 +230,7 @@ namespace Vertex.Server.Agents
             Random.Shared.Shuffle(System.Runtime.InteropServices.CollectionsMarshal.AsSpan(idle));
             foreach (AgentStream stream in idle)
             {
-                AssignedJob? job = await _jobs.AssignNextAsync(stream.AgentId, stream.Name, stream.Labels, ct);
+                AssignedJob? job = await _jobs.AssignNextAsync(stream.AgentId, stream.Name, stream.Pools, ct);
                 if (job is null) continue;
 
                 _logger.LogInformation("Gave job #{Number} ({Kind}, {Project}/{Branch}) to agent {Agent}", job.Number, job.Kind, job.Project, job.Branch, stream.Name);

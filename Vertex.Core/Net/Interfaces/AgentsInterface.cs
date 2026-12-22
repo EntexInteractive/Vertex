@@ -18,7 +18,7 @@ namespace Vertex.Core.Net.Interfaces
         }
 
         /// <summary>
-        /// Adds an agent and makes the token it enrolls with; it names and labels itself when it first connects.
+        /// Adds an agent and makes the token it enrolls with; it names itself and joins its OS's and CPU type's pools when it first connects.
         /// </summary>
         public Task<ServerResult<AgentTokenResponse>> CreateAgentAsync(CancellationToken ct = default)
         {

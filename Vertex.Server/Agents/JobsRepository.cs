@@ -119,14 +119,14 @@ namespace Vertex.Server.Agents
         }
 
         /// <summary>
-        /// Gives the agent the oldest queued job it has every required label for, unless it's already working on one.
+        /// Gives the agent the oldest queued job whose every required pool it's in, unless it's already working on one.
         /// Safe across instances: the job row is claimed with <c>FOR UPDATE SKIP LOCKED</c>, so one agent gets it.
         /// </summary>
         /// <returns>The job, or null when there's nothing for this agent.</returns>
-        public async Task<AssignedJob?> AssignNextAsync(Guid agentId, string agentName, IReadOnlyList<string> labels, CancellationToken ct)
+        public async Task<AssignedJob?> AssignNextAsync(Guid agentId, string agentName, IReadOnlyList<string> pools, CancellationToken ct)
         {
             const string claim =
-                "WITH next AS (SELECT id FROM agents.jobs WHERE status = 'queued' AND requirements <@ @Labels " +
+                "WITH next AS (SELECT id FROM agents.jobs WHERE status = 'queued' AND requirements <@ @Pools " +
                 "AND NOT EXISTS (SELECT 1 FROM agents.jobs WHERE agent_id = @AgentId AND status IN ('assigned', 'running')) " +
                 "ORDER BY created_at LIMIT 1 FOR UPDATE SKIP LOCKED) " +
                 "UPDATE agents.jobs j SET status = 'assigned', agent_id = @AgentId, agent_name = @AgentName, assigned_at = @Now, message = NULL FROM next WHERE j.id = next.id " +
@@ -142,7 +142,7 @@ namespace Vertex.Server.Agents
                 await connection.OpenAsync(ct);
                 await using NpgsqlTransaction transaction = await connection.BeginTransactionAsync(ct);
                 row = await connection.QuerySingleOrDefaultAsync<ClaimRow>(new CommandDefinition(claim,
-                    new { AgentId = agentId, AgentName = agentName, Labels = labels.ToArray(), Now = now }, transaction, cancellationToken: ct));
+                    new { AgentId = agentId, AgentName = agentName, Pools = pools.ToArray(), Now = now }, transaction, cancellationToken: ct));
                 if (row is null) return null;
 
                 seq = await EventStore.AppendAsync(connection, transaction, row.ProjectId, new NewEvent(EventTypes.JobAssigned, row.BranchId, row.CreatedBy, null, agentName,

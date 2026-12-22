@@ -13,15 +13,13 @@ using Vertex.Server.Projects;
 namespace Vertex.Server.Agents
 {
     /// <summary>
-    /// Managing build agents: adding them (with the token they enroll with), labels, turning them off and on, new tokens,
+    /// Managing build agents: adding them (with the token they enroll with), pools, turning them off and on, new tokens,
     /// removing them and sending them a test job. Shared by <c>vx agent</c> (<see cref="AgentsController"/>) and the web
     /// UI's Agents section. Server admins only: agents are shared by every project.
     /// </summary>
     public sealed class AgentAdmin
     {
         public const string AdminOnly = "Only server admins can manage build agents.";
-        private const int MaximumLabels = 32;
-        private const int MaximumLabelLength = 64;
         private const int MaximumWaitSeconds = 60;
 
         private readonly AgentsRepository _agents;
@@ -59,7 +57,7 @@ namespace Vertex.Server.Agents
 
         /// <summary>
         /// Adds an agent and makes the token it enrolls with. Nothing else is asked: the agent names itself after its
-        /// machine and labels itself with its OS and CPU type when it first connects.
+        /// machine and joins its OS's and CPU type's pools when it first connects.
         /// </summary>
         /// <returns>201 with the token (shown only this once).</returns>
         public async Task<AdminResult<AgentTokenResponse>> CreateAsync(ClaimsPrincipal caller, CancellationToken ct)
@@ -73,7 +71,7 @@ namespace Vertex.Server.Agents
         }
 
         /// <summary>
-        /// Turns an agent off or on, or changes its labels.
+        /// Turns an agent off or on, or changes its pools.
         /// </summary>
         public async Task<AdminResult<VAgent>> UpdateAsync(ClaimsPrincipal caller, string name, UpdateAgentRequest request, CancellationToken ct)
         {
@@ -82,23 +80,23 @@ namespace Vertex.Server.Agents
             AgentRow? agent = await _agents.GetByNameAsync(name, ct);
             if (agent is null) return AdminResult<VAgent>.Fail(StatusCodes.Status404NotFound, NotFound(name));
 
-            IReadOnlyList<string>? labels = null;
-            if (request.Labels is not null || request.AddLabels is not null || request.RemoveLabels is not null)
+            IReadOnlyList<string>? pools = null;
+            if (request.Pools is not null || request.AddPools is not null || request.RemovePools is not null)
             {
-                IEnumerable<string> wanted = request.Labels ?? agent.Labels;
-                if (request.AddLabels is not null) wanted = wanted.Concat(request.AddLabels);
-                if (request.RemoveLabels is not null)
+                IEnumerable<string> wanted = request.Pools ?? agent.Pools;
+                if (request.AddPools is not null) wanted = wanted.Concat(request.AddPools);
+                if (request.RemovePools is not null)
                 {
-                    HashSet<string> remove = request.RemoveLabels.Select(l => l.Trim().ToLowerInvariant()).ToHashSet(StringComparer.Ordinal);
-                    wanted = wanted.Where(l => !remove.Contains(l.Trim().ToLowerInvariant()));
+                    HashSet<string> remove = SplitPools(request.RemovePools).ToHashSet(StringComparer.Ordinal);
+                    wanted = SplitPools(wanted).Where(p => !remove.Contains(p));
                 }
 
-                (IReadOnlyList<string> clean, string? labelError) = CleanLabels(wanted.ToList());
-                if (labelError is not null) return AdminResult<VAgent>.Fail(StatusCodes.Status400BadRequest, labelError);
-                labels = clean;
+                (IReadOnlyList<string> clean, string? poolError) = CleanPools(wanted.ToList());
+                if (poolError is not null) return AdminResult<VAgent>.Fail(StatusCodes.Status400BadRequest, poolError);
+                pools = clean;
             }
 
-            AgentRow? updated = await _agents.UpdateAsync(agent.Id, request.Enabled, labels, ct);
+            AgentRow? updated = await _agents.UpdateAsync(agent.Id, request.Enabled, pools, ct);
             if (updated is null) return AdminResult<VAgent>.Fail(StatusCodes.Status404NotFound, NotFound(name));
 
             IReadOnlyDictionary<Guid, VJob> current = await _jobs.GetCurrentAsync([updated.Id], ct);
@@ -164,7 +162,7 @@ namespace Vertex.Server.Agents
                 if (!target.Enabled) return AdminResult<VJob>.Fail(StatusCodes.Status409Conflict, $"Agent {target.Name} is disabled. Turn it on with 'vx agent enable {target.Name}'.");
                 if (!target.IsOnline(now))
                     return AdminResult<VJob>.Fail(StatusCodes.Status409Conflict, $"Agent {target.Name} isn't connected. Start VertexAgent on {target.Host ?? "its machine"}, then try again.");
-                requirements.Add(VAgent.NameLabel(target.Name));
+                requirements.Add(VAgent.NamePool(target.Name));
             }
             else if (!agents.Any(a => a.Enabled && a.IsOnline(now)))
             {
@@ -196,31 +194,37 @@ namespace Vertex.Server.Agents
         }
 
         /// <summary>
-        /// Labels as stored: trimmed, lowercase, unique, sorted. <c>agent:</c> is kept for the label every agent has.
+        /// "ue5, gpu" and "UE5" as pools: split at commas, trimmed, lowercase.
         /// </summary>
-        private static (IReadOnlyList<string> Labels, string? Error) CleanLabels(IReadOnlyList<string> labels)
+        private static IEnumerable<string> SplitPools(IEnumerable<string> pools)
         {
-            List<string> clean = labels.SelectMany(l => l.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
-                .Select(l => l.ToLowerInvariant()).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal).ToList();
+            return pools.SelectMany(p => p.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)).Select(p => p.ToLowerInvariant());
+        }
 
-            foreach (string label in clean)
+        /// <summary>
+        /// Pools as stored: trimmed, lowercase, unique, sorted. <c>agent:</c> is kept for the pool every agent is in by itself.
+        /// </summary>
+        private static (IReadOnlyList<string> Pools, string? Error) CleanPools(IReadOnlyList<string> pools)
+        {
+            List<string> clean = SplitPools(pools).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal).ToList();
+            foreach (string pool in clean)
             {
-                if (label.Length > MaximumLabelLength) return ([], $"Labels can be at most {MaximumLabelLength} characters: '{label}' is longer.");
-                if (!label.All(c => char.IsAsciiLetterOrDigit(c) || c is '.' or '-' or '_' or ':'))
-                    return ([], $"'{label}' can only contain letters, digits, '.', '-', '_' and ':'.");
-                if (label.StartsWith("agent:", StringComparison.Ordinal))
-                    return ([], $"'{label}': labels starting with 'agent:' are kept for the label each agent has by name.");
+                if (pool.Length > AgentsRepository.MaximumPoolLength) return ([], $"Pool names can be at most {AgentsRepository.MaximumPoolLength} characters: '{pool}' is longer.");
+                if (!AgentsRepository.IsPoolName(pool)) return ([], $"'{pool}' can only contain letters, digits, '.', '-', '_' and ':'.");
+                if (pool.StartsWith("agent:", StringComparison.Ordinal))
+                    return ([], $"'{pool}': pools starting with 'agent:' are kept for the pool each agent is in by itself, by name.");
             }
 
-            return clean.Count > MaximumLabels ? ([], $"An agent can have at most {MaximumLabels} labels.") : (clean, null);
+            return clean.Count > AgentsRepository.MaximumPools ? ([], $"An agent can be in at most {AgentsRepository.MaximumPools} pools.") : (clean, null);
         }
 
         private static VAgent ToAgent(AgentRow row, VJob? current, long now)
         {
             bool online = row.IsOnline(now);
             AgentStatus status = !row.Enabled ? AgentStatus.Disabled : !online ? AgentStatus.Offline : current is not null ? AgentStatus.Busy : AgentStatus.Online;
-            return new VAgent(row.Id, row.Name, status, online, row.Enabled, row.Labels, row.ReportedLabels, row.Host, row.Os, row.Arch, row.Version, row.Cores, row.MemoryBytes,
-                row.CreatedAt, row.ConnectedAt, row.LastSeenAt, current);
+            return new VAgent(row.Id, row.Name, status, online, row.Enabled, row.Pools, row.Host, row.Os, row.Arch, row.OsVersion, row.Cpu, row.Version, row.Cores,
+                row.MemoryBytes, row.Addresses, row.RemoteAddress, row.Root, row.DiskFreeBytes, row.DiskTotalBytes, row.DiskCheckedAt, row.CreatedAt, row.ConnectedAt,
+                row.LastSeenAt, current);
         }
 
         /// <summary>

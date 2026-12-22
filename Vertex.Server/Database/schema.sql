@@ -523,8 +523,8 @@ CREATE INDEX IF NOT EXISTS idx_merges_target_revision ON revisions.merges (targe
 
 -- Build agents (VertexAgent): machines that run jobs, shared by every project. Each logs in with its own token (vxa_...,
 -- only its SHA-256 is kept), never a user's. 'vx agent add' makes only the token: the agent is named new-xxxxxx until it
--- first connects (connected_at IS NULL), and then takes its machine's host name. labels are the admin's ('vx agent
--- label'); reported_labels (its OS and CPU type) and the machine columns are what the agent said when it last connected. stream_id is its open Listen stream (NULL when none):
+-- first connects (connected_at IS NULL), and then takes its machine's host name. Its pools and machine columns are added
+-- below. stream_id is its open Listen stream (NULL when none):
 -- a newer stream replaces it, and the instance holding the old one closes that. An agent is online while stream_id is
 -- set and last_seen_at is recent (instances write it once a minute for their agents, so a crashed instance's agents go
 -- stale instead of staying online). created_by has no foreign key: it's only shown.
@@ -551,12 +551,27 @@ CREATE TABLE IF NOT EXISTS agents.agents
     last_seen_at    BIGINT       NULL
 );
 
+-- Pools replaced labels: one list jobs are matched against, which an agent starts with its OS and CPU type (set the first
+-- time it reports its OS) and admins change with 'vx agent pool'. labels and reported_labels were copied into it once and
+-- are no longer used; drop them in the next release. The machine columns below are what the agent reported when it last
+-- connected (remote_address is where the server saw it connect from); disk_* also comes with every finished job.
+ALTER TABLE agents.agents ADD COLUMN IF NOT EXISTS pools TEXT[] NULL;
+ALTER TABLE agents.agents ADD COLUMN IF NOT EXISTS os_version VARCHAR(128) NULL;
+ALTER TABLE agents.agents ADD COLUMN IF NOT EXISTS cpu VARCHAR(128) NULL;
+ALTER TABLE agents.agents ADD COLUMN IF NOT EXISTS addresses TEXT[] NULL;
+ALTER TABLE agents.agents ADD COLUMN IF NOT EXISTS remote_address VARCHAR(64) NULL;
+ALTER TABLE agents.agents ADD COLUMN IF NOT EXISTS root VARCHAR(512) NULL;
+ALTER TABLE agents.agents ADD COLUMN IF NOT EXISTS disk_free_bytes BIGINT NULL;
+ALTER TABLE agents.agents ADD COLUMN IF NOT EXISTS disk_total_bytes BIGINT NULL;
+ALTER TABLE agents.agents ADD COLUMN IF NOT EXISTS disk_checked_at BIGINT NULL;
+UPDATE agents.agents SET pools = ARRAY(SELECT DISTINCT p FROM unnest(labels || reported_labels) AS p ORDER BY p) WHERE pools IS NULL;
+
 CREATE UNIQUE INDEX IF NOT EXISTS uq_agents_name ON agents.agents (lower(name));
 CREATE UNIQUE INDEX IF NOT EXISTS uq_agents_token_hash ON agents.agents (token_hash);
 
 -- Jobs for agents. Each belongs to a project and branch (its events go in that project's journal: job.created,
 -- job.assigned, job.requeued, job.completed) and goes queued -> assigned -> running -> succeeded | failed, or back to
--- queued when its agent goes away first. requirements are labels the agent must all have. kind is 'test' until build
+-- queued when its agent goes away first. requirements are pools the agent must be in, all of them. kind is 'test' until build
 -- definitions exist. agent_name keeps who ran it after the agent is removed. created_by is who asked for it; agents'
 -- events are recorded under that user, with the agent's name as the host.
 CREATE TABLE IF NOT EXISTS agents.jobs

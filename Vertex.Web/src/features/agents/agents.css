@@ -7,7 +7,7 @@
 }
 .users-columns.agents,
 .users-row.agents {
-  grid-template-columns: 28px minmax(0, 1fr) 100px minmax(0, 1fr) 80px 110px 30px;
+  grid-template-columns: 28px minmax(0, 1fr) 100px minmax(0, 1fr) 120px 80px 110px 30px;
 }
 .group-badge.agent {
   color: var(--color-text-muted);
@@ -45,13 +45,13 @@
   color: var(--color-text-muted);
 }
 
-.agent-labels {
+.agent-pools {
   display: flex;
   gap: 4px;
   min-width: 0;
   overflow: hidden;
 }
-.agent-label {
+.agent-pool {
   padding: 1px 7px;
   border-radius: 999px;
   color: var(--color-accent-text-bright);
@@ -59,9 +59,37 @@
   font-size: var(--text-xs);
   white-space: nowrap;
 }
-.agent-label.reported {
+
+/* Free disk: a bar of what's used, then what's free. Orange when it's running out. */
+.agent-disk {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
   color: var(--color-text-soft);
+  white-space: nowrap;
+}
+.agent-disk-bar {
+  flex: 0 0 auto;
+  width: 36px;
+  height: 6px;
+  overflow: hidden;
+  border-radius: 3px;
   background: var(--color-bg-raised);
+}
+.agent-disk.wide .agent-disk-bar {
+  width: 96px;
+}
+.agent-disk-bar i {
+  display: block;
+  height: 100%;
+  background: var(--color-blue);
+}
+.agent-disk.low {
+  color: var(--color-orange-text);
+}
+.agent-disk.low .agent-disk-bar i {
+  background: var(--color-orange);
 }
 
 /* The details dialog: label, value. */
@@ -78,6 +106,20 @@
 .agent-facts dd {
   min-width: 0;
   margin: 0;
+}
+.agent-fact-note {
+  display: block;
+  margin-top: 2px;
+  font-size: var(--text-xs);
+}
+.agent-addresses {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 10px;
+}
+.agent-path {
+  overflow-wrap: anywhere;
 }
 
 /* The pool picker in the header, and the machine's OS and CPU type as bubbles next to its name. */

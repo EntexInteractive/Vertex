@@ -4103,7 +4103,7 @@
       "UpdateAgentDto": {
         "required": [
           "enabled",
-          "labels"
+          "pools"
         ],
         "type": "object",
         "properties": {
@@ -4113,7 +4113,7 @@
               "boolean"
             ]
           },
-          "labels": {
+          "pools": {
             "type": [
               "null",
               "array"
@@ -4123,7 +4123,7 @@
             }
           }
         },
-        "description": "Changes to a build agent. Null leaves a value as it is; Labels replaces the admin's labels."
+        "description": "Changes to a build agent. Null leaves a value as it is; Pools replaces its pools."
       },
       "UpdateUserDto": {
         "required": [
@@ -4266,14 +4266,21 @@
           "status",
           "online",
           "enabled",
-          "labels",
-          "reportedLabels",
+          "pools",
           "host",
           "os",
           "arch",
+          "osVersion",
+          "cpu",
           "version",
           "cores",
           "memoryBytes",
+          "addresses",
+          "remoteAddress",
+          "root",
+          "diskFreeBytes",
+          "diskTotalBytes",
+          "diskCheckedAt",
           "createdAt",
           "connectedAt",
           "lastSeenAt",
@@ -4298,19 +4305,12 @@
           "enabled": {
             "type": "boolean"
           },
-          "labels": {
+          "pools": {
             "type": "array",
             "items": {
               "type": "string"
             },
-            "description": "The labels an admin gave it (`vx agent label`)."
-          },
-          "reportedLabels": {
-            "type": "array",
-            "items": {
-              "type": "string"
-            },
-            "description": "The labels the agent gave itself when it last connected (os, arch)."
+            "description": "The pools it's in, which jobs ask for. It starts in its OS's and CPU type's; admins change them with `vx agent pool`."
           },
           "host": {
             "type": [
@@ -4331,6 +4331,20 @@
               "string"
             ]
           },
+          "osVersion": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "The OS for people, e.g. \"Windows 11 Pro (10.0.26200)\"."
+          },
+          "cpu": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "The CPU's model name."
+          },
           "version": {
             "type": [
               "null",
@@ -4345,6 +4359,49 @@
             "format": "int32"
           },
           "memoryBytes": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int64"
+          },
+          "addresses": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The machine's own IP addresses."
+          },
+          "remoteAddress": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "The address the server saw it connect from (a router's or proxy's when it's behind one)."
+          },
+          "root": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "The agent's folder on the machine, where its work goes."
+          },
+          "diskFreeBytes": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "description": "Free space on the drive that holds Root, as of DiskCheckedAt.",
+            "format": "int64"
+          },
+          "diskTotalBytes": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int64"
+          },
+          "diskCheckedAt": {
             "type": [
               "null",
               "integer"
@@ -4381,7 +4438,7 @@
               }
             ]
           },
-          "allLabels": {
+          "matchPools": {
             "type": [
               "null",
               "array"
@@ -4389,10 +4446,10 @@
             "items": {
               "type": "string"
             },
-            "description": "Every label jobs are matched against: the agent's own, the admin's and agent:&lt;name&gt;."
+            "description": "Every pool jobs are matched against: its own and agent:&lt;name&gt;."
           }
         },
-        "description": "A build agent (VertexAgent), as listed by GET /api/v1/agents. Times are Unix milliseconds."
+        "description": "A build agent (VertexAgent), as listed by GET /api/v1/agents. Times are Unix milliseconds. The machine's details\r\nare what it reported when it last connected, or null if it never did (or is older than the field)."
       },
       "VersionDto": {
         "required": [

@@ -39,7 +39,7 @@ project-wide rules.
   (heartbeat 30 s, ends after 30 min); `UpdateJob` is unary. Jobs (`agents.jobs`, `JobsRepository`) belong to a
   project and branch, and every change appends `job.created`/`assigned`/`requeued`/`completed` in the same
   transaction. `JobDispatcher` (one per instance) holds the streams connected to it, wakes on any project event or
-  its 30 s tick, and claims the oldest job each idle agent's labels cover in one `FOR UPDATE SKIP LOCKED` statement,
+  its 30 s tick, and claims the oldest job each idle agent's pools cover in one `FOR UPDATE SKIP LOCKED` statement,
   so instances never hand out a job twice. Presence (`last_seen_at`) is one batched write per instance per minute;
   jobs of an agent that reconnects without them, or goes 2.5 minutes unseen, are requeued and the agent is marked
   disconnected. Every agent change is a server event (`agent.added`/`updated`/`removed`/`connected`/`disconnected`/

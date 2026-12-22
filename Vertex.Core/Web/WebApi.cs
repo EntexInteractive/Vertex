@@ -215,8 +215,8 @@ namespace Vertex.Core.Web
     /// <summary>A new token's secret, shown only this once.</summary>
     public sealed record NewServiceTokenDto(string Token, Guid TokenId, string Service);
 
-    /// <summary>Changes to a build agent. Null leaves a value as it is; <paramref name="Labels"/> replaces the admin's labels.</summary>
-    public sealed record UpdateAgentDto(bool? Enabled, IReadOnlyList<string>? Labels);
+    /// <summary>Changes to a build agent. Null leaves a value as it is; <paramref name="Pools"/> replaces its pools.</summary>
+    public sealed record UpdateAgentDto(bool? Enabled, IReadOnlyList<string>? Pools);
 
     /// <summary>An agent's new token, shown only this once. The page builds the <c>VertexAgent --server … --token …</c> line from it.</summary>
     public sealed record AgentTokenDto(string Token, VAgent Agent);

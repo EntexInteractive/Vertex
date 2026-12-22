@@ -22,23 +22,30 @@ namespace Vertex.Server.Agents
         public Guid Id { get; set; }
         public string Name { get; set; } = string.Empty;
         public byte[] TokenHash { get; set; } = [];
-        public string[] Labels { get; set; } = [];
+        public string[] Pools { get; set; } = [];
         public bool Enabled { get; set; }
         public long CreatedAt { get; set; }
-        public string[] ReportedLabels { get; set; } = [];
         public string? Host { get; set; }
         public string? Os { get; set; }
         public string? Arch { get; set; }
+        public string? OsVersion { get; set; }
+        public string? Cpu { get; set; }
         public string? Version { get; set; }
         public int? Cores { get; set; }
         public long? MemoryBytes { get; set; }
+        public string[] Addresses { get; set; } = [];
+        public string? RemoteAddress { get; set; }
+        public string? Root { get; set; }
+        public long? DiskFreeBytes { get; set; }
+        public long? DiskTotalBytes { get; set; }
+        public long? DiskCheckedAt { get; set; }
         public Guid? StreamId { get; set; }
         public long? ConnectedAt { get; set; }
         public long? DisconnectedAt { get; set; }
         public long? LastSeenAt { get; set; }
 
-        /// <summary>Every label jobs are matched against.</summary>
-        public IReadOnlyList<string> AllLabels => VAgent.EffectiveLabels(Name, Labels, ReportedLabels);
+        /// <summary>Every pool jobs are matched against.</summary>
+        public IReadOnlyList<string> MatchPools => VAgent.EffectivePools(Name, Pools);
 
         /// <summary>
         /// Connected right now: a stream is open, and its instance has vouched for it recently.
@@ -69,7 +76,18 @@ namespace Vertex.Server.Agents
 
         private const int MaximumNameLength = 64;
 
-        private const string Columns = "id, name, token_hash, labels, enabled, created_at, reported_labels, host, os, arch, version, cores, memory_bytes, " +
+        /// <summary>The most pools an agent can be in.</summary>
+        public const int MaximumPools = 32;
+
+        /// <summary>The longest a pool's name can be.</summary>
+        public const int MaximumPoolLength = 64;
+
+        private const int MaximumAddresses = 8;
+
+        // pools and addresses are NULL only in rows from before they existed (and pools only until the schema copies the
+        // old labels into it).
+        private const string Columns = "id, name, token_hash, COALESCE(pools, '{}') AS pools, enabled, created_at, host, os, arch, os_version, cpu, version, cores, " +
+                                       "memory_bytes, COALESCE(addresses, '{}') AS addresses, remote_address, root, disk_free_bytes, disk_total_bytes, disk_checked_at, " +
                                        "stream_id, connected_at, disconnected_at, last_seen_at";
 
         private readonly PostgresDatabase _database;
@@ -116,13 +134,13 @@ namespace Vertex.Server.Agents
 
         /// <summary>
         /// Adds an agent with a new token. It's named new-xxxxxx until it first connects and takes its machine's name
-        /// (<see cref="ClaimHostNameAsync"/>); its OS and CPU type come from the agent too.
+        /// (<see cref="ClaimHostNameAsync"/>); it joins its OS's and CPU type's pools then too (<see cref="ConnectAsync"/>).
         /// </summary>
         /// <returns>The token (only available now) and the row.</returns>
         public async Task<(string Token, AgentRow Agent)> CreateAsync(Guid createdBy, CancellationToken ct)
         {
-            const string sql = "INSERT INTO agents.agents (id, name, token_hash, enabled, created_by, created_at) " +
-                               "VALUES (@Id, @Name, @Hash, TRUE, @CreatedBy, @Now) ON CONFLICT DO NOTHING RETURNING " + Columns + ";";
+            const string sql = "INSERT INTO agents.agents (id, name, token_hash, pools, enabled, created_by, created_at) " +
+                               "VALUES (@Id, @Name, @Hash, '{}', TRUE, @CreatedBy, @Now) ON CONFLICT DO NOTHING RETURNING " + Columns + ";";
 
             await using NpgsqlConnection connection = _database.CreateConnection();
             while (true)
@@ -197,11 +215,11 @@ namespace Vertex.Server.Agents
         /// <summary>
         /// Changes what an admin controls. Null leaves a value as it is.
         /// </summary>
-        public async Task<AgentRow?> UpdateAsync(Guid id, bool? enabled, IReadOnlyList<string>? labels, CancellationToken ct)
+        public async Task<AgentRow?> UpdateAsync(Guid id, bool? enabled, IReadOnlyList<string>? pools, CancellationToken ct)
         {
-            const string sql = "UPDATE agents.agents SET enabled = COALESCE(@Enabled, enabled), labels = COALESCE(@Labels, labels) WHERE id = @Id RETURNING " + Columns + ";";
+            const string sql = "UPDATE agents.agents SET enabled = COALESCE(@Enabled, enabled), pools = COALESCE(@Pools, pools, '{}') WHERE id = @Id RETURNING " + Columns + ";";
             await using NpgsqlConnection connection = _database.CreateConnection();
-            return await connection.QuerySingleOrDefaultAsync<AgentRow>(new CommandDefinition(sql, new { Id = id, Enabled = enabled, Labels = labels?.ToArray() }, cancellationToken: ct));
+            return await connection.QuerySingleOrDefaultAsync<AgentRow>(new CommandDefinition(sql, new { Id = id, Enabled = enabled, Pools = pools?.ToArray() }, cancellationToken: ct));
         }
 
         /// <summary>
@@ -234,27 +252,65 @@ namespace Vertex.Server.Agents
 
         /// <summary>
         /// Records a new stream: what the agent reported, and that this stream is now the agent's (replacing any other).
+        /// The first time the agent says what OS it runs, it also joins the pools it reports (its OS and CPU type); after
+        /// that its pools are the admins' to change.
         /// </summary>
+        /// <param name="remoteAddress">Where the server saw the stream come from.</param>
         /// <returns>The agent's row after the change, or null when it was removed meanwhile.</returns>
-        public async Task<AgentRow?> ConnectAsync(Guid id, Guid streamId, ListenRequest report, CancellationToken ct)
+        public async Task<AgentRow?> ConnectAsync(Guid id, Guid streamId, ListenRequest report, string? remoteAddress, CancellationToken ct)
         {
-            const string sql = "UPDATE agents.agents SET stream_id = @StreamId, connected_at = @Now, last_seen_at = @Now, reported_labels = @Labels, host = @Host, os = @Os, " +
-                               "arch = @Arch, version = @Version, cores = @Cores, memory_bytes = @Memory WHERE id = @Id RETURNING " + Columns + ";";
+            // In SET, the columns are the row's values before the update: os IS NULL means it never reported one.
+            const string sql = "UPDATE agents.agents SET stream_id = @StreamId, connected_at = @Now, last_seen_at = @Now, host = @Host, os = @Os, arch = @Arch, " +
+                               "os_version = @OsVersion, cpu = @Cpu, version = @Version, cores = @Cores, memory_bytes = @Memory, addresses = @Addresses, " +
+                               "remote_address = @RemoteAddress, root = @Root, " +
+                               "disk_free_bytes = COALESCE(@DiskFree, disk_free_bytes), disk_total_bytes = COALESCE(@DiskTotal, disk_total_bytes), " +
+                               "disk_checked_at = CASE WHEN @DiskFree IS NULL THEN disk_checked_at ELSE @Now END, " +
+                               "pools = CASE WHEN os IS NULL AND @Os IS NOT NULL THEN ARRAY(SELECT DISTINCT p FROM unnest(COALESCE(pools, '{}') || @Pools) AS p ORDER BY p) " +
+                               "ELSE COALESCE(pools, '{}') END " +
+                               "WHERE id = @Id RETURNING " + Columns + ";";
 
+            bool hasDisk = report.Disk is { TotalBytes: > 0 };
             await using NpgsqlConnection connection = _database.CreateConnection();
             return await connection.QuerySingleOrDefaultAsync<AgentRow>(new CommandDefinition(sql, new
             {
                 Id = id,
                 StreamId = streamId,
                 Now = Now(),
-                Labels = report.Labels.Select(l => Clip(l.Trim().ToLowerInvariant(), 64)).Where(l => l.Length > 0).Distinct().Take(32).ToArray(),
+                Pools = report.Pools.Select(p => Clip(p.Trim().ToLowerInvariant(), MaximumPoolLength)).Where(IsPoolName).Distinct().Take(MaximumPools).ToArray(),
                 Host = Text(report.Host, 255),
                 Os = Text(report.Os, 32),
                 Arch = Text(report.Arch, 32),
+                OsVersion = Text(report.OsVersion, 128),
+                Cpu = Text(report.Cpu, 128),
                 Version = Text(report.Version, 64),
                 Cores = report.Cores > 0 ? report.Cores : (int?)null,
-                Memory = report.MemoryBytes > 0 ? report.MemoryBytes : (long?)null
+                Memory = report.MemoryBytes > 0 ? report.MemoryBytes : (long?)null,
+                Addresses = report.Addresses.Select(a => Text(a, 64)).OfType<string>().Distinct().Take(MaximumAddresses).ToArray(),
+                RemoteAddress = remoteAddress is null ? null : Text(remoteAddress, 64),
+                Root = Text(report.Root, 512),
+                DiskFree = hasDisk ? Math.Max(0, report.Disk!.FreeBytes) : (long?)null,
+                DiskTotal = hasDisk ? report.Disk!.TotalBytes : (long?)null
             }, cancellationToken: ct));
+        }
+
+        /// <summary>
+        /// Records the space left on an agent's drive, which it reports with each finished job.
+        /// </summary>
+        /// <returns>The agent's row after the change, or null when it was removed.</returns>
+        public async Task<AgentRow?> ReportDiskAsync(Guid id, DiskSpace disk, CancellationToken ct)
+        {
+            const string sql = "UPDATE agents.agents SET disk_free_bytes = @Free, disk_total_bytes = @Total, disk_checked_at = @Now WHERE id = @Id RETURNING " + Columns + ";";
+            await using NpgsqlConnection connection = _database.CreateConnection();
+            return await connection.QuerySingleOrDefaultAsync<AgentRow>(new CommandDefinition(sql,
+                new { Id = id, Free = Math.Max(0, disk.FreeBytes), Total = disk.TotalBytes, Now = Now() }, cancellationToken: ct));
+        }
+
+        /// <summary>
+        /// Whether a pool's name is one jobs can ask for: lowercase letters, digits, '.', '-', '_' and ':'.
+        /// </summary>
+        public static bool IsPoolName(string pool)
+        {
+            return pool.Length is > 0 and <= MaximumPoolLength && pool.All(c => char.IsAsciiDigit(c) || c is >= 'a' and <= 'z' or '.' or '-' or '_' or ':');
         }
 
         /// <summary>
@@ -281,7 +337,7 @@ namespace Vertex.Server.Agents
 
         /// <summary>
         /// Vouches for this instance's streams in one statement, and reads those agents back so the instance sees what
-        /// admins changed (labels, enabled), and which agents were removed or taken over by another stream.
+        /// admins changed (pools, enabled), and which agents were removed or taken over by another stream.
         /// </summary>
         public async Task<IReadOnlyList<AgentRow>> TouchAsync(IReadOnlyCollection<(Guid AgentId, Guid StreamId)> streams, CancellationToken ct)
         {

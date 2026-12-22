@@ -20,14 +20,14 @@ namespace Vertex.Cli.Agents
         public string Name { get; set; } = string.Empty;
     }
 
-    public sealed class AgentLabelSettings : AgentNameSettings
+    public sealed class AgentPoolSettings : AgentNameSettings
     {
-        [CommandArgument(1, "[labels]")]
-        [Description("The labels to add (or with --remove, to take away). Without any, lists the agent's labels.")]
-        public string[] Labels { get; set; } = [];
+        [CommandArgument(1, "[pools]")]
+        [Description("The pools to add the agent to (or with --remove, to take it out of). Without any, lists the agent's pools.")]
+        public string[] Pools { get; set; } = [];
 
         [CommandOption("--remove|-r")]
-        [Description("Take the labels away instead of adding them.")]
+        [Description("Take the agent out of the pools instead of adding it.")]
         public bool Remove { get; set; }
     }
 
@@ -44,7 +44,7 @@ namespace Vertex.Cli.Agents
 
     /// <summary>
     /// <c>vx agent add</c>: makes a token for a new build agent and prints the line that starts it on its machine. The
-    /// agent names itself after the machine and labels itself with its OS and CPU type when it connects.
+    /// agent names itself after the machine and joins its OS's and CPU type's pools when it connects.
     /// </summary>
     public sealed class AddAgentCommand : AsyncCommand<NetworkSettings>
     {
@@ -76,7 +76,7 @@ namespace Vertex.Cli.Agents
                 return 0;
             }
 
-            Table table = new Table().Border(TableBorder.Simple).AddColumns("Agent", "Status", "Machine", "Labels", "Version", "Last seen", "Job");
+            Table table = new Table().Border(TableBorder.Simple).AddColumns("Agent", "Status", "Machine", "Pools", "Free disk", "Version", "Last seen", "Job");
             foreach (VAgent agent in result.Data)
             {
                 string machine = agent.Host is null ? "[grey]waiting for its machine to connect[/]" : Markup.Escape($"{agent.Host} ({agent.Os} {agent.Arch})");
@@ -84,8 +84,8 @@ namespace Vertex.Cli.Agents
                     : agent.LastSeenAt is long last ? FetchCommand.Ago(DateTimeOffset.UtcNow - DateTimeOffset.FromUnixTimeMilliseconds(last)) : "[grey]never[/]";
                 string job = agent.CurrentJob is { } current ? Markup.Escape($"#{current.Number} {current.Kind} ({current.Project})") : "";
                 string status = AgentFormat.Status(agent.Status) + (agent.Status == AgentStatus.Disabled && agent.Online ? " [grey](connected)[/]" : "");
-                table.AddRow(Markup.Escape(agent.Name), status, machine, Markup.Escape(string.Join(", ", agent.AllLabels.Where(l => !l.StartsWith("agent:")))),
-                    Markup.Escape(agent.Version ?? ""), seen, job);
+                table.AddRow(Markup.Escape(agent.Name), status, machine, Markup.Escape(string.Join(", ", agent.Pools)), AgentFormat.Disk(agent), Markup.Escape(agent.Version ?? ""),
+                    seen, job);
             }
 
             AnsiConsole.Write(table);
@@ -96,15 +96,15 @@ namespace Vertex.Cli.Agents
     }
 
     /// <summary>
-    /// <c>vx agent label &lt;name&gt; [labels] [--remove]</c>: adds or takes away labels jobs can ask for.
+    /// <c>vx agent pool &lt;name&gt; [pools] [--remove]</c>: adds an agent to pools jobs can ask for, or takes it out.
     /// </summary>
-    public sealed class AgentLabelCommand : AsyncCommand<AgentLabelSettings>
+    public sealed class AgentPoolCommand : AsyncCommand<AgentPoolSettings>
     {
-        public override async Task<int> ExecuteAsync(CommandContext context, AgentLabelSettings settings, CancellationToken cancellationToken)
+        public override async Task<int> ExecuteAsync(CommandContext context, AgentPoolSettings settings, CancellationToken cancellationToken)
         {
             using AgentsInterface agents = new(settings.ServerAddress, settings.Token);
             VAgent? agent;
-            if (settings.Labels.Length == 0)
+            if (settings.Pools.Length == 0)
             {
                 ServerResult<IReadOnlyList<VAgent>> list = await agents.ListAgentsAsync(cancellationToken);
                 if (!list.IsSuccessStatusCode) return ServerErrors.Print("Could not list build agents", list);
@@ -117,14 +117,15 @@ namespace Vertex.Cli.Agents
             }
             else
             {
-                UpdateAgentRequest request = settings.Remove ? new UpdateAgentRequest(RemoveLabels: settings.Labels) : new UpdateAgentRequest(AddLabels: settings.Labels);
+                UpdateAgentRequest request = settings.Remove ? new UpdateAgentRequest(RemovePools: settings.Pools) : new UpdateAgentRequest(AddPools: settings.Pools);
                 ServerResult<VAgent> result = await agents.UpdateAgentAsync(settings.Name, request, cancellationToken);
-                if (!result.IsSuccessStatusCode) return ServerErrors.Print("Could not change the labels", result);
+                if (!result.IsSuccessStatusCode) return ServerErrors.Print("Could not change the agent's pools", result);
                 agent = result.Data!;
             }
 
-            AnsiConsole.MarkupLine($"[purple]{Markup.Escape(agent.Name)}[/] labels: {(agent.Labels.Count == 0 ? "[grey]none[/]" : Markup.Escape(string.Join(", ", agent.Labels)))}");
-            if (agent.ReportedLabels.Count > 0) AnsiConsole.MarkupLine($"[grey]From the agent itself: {Markup.Escape(string.Join(", ", agent.ReportedLabels))}[/]");
+            AnsiConsole.MarkupLine($"[purple]{Markup.Escape(agent.Name)}[/] pools: {(agent.Pools.Count == 0 ? "[grey]none[/]" : Markup.Escape(string.Join(", ", agent.Pools)))}");
+            if (agent.Pools.Count == 0 && agent.Host is null)
+                AnsiConsole.MarkupLine("[grey]It joins its OS's and CPU type's pools when it first connects.[/]");
             return 0;
         }
     }
@@ -237,6 +238,16 @@ namespace Vertex.Cli.Agents
             };
         }
 
+        /// <summary>
+        /// Free space on the drive holding the agent's folder, in red when it's running out (under 10% or 20 GB).
+        /// </summary>
+        public static string Disk(VAgent agent)
+        {
+            if (agent.DiskFreeBytes is not long free || agent.DiskTotalBytes is not long total || total <= 0) return "";
+            string text = Markup.Escape(TransferDisplay.Bytes(free));
+            return free < total / 10 || free < 20L * 1024 * 1024 * 1024 ? $"[red]{text}[/]" : text;
+        }
+
         public static void PrintEnrollment(AgentTokenResponse response, string server)
         {
             bool enrolled = response.Agent.Host is not null;
@@ -247,7 +258,7 @@ namespace Vertex.Cli.Agents
             AnsiConsole.MarkupLine(enrolled
                 ? $"[grey]The token is shown only this once and doesn't expire. Replace it with 'vx agent token {Markup.Escape(response.Agent.Name)}'. "
                   + "If the agent reaches the server by another address, use that address instead.[/]"
-                : "[grey]The agent names itself after the machine and labels itself with its OS and CPU type; add more labels later with 'vx agent label'. "
+                : "[grey]The agent names itself after the machine and joins its OS's and CPU type's pools (e.g. windows, x64); add it to more with 'vx agent pool'. "
                   + "The token is shown only this once and doesn't expire. If the agent reaches the server by another address, use that address instead.[/]");
         }
 
