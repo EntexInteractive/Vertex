@@ -604,3 +604,64 @@ CREATE TABLE IF NOT EXISTS agents.jobs
 CREATE INDEX IF NOT EXISTS idx_jobs_queued ON agents.jobs (created_at) WHERE status = 'queued';
 CREATE INDEX IF NOT EXISTS idx_jobs_agent_active ON agents.jobs (agent_id) WHERE status IN ('assigned', 'running');
 CREATE INDEX IF NOT EXISTS idx_jobs_project ON agents.jobs (project_id, number DESC);
+
+-- Builds: one run of a definition in .vertex/builds/ at a revision of a branch, made of jobs (agents.jobs.build_id).
+-- definition is the file's id (its name without extension, lowercase), name its name: for people. trigger is 'submit'
+-- (a revision on a branch the definition's on: submit: matches) or 'manual' ('vx build run'); a revision starts each
+-- definition at most once (uq_builds_submit), so the trigger handler is safe to run twice. options are the values it ran
+-- with. A build is 'running' until every job has finished, then succeeded, failed (any job failed) or cancelled.
+-- created_by is who started it, or whose revision did.
+CREATE TABLE IF NOT EXISTS agents.builds
+(
+    id          UUID         PRIMARY KEY,
+    number      BIGINT       GENERATED ALWAYS AS IDENTITY,
+    project_id  UUID         NOT NULL,
+    branch_id   UUID         NOT NULL,
+    revision    BIGINT       NOT NULL,
+    definition  VARCHAR(128) NOT NULL,
+    name        VARCHAR(255) NOT NULL,
+    trigger     VARCHAR(16)  NOT NULL,
+    options     JSONB        NOT NULL DEFAULT '{}',
+    status      VARCHAR(16)  NOT NULL,
+    message     TEXT         NULL,
+    created_by  UUID         NOT NULL,
+    created_at  BIGINT       NOT NULL,
+    finished_at BIGINT       NULL,
+
+    CONSTRAINT uq_builds_number UNIQUE (number),
+    CONSTRAINT fk_builds_branch FOREIGN KEY (branch_id, project_id) REFERENCES branches.branches (id, project_id) ON DELETE CASCADE,
+    CONSTRAINT fk_builds_user FOREIGN KEY (created_by) REFERENCES auth.users (id) ON DELETE RESTRICT,
+    CONSTRAINT chk_builds_status CHECK (status IN ('running', 'succeeded', 'failed', 'cancelled')),
+    CONSTRAINT chk_builds_trigger CHECK (trigger IN ('submit', 'manual'))
+);
+
+CREATE INDEX IF NOT EXISTS idx_builds_project ON agents.builds (project_id, number DESC);
+CREATE INDEX IF NOT EXISTS idx_builds_branch ON agents.builds (branch_id, number DESC);
+CREATE UNIQUE INDEX IF NOT EXISTS uq_builds_submit ON agents.builds (branch_id, revision, definition) WHERE trigger = 'submit';
+
+-- A build's jobs. job_key is the definition's job id (what needs: names; matrix jobs share it) and name the job's name
+-- for people. A job with needs starts 'waiting' and is queued (or 'skipped', when its if: is false or a job it needs
+-- failed) once every job it needs has finished. role is its agent role: the first agent given one of the role's jobs is
+-- pinned to all of them (pinned_agent_id), so they run on one machine in one workspace; jobs of an agent that stops
+-- responding are unpinned. spec is what the agent runs (Vertex.Core JobSpec, JSON). token_hash is the SHA-256 of the
+-- job's vxj_ token, set while an agent has the job and cleared when it finishes or is requeued.
+ALTER TABLE agents.jobs ADD COLUMN IF NOT EXISTS build_id UUID NULL REFERENCES agents.builds (id) ON DELETE CASCADE;
+ALTER TABLE agents.jobs ADD COLUMN IF NOT EXISTS job_key VARCHAR(128) NULL;
+ALTER TABLE agents.jobs ADD COLUMN IF NOT EXISTS name VARCHAR(255) NULL;
+ALTER TABLE agents.jobs ADD COLUMN IF NOT EXISTS role VARCHAR(64) NULL;
+ALTER TABLE agents.jobs ADD COLUMN IF NOT EXISTS needs TEXT[] NULL;
+ALTER TABLE agents.jobs ADD COLUMN IF NOT EXISTS condition TEXT NULL;
+ALTER TABLE agents.jobs ADD COLUMN IF NOT EXISTS spec JSONB NULL;
+ALTER TABLE agents.jobs ADD COLUMN IF NOT EXISTS pinned_agent_id UUID NULL REFERENCES agents.agents (id) ON DELETE SET NULL;
+ALTER TABLE agents.jobs ADD COLUMN IF NOT EXISTS token_hash BYTEA NULL;
+
+ALTER TABLE agents.jobs DROP CONSTRAINT IF EXISTS chk_jobs_status;
+ALTER TABLE agents.jobs ADD CONSTRAINT chk_jobs_status
+    CHECK (status IN ('waiting', 'queued', 'assigned', 'running', 'succeeded', 'failed', 'cancelled', 'skipped'));
+
+CREATE INDEX IF NOT EXISTS idx_jobs_build ON agents.jobs (build_id) WHERE build_id IS NOT NULL;
+CREATE UNIQUE INDEX IF NOT EXISTS uq_jobs_token_hash ON agents.jobs (token_hash) WHERE token_hash IS NOT NULL;
+
+-- Build definitions and the scripts kept with them (.vertex/builds/), so listing a branch's definitions on every
+-- revision reads only those rows. The query repeats the predicate word for word.
+CREATE INDEX IF NOT EXISTS idx_head_build_files ON revisions.head (branch_id) WHERE starts_with(path_key, '.vertex/builds/');

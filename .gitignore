@@ -13,6 +13,8 @@ mono_crash.*
 
 # Build results
 [Bb]uilds*/
+# ...but not the projects' Builds/ source folders (build definitions and running builds).
+!/Vertex.*/Builds/
 [Dd]ebug*/
 [Rr]elease*/
 bld/

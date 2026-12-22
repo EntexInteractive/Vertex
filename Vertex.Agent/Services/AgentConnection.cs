@@ -30,6 +30,9 @@ namespace Vertex.Agent.Services
         /// <summary>No message (not even a heartbeat, sent every 30 s) for this long means the connection is dead.</summary>
         private static readonly TimeSpan SilenceLimit = TimeSpan.FromSeconds(75);
 
+        /// <summary>How often a running build job is reported, which is how a cancel reaches it.</summary>
+        private static readonly TimeSpan JobHeartbeat = TimeSpan.FromSeconds(30);
+
         private readonly ILogger<AgentConnection> _logger;
         private readonly AgentConfig _config;
         private readonly Channel<JobAssigned> _jobs = Channel.CreateUnbounded<JobAssigned>(new UnboundedChannelOptions { SingleReader = true });
@@ -129,7 +132,10 @@ namespace Vertex.Agent.Services
                             break;
                         case AgentMessage.BodyOneofCase.Job:
                             JobAssigned job = message.Job;
-                            _logger.LogInformation("Got job #{Number} ({Kind}) for {Project}/{Branch}, requested by {User}", job.Number, job.Kind, job.Project, job.Branch, job.RequestedBy);
+                            if (job.Kind == "build")
+                                _logger.LogInformation("Got job #{Number} ({Name} of build #{Build}) for {Project}/{Branch} #{Revision}, requested by {User}", job.Number, job.Name,
+                                    job.BuildNumber, job.Project, job.Branch, job.Revision, job.RequestedBy);
+                            else _logger.LogInformation("Got job #{Number} ({Kind}) for {Project}/{Branch}, requested by {User}", job.Number, job.Kind, job.Project, job.Branch, job.RequestedBy);
                             _jobs.Writer.TryWrite(job);
                             break;
                         case AgentMessage.BodyOneofCase.Stopped:
@@ -201,6 +207,11 @@ namespace Vertex.Agent.Services
         {
             Stopwatch elapsed = Stopwatch.StartNew();
             if (await ReportAsync(hub, job, JobState.Running, null, stoppingToken)) return;
+            if (job.Kind == "build")
+            {
+                await RunBuildJobAsync(hub, job, elapsed, stoppingToken);
+                return;
+            }
 
             (JobState state, string message) = job.Kind switch
             {
@@ -211,6 +222,54 @@ namespace Vertex.Agent.Services
             await ReportAsync(hub, job, state, message, stoppingToken);
             if (state == JobState.Succeeded) _logger.LogInformation("Job #{Number} succeeded in {Seconds:0.0} s", job.Number, elapsed.Elapsed.TotalSeconds);
             else _logger.LogWarning("Job #{Number} failed: {Message}", job.Number, message);
+        }
+
+        /// <summary>
+        /// Runs a build job, reporting it every 30 s while it runs: an answer that the job is no longer this agent's
+        /// (cancelled or requeued) stops it at once.
+        /// </summary>
+        private async Task RunBuildJobAsync(AgentHubInterface hub, JobAssigned job, Stopwatch elapsed, CancellationToken stoppingToken)
+        {
+            using CancellationTokenSource taken = CancellationTokenSource.CreateLinkedTokenSource(stoppingToken);
+            Task heartbeat = Task.Run(async () =>
+            {
+                try
+                {
+                    while (true)
+                    {
+                        await Task.Delay(JobHeartbeat, taken.Token);
+                        if (await ReportAsync(hub, job, JobState.Running, null, taken.Token))
+                        {
+                            await taken.CancelAsync();
+                            return;
+                        }
+                    }
+                }
+                catch (OperationCanceledException)
+                {
+                    // The job ended.
+                }
+            }, CancellationToken.None);
+
+            JobOutcome outcome;
+            try
+            {
+                outcome = await new JobRunner(_logger, _config).RunAsync(job, taken.Token);
+            }
+            catch (OperationCanceledException) when (!stoppingToken.IsCancellationRequested)
+            {
+                _logger.LogWarning("Job #{Number} was cancelled or taken back by the server; stopped it after {Seconds:0.0} s", job.Number, elapsed.Elapsed.TotalSeconds);
+                return;
+            }
+            finally
+            {
+                await taken.CancelAsync();
+                await heartbeat;
+            }
+
+            await ReportAsync(hub, job, outcome.State, outcome.Message, stoppingToken);
+            if (outcome.State == JobState.Succeeded) _logger.LogInformation("Job #{Number} ({Name}) succeeded: {Message}", job.Number, job.Name, outcome.Message);
+            else _logger.LogWarning("Job #{Number} ({Name}) failed: {Message}", job.Number, job.Name, outcome.Message);
         }
 
         /// <summary>

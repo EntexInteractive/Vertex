@@ -23,11 +23,14 @@ namespace Vertex.Server.Auth
         private static readonly long TouchIntervalMs = (long)TimeSpan.FromMinutes(1).TotalMilliseconds;
 
         private readonly TokensRepository _tokens;
+        private readonly Agents.JobsRepository _jobs;
 
-        public TokenAuthenticationHandler(IOptionsMonitor<AuthenticationSchemeOptions> options, ILoggerFactory logger, UrlEncoder encoder, TokensRepository tokens)
+        public TokenAuthenticationHandler(IOptionsMonitor<AuthenticationSchemeOptions> options, ILoggerFactory logger, UrlEncoder encoder, TokensRepository tokens,
+            Agents.JobsRepository jobs)
             : base(options, logger, encoder)
         {
             _tokens = tokens;
+            _jobs = jobs;
         }
 
         protected override async Task<AuthenticateResult> HandleAuthenticateAsync()
@@ -37,6 +40,7 @@ namespace Vertex.Server.Auth
 
             // Build agents' tokens log in under their own scheme, which only the agent hub accepts.
             if (token.StartsWith(Agents.AgentTokens.Prefix, StringComparison.Ordinal)) return AuthenticateResult.NoResult();
+            if (token.StartsWith(Builds.JobTokens.Prefix, StringComparison.Ordinal)) return await AuthenticateJobAsync(token);
 
             if (!token.StartsWith(AccessTokens.Prefix, StringComparison.Ordinal)) return AuthenticateResult.Fail("Unrecognized token.");
 
@@ -59,6 +63,30 @@ namespace Vertex.Server.Auth
             ];
 
             if (session.IsAdmin) claims.Add(new Claim(VertexClaims.Admin, "true"));
+
+            ClaimsPrincipal principal = new(new ClaimsIdentity(claims, VertexClaims.Scheme));
+            return AuthenticateResult.Success(new AuthenticationTicket(principal, VertexClaims.Scheme));
+        }
+
+        /// <summary>
+        /// A build job's token: the user who asked for the job, limited to reading the job's project through the calls a
+        /// sync makes, and only while an agent has the job.
+        /// </summary>
+        private async Task<AuthenticateResult> AuthenticateJobAsync(string token)
+        {
+            if (!Builds.JobTokens.AllowedPaths.Contains(Request.Path.Value, StringComparer.Ordinal))
+                return AuthenticateResult.Fail("A build job's token can only sync its project.");
+
+            Agents.JobTokenSession? session = await _jobs.FindTokenAsync(Builds.JobTokens.Hash(token), Context.RequestAborted);
+            if (session is null) return AuthenticateResult.Fail("The job's token expired: the job finished, or went to another agent.");
+
+            List<Claim> claims =
+            [
+                new(ClaimTypes.NameIdentifier, session.UserId.ToString()),
+                new(ClaimTypes.Name, session.Username),
+                new(Builds.JobTokens.ProjectClaim, session.ProjectId.ToString()),
+                new(Builds.JobTokens.JobClaim, session.JobId.ToString())
+            ];
 
             ClaimsPrincipal principal = new(new ClaimsIdentity(claims, VertexClaims.Scheme));
             return AuthenticateResult.Success(new AuthenticationTicket(principal, VertexClaims.Scheme));

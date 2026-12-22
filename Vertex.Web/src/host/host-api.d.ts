@@ -3164,9 +3164,9 @@ export interface components {
              * @description Its number on the server (#12).
              */
             number: number;
-            /** @description What it does: `test` for now. */
+            /** @description What it does: `test` or `build`. */
             kind: string;
-            /** @description queued, assigned, running, succeeded, failed or cancelled. */
+            /** @description waiting (for the jobs it needs), queued, assigned, running, succeeded, failed, skipped or cancelled. */
             status: string;
             /** Format: uuid */
             projectId: string;
@@ -3191,6 +3191,15 @@ export interface components {
             /** Format: int64 */
             finishedAt: null | number;
             isFinished?: boolean;
+            /**
+             * Format: uuid
+             * @description The build it belongs to, or null for a job on its own (a test job).
+             */
+            buildId?: null | string;
+            /** @description Its name in the build, with the matrix values when it has a matrix: "compile (Win64)". Null outside a build. */
+            name?: null | string;
+            /** @description The agent role it runs under, or null. */
+            role?: null | string;
         };
         /**
          * @description What a merge from one branch into another would do if it ran now, worked out without writing anything.

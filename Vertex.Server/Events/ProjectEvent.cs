@@ -39,8 +39,17 @@ namespace Vertex.Server.Events
         /// <summary>A job went back in the queue because its agent went away first (<see cref="JobPayload"/>).</summary>
         public const string JobRequeued = "job.requeued";
 
-        /// <summary>A build agent finished a job, succeeded or failed (<see cref="JobPayload"/>).</summary>
+        /// <summary>A job finished: an agent reported it succeeded or failed, or it was skipped or cancelled (<see cref="JobPayload"/>).</summary>
         public const string JobCompleted = "job.completed";
+
+        /// <summary>A build job's needs finished, so it went from waiting to the queue (<see cref="JobPayload"/>).</summary>
+        public const string JobQueued = "job.queued";
+
+        /// <summary>A build started (<see cref="BuildPayload"/>).</summary>
+        public const string BuildCreated = "build.created";
+
+        /// <summary>A build finished: succeeded, failed or cancelled (<see cref="BuildPayload"/>).</summary>
+        public const string BuildCompleted = "build.completed";
 
         /// <summary>The prefix all job events share.</summary>
         public const string JobPrefix = "job.";
@@ -81,7 +90,19 @@ namespace Vertex.Server.Events
     /// <param name="Agent">The agent it's assigned to or that ran it, or null while queued.</param>
     /// <param name="Message">Why it failed or was requeued, or null.</param>
     /// <param name="Revision">The revision it's for, or 0.</param>
-    public sealed record JobPayload(Guid JobId, long Number, string Kind, string Status, string? Agent, string? Message, long Revision);
+    public sealed record JobPayload(Guid JobId, long Number, string Kind, string Status, string? Agent, string? Message, long Revision)
+    {
+        /// <summary>The build it belongs to, or null.</summary>
+        public long? Build { get; init; }
+
+        /// <summary>Its name in the build, or null.</summary>
+        public string? Name { get; init; }
+    }
+
+    /// <param name="Definition">The definition's id (file name without extension).</param>
+    /// <param name="Status">running, succeeded, failed or cancelled.</param>
+    /// <param name="Trigger">submit or manual.</param>
+    public sealed record BuildPayload(Guid BuildId, long Number, string Definition, string Name, string Status, string Trigger, long Revision, string? Message = null);
 
     /// <summary>
     /// An event to record, before it has a seq.

@@ -41,9 +41,11 @@ namespace Vertex.Server.History
         private readonly AutoMerger _autoMerger;
         private readonly ProjectsRepository _projects;
         private readonly ManualMerges _manualMerges;
+        private readonly Builds.BuildDefinitions _buildDefinitions;
 
-        public RevisionService(ILogger<RevisionService> logger, RevisionsRepository revisions, AccessService access, FilesRepository files, CacheContext cache, INotificationService notifications, MergesRepository merges, BranchesRepository branches, AutoMerger autoMerger, ProjectsRepository projects, ManualMerges manualMerges)
+        public RevisionService(ILogger<RevisionService> logger, RevisionsRepository revisions, AccessService access, FilesRepository files, CacheContext cache, INotificationService notifications, MergesRepository merges, BranchesRepository branches, AutoMerger autoMerger, ProjectsRepository projects, ManualMerges manualMerges, Builds.BuildDefinitions buildDefinitions)
         {
+            _buildDefinitions = buildDefinitions;
             _projects = projects;
             _autoMerger = autoMerger;
             _merges = merges;
@@ -93,6 +95,8 @@ namespace Vertex.Server.History
                 string path = changes.First(c => c.FileId == missing).Path;
                 throw new RpcException(new Status(StatusCode.FailedPrecondition, $"The content of '{path}' was not uploaded. Run 'vx submit' again."));
             }
+
+            await CheckBuildFilesAsync(user, projectId, changes, ct);
 
             string host = request.Host.Trim() is { Length: > 0 } given ? given[..Math.Min(given.Length, 255)] : "unknown host";
             SubmitOutcome outcome = await _revisions.SubmitAsync(projectId, branchId, user.GetUserId(), workspaceId, host, message, changes, ct);
@@ -257,6 +261,45 @@ namespace Vertex.Server.History
         private static RpcException BranchGone()
         {
             return new RpcException(new Status(StatusCode.NotFound, "The branch no longer exists. Run 'vx branch list' to see the project's branches."));
+        }
+
+        /// <summary>
+        /// Build definitions and everything kept with them (.vertex/builds/) are changed only by project managers, and a
+        /// definition with errors is refused before it's written, so a broken build is never on a branch.
+        /// </summary>
+        /// <remarks>
+        /// Costs nothing for submits that don't touch the folder. The new definitions are read from the content store,
+        /// before the submit takes the project's lock.
+        /// </remarks>
+        private async Task CheckBuildFilesAsync(ClaimsPrincipal user, Guid projectId, IReadOnlyList<SubmitChange> changes, CancellationToken ct)
+        {
+            List<SubmitChange> protectedChanges = changes.Where(c => Core.Builds.BuildPaths.IsProtected(c.Path)).ToList();
+            if (protectedChanges.Count == 0) return;
+
+            AccessCheck check = await _access.CheckAsync(user, projectId, AccessLevel.Manage, ct);
+            if (!check.Allowed)
+            {
+                VertexMetrics.SubmitsRefused.Add(1, new KeyValuePair<string, object?>("reason", "build_files"));
+                string listed = string.Join(", ", protectedChanges.Take(3).Select(c => c.Path)) + (protectedChanges.Count > 3 ? $" and {protectedChanges.Count - 3} more" : "");
+                throw new RpcException(new Status(StatusCode.PermissionDenied,
+                    $"Only project managers can change build definitions ({listed}). Ask someone with manage access to submit them, " +
+                    $"or put them back with 'vx revert {Core.Builds.BuildPaths.Folder.TrimEnd('/')}'."));
+            }
+
+            List<string> errors = new();
+            foreach (SubmitChange change in protectedChanges.Where(c => c.FileId is not null && Core.Builds.BuildPaths.IsDefinition(c.Path)))
+            {
+                Core.Builds.BuildDefinitionResult result = await _buildDefinitions.ParseAsync(change.Path, change.FileId!, ct);
+                errors.AddRange(result.Errors);
+            }
+
+            if (errors.Count > 0)
+            {
+                VertexMetrics.SubmitsRefused.Add(1, new KeyValuePair<string, object?>("reason", "invalid_build"));
+                string more = errors.Count > 10 ? $"\n...and {errors.Count - 10} more." : "";
+                throw new RpcException(new Status(StatusCode.InvalidArgument,
+                    $"The build definition has errors, so nothing was submitted. Fix them and submit again:\n{string.Join("\n", errors.Take(10))}{more}"));
+            }
         }
 
         private Task RequireAsync(ClaimsPrincipal user, Guid projectId, Guid branchId, AccessLevel level, CancellationToken ct)

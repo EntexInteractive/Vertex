@@ -5,6 +5,7 @@ using Vertex.Cli.Access;
 using Vertex.Cli.Agents;
 using Vertex.Cli.Auth;
 using Vertex.Cli.Branches;
+using Vertex.Cli.Builds;
 using Vertex.Cli.Config;
 using Vertex.Cli.Files;
 using Vertex.Cli.Groups;
@@ -125,6 +126,21 @@ namespace Vertex.Cli
                 branch.AddCommand<ServiceTokenCommand>("token").WithDescription("Makes another token for a service account, e.g. to rotate one.");
                 branch.AddCommand<RevokeServiceCommand>("revoke").WithDescription("Revokes a service account's tokens, or one with --token.");
             });
+
+            config.AddBranch("build", branch =>
+            {
+                branch.SetDescription("Runs and follows builds: the definitions a project manager keeps in .vertex/builds/.");
+                branch.AddCommand<RunBuildCommand>("run").WithDescription("Starts a build of the workspace's branch at its latest revision.")
+                    .WithExample("build", "run")
+                    .WithExample("build", "run", "game", "-o", "config=Shipping")
+                    .WithExample("build", "run", "game", "-b", "release", "-r", "1234");
+                branch.AddCommand<ListBuildsCommand>("list").WithDescription("Lists the project's latest builds. Same as 'vx builds'.");
+                branch.AddCommand<ShowBuildCommand>("show").WithDescription("Shows a build's jobs: where each ran, how it went, and why one failed.")
+                    .WithExample("build", "show", "12");
+                branch.AddCommand<CancelBuildCommand>("cancel").WithDescription("Stops a build. Running jobs stop on their agents within 30 seconds.")
+                    .WithExample("build", "cancel", "12");
+            });
+            config.AddCommand<ListBuildsCommand>("builds").WithDescription("Lists the project's latest builds. Same as 'vx build list'.");
 
             config.AddBranch("agent", branch =>
             {
