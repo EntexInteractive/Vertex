@@ -3,11 +3,6 @@
 namespace Vertex.Core.Net.Requests
 {
     /// <summary>
-    /// Body of POST /api/v1/agents: a new build agent and the labels jobs can ask it for.
-    /// </summary>
-    public sealed record CreateAgentRequest(string Name, IReadOnlyList<string>? Labels = null);
-
-    /// <summary>
     /// Body of PATCH /api/v1/agents/{name}. Null fields are left unchanged. <see cref="Labels"/> replaces the admin's
     /// labels; <see cref="AddLabels"/> and <see cref="RemoveLabels"/> change them.
     /// </summary>

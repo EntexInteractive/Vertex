@@ -27,7 +27,7 @@ command the image runs (the .NET images have no curl), unhealthy when the agent 
 taking jobs. `Vertex.Mirror/MirrorHealth.cs` is the pattern for a process with no port: the service keeps a status file
 fresh and the command reads it. Document it in the wiki's agent page.
 
-Test it against the local compose stack: `vx agent add build-01`, then run the printed line with
+Test it against the local compose stack: `vx agent add`, then run the printed line with
 `dotnet run --project Vertex.Agent -- --server http://127.0.0.1:5000 --token vxa_... --root <scratch folder>`, and
 `vx agent test`.
 

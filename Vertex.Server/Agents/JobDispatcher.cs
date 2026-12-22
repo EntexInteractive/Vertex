@@ -257,7 +257,7 @@ namespace Vertex.Server.Agents
             {
                 if (!rows.TryGetValue(stream.AgentId, out AgentRow? row))
                 {
-                    stream.Stop("removed", $"This agent ({stream.Name}) was removed from the server. Add it again with 'vx agent add {stream.Name}' and start it with the new token.");
+                    stream.Stop("removed", $"This agent ({stream.Name}) was removed from the server. Add it again with 'vx agent add' and start it with the new token.");
                 }
                 else if (!row.TokenHash.AsSpan().SequenceEqual(stream.TokenHash))
                 {
@@ -276,7 +276,7 @@ namespace Vertex.Server.Agents
 
         private static string ReplacedMessage(string name)
         {
-            return $"Another connection took over agent {name}: its token is in use on another machine too. Give each machine its own agent with 'vx agent add <name>'.";
+            return $"Another connection took over agent {name}: its token is in use on another machine too. Give each machine its own agent with 'vx agent add'.";
         }
     }
 }

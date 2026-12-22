@@ -146,26 +146,6 @@
         "tags": [
           "Agents"
         ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/CreateAgentDto"
-              }
-            },
-            "text/json": {
-              "schema": {
-                "$ref": "#/components/schemas/CreateAgentDto"
-              }
-            },
-            "application/*+json": {
-              "schema": {
-                "$ref": "#/components/schemas/CreateAgentDto"
-              }
-            }
-          },
-          "required": true
-        },
         "responses": {
           "200": {
             "description": "OK",
@@ -2676,29 +2656,6 @@
             ]
           }
         }
-      },
-      "CreateAgentDto": {
-        "required": [
-          "name",
-          "labels"
-        ],
-        "type": "object",
-        "properties": {
-          "name": {
-            "type": "string"
-          },
-          "labels": {
-            "type": [
-              "null",
-              "array"
-            ],
-            "items": {
-              "type": "string"
-            },
-            "description": "Labels jobs can ask it for, e.g. `ue5` or `gpu`."
-          }
-        },
-        "description": "A new build agent, like `vx agent add`."
       },
       "CreateBranchDto": {
         "required": [

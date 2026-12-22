@@ -15,6 +15,38 @@ export function PaneHeader({title, count, children}: {title: string; count?: num
     )
 }
 
+/** How long the icon spins at least after a click, so a fast refresh still shows it happened. */
+const REFRESH_MIN_SPIN_MS = 600
+
+/**
+ * The refresh button in a pane header. Its icon spins while `loading` (the request is under way), and for a moment
+ * after each click even when the answer comes back at once.
+ */
+export function RefreshButton({loading, onClick, disabled, title = 'Refresh', label = 'Refresh'}: {
+    loading: boolean
+    onClick: () => void
+    disabled?: boolean
+    title?: string
+    label?: string
+}) {
+    const [clicked, setClicked] = useState(false)
+    const timer = useRef<number>(undefined)
+    useEffect(() => () => window.clearTimeout(timer.current), [])
+
+    const spinning = (loading || clicked) && !disabled
+    return (
+        <button type="button" className={spinning ? 'icon-button busy' : 'icon-button'} title={spinning ? 'Refreshing…' : title} aria-label={label}
+                aria-busy={spinning} disabled={disabled} onClick={() => {
+                    window.clearTimeout(timer.current)
+                    setClicked(true)
+                    timer.current = window.setTimeout(() => setClicked(false), REFRESH_MIN_SPIN_MS)
+                    onClick()
+                }}>
+            <Icon name="refresh" size={15}/>
+        </button>
+    )
+}
+
 /** A keyboard key, e.g. <Kbd>Ctrl</Kbd>. */
 export function Kbd({children}: {children: ReactNode}) {
     return <kbd className="kbd">{children}</kbd>

@@ -81,9 +81,9 @@ namespace Vertex.Server.Web
         /// Adds an agent, like <c>vx agent add</c>. The token is shown only this once.
         /// </summary>
         [HttpPost]
-        public async Task<ActionResult<AgentTokenDto>> Create(CreateAgentDto request, CancellationToken cancellationToken)
+        public async Task<ActionResult<AgentTokenDto>> Create(CancellationToken cancellationToken)
         {
-            return Token(await _agents.CreateAsync(User, request.Name, request.Labels, cancellationToken));
+            return Token(await _agents.CreateAsync(User, cancellationToken));
         }
 
         /// <summary>

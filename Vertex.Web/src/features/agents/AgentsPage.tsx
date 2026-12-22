@@ -4,7 +4,7 @@ import {canManageUsers, useSession} from '../../app/session'
 import {useShownBranch} from '../../app/workspace'
 import {EmptyState} from '../../components/EmptyState'
 import {Icon} from '../../components/Icon'
-import {Banner, ConfirmDialog, ContextMenu, type MenuItem, Modal, PaneHeader} from '../../components/ui'
+import {Banner, ConfirmDialog, ContextMenu, type MenuItem, Modal, PaneHeader, RefreshButton} from '../../components/ui'
 import {useMenuAt} from '../../components/useMenuAt'
 import {VirtualList} from '../../components/VirtualList'
 import {call, host, type HostSchemas} from '../../host/client'
@@ -63,9 +63,31 @@ export function AgentsPage() {
         reloadTimer.current = window.setTimeout(() => setReload(n => n + 1), RELOAD_DELAY_MS)
     })
 
-    // The Add dialog lives in the address (?add=1), so the command palette can open it.
-    const adding = params.get('add') === '1'
-    const setAdding = (open: boolean) => setParams(open ? {add: '1'} : {}, {replace: !open})
+    // Adding makes the token at once and shows the line to run: the agent names and labels itself when it connects.
+    const [adding, setAdding] = useState(false)
+    const addAgent = async () => {
+        setAdding(true)
+        setNotice(undefined)
+        try {
+            setSecret(await call(host.POST('/api/agents')))
+            setReload(n => n + 1)
+        } catch (e) {
+            setNotice({tone: 'error', text: errorText(e)})
+        } finally {
+            setAdding(false)
+        }
+    }
+
+    // The command palette's "Add a build agent" opens the page with ?add=1.
+    const addRequested = params.get('add') === '1'
+    useEffect(() => {
+        if (!addRequested || !admin) return
+        setParams({}, {replace: true})
+        // Started from a callback, as a click would: the request's state changes happen outside the effect.
+        void Promise.resolve().then(addAgent)
+        // Runs once per request in the address.
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [addRequested, admin])
 
     if (!permissions || !permissionsCurrent) return null
     if (!admin) return <Navigate to="/" replace/>
@@ -136,16 +158,15 @@ export function AgentsPage() {
                         {pools.map(p => <option key={p.key} value={p.key}>{p.name} ({p.online} of {p.total} online)</option>)}
                     </select>
                 )}
-                <button type="button" className="icon-button" title="Refresh" aria-label="Refresh" onClick={() => setReload(n => n + 1)}>
-                    <Icon name="refresh" size={15}/>
-                </button>
+                <RefreshButton loading={agents.loading} onClick={() => setReload(n => n + 1)}/>
                 <button type="button" className="button small" onClick={() => void sendTest(null)} disabled={testing !== undefined || connected === 0 || !project}
                         title={!project ? 'Pick a project first' : connected === 0 ? 'No agent is connected' : 'Send a test job to any connected agent, like vx agent test'}>
                     <Icon name="check" size={13}/>
                     {testing === null ? 'Testing…' : 'Send test job'}
                 </button>
-                <button type="button" className="button small primary" onClick={() => setAdding(true)}>
-                    <Icon name="plus" size={13}/>
+                <button type="button" className={adding ? 'button small primary busy' : 'button small primary'} onClick={() => void addAgent()} disabled={adding}
+                        title="Make a token for a new agent and show the line to run on its machine">
+                    <Icon name={adding ? 'refresh' : 'plus'} size={13}/>
                     Add agent
                 </button>
             </PaneHeader>
@@ -180,13 +201,6 @@ export function AgentsPage() {
                     )}/>
                 )}
             </div>
-            {adding && (
-                <AddAgentDialog onClose={() => setAdding(false)} onAdded={token => {
-                    setAdding(false)
-                    setSecret(token)
-                    setReload(n => n + 1)
-                }}/>
-            )}
             {labelsFor && (
                 <LabelsDialog agent={labelsFor} onClose={() => setLabelsFor(undefined)} onSaved={agent => {
                     setLabelsFor(undefined)
@@ -250,7 +264,7 @@ function poolsOf(agents: Agent[]): Pool[] {
     const pools = new Map<string, Pool>()
     for (const agent of agents) {
         const key = poolKey(agent)
-        const name = agent.os ? `${osName(agent.os)} ${agent.arch ?? ''}`.trim() : 'Never connected'
+        const name = agent.os ? `${osName(agent.os)} ${agent.arch ?? ''}`.trim() : 'Not connected yet'
         const pool = pools.get(key) ?? {key, name, online: 0, total: 0}
         pool.total++
         if (agent.online) pool.online++
@@ -336,7 +350,7 @@ function AgentRow({agent, busy, onOpen, onLabels, onTest, onDisable, onToken, on
 
 /** Under the machine's name: the agent's own name when it differs, and the job it's on. */
 function subtitle(agent: Agent): string {
-    if (!agent.host) return 'Never connected'
+    if (!agent.host) return 'Waiting for its machine to connect'
     const parts = [agent.host.toLowerCase() !== agent.name.toLowerCase() ? agent.name : null,
         agent.currentJob ? `Job #${agent.currentJob.number}: ${agent.currentJob.kind} in ${agent.currentJob.project}` : null]
     return parts.filter(Boolean).join(' · ')
@@ -347,59 +361,14 @@ function parseLabels(text: string): string[] {
     return text.split(/[\s,]+/).map(l => l.trim().toLowerCase()).filter(l => l.length > 0)
 }
 
-/** `vx agent add`: a name and labels; next comes the line to run on the machine. */
-function AddAgentDialog({onClose, onAdded}: {onClose: () => void; onAdded: (token: NewToken) => void}) {
-    const [name, setName] = useState('')
-    const [labels, setLabels] = useState('')
-    const [busy, setBusy] = useState(false)
-    const [error, setError] = useState<string>()
-
-    const submit = async (event: FormEvent) => {
-        event.preventDefault()
-        if (!name.trim() || busy) return
-        setBusy(true)
-        setError(undefined)
-        try {
-            onAdded(await call(host.POST('/api/agents', {body: {name: name.trim(), labels: parseLabels(labels)}})))
-        } catch (e) {
-            setError(errorText(e))
-            setBusy(false)
-        }
-    }
-
-    return (
-        <Modal title="Add a build agent" onClose={onClose} footer={
-            <>
-                <button type="button" className="button" onClick={onClose}>Cancel</button>
-                <button type="submit" form="add-agent-form" className="button primary" disabled={!name.trim() || busy}>
-                    <Icon name="server" size={14}/>
-                    Add agent
-                </button>
-            </>
-        }>
-            <form id="add-agent-form" className="form" onSubmit={submit}>
-                {error && <Banner tone="error">{error}</Banner>}
-                <label className="field">
-                    <span>Name</span>
-                    <input value={name} onChange={e => setName(e.target.value)} autoFocus spellCheck={false} autoComplete="off" maxLength={64} placeholder="e.g. build-01"/>
-                    <small>One per machine. Letters, digits, '.', '-' and '_'.</small>
-                </label>
-                <label className="field">
-                    <span>Labels <span className="muted">(optional)</span></span>
-                    <input value={labels} onChange={e => setLabels(e.target.value)} spellCheck={false} autoComplete="off" placeholder="e.g. ue5, gpu"/>
-                    <small>What jobs can ask this machine for. Its OS and CPU type are added by the agent itself.</small>
-                </label>
-            </form>
-        </Modal>
-    )
-}
-
 /** The line that enrolls the agent, with its token, shown only this once. */
 function EnrollDialog({token, server, onClose}: {token: NewToken; server: string; onClose: () => void}) {
     const [copied, setCopied] = useState(false)
     const command = `VertexAgent --server ${server.replace(/\/+$/, '')} --token ${token.token}`
+    // A new agent has never connected: it doesn't have its machine's name yet.
+    const isNew = !token.agent.host
     return (
-        <Modal title={`Start ${token.agent.name}`} onClose={onClose} footer={<button type="button" className="button primary" onClick={onClose}>Done</button>}>
+        <Modal title={isNew ? 'Add a build agent' : `Start ${token.agent.name}`} onClose={onClose} footer={<button type="button" className="button primary" onClick={onClose}>Done</button>}>
             <div className="form">
                 <p>On the build machine, run this once. It saves the server and token, so later starts, and the service, need no arguments:</p>
                 <div className="secret-box">
@@ -411,9 +380,10 @@ function EnrollDialog({token, server, onClose}: {token: NewToken; server: string
                         {copied ? 'Copied' : 'Copy'}
                     </button>
                 </div>
-                <Banner tone="warning">Copy it now: the token won't be shown again. Anyone with it can take jobs as {token.agent.name}.</Banner>
+                {isNew && <p>The agent names itself after the machine and labels itself with its OS and CPU type. Add more labels once it shows up here.</p>}
+                <Banner tone="warning">Copy it now: the token won't be shown again. Anyone with it can take jobs as {isNew ? 'this agent' : token.agent.name}.</Banner>
                 <p className="muted users-note">
-                    If the machine reaches the server by another address, use that instead. The token doesn't expire; make a new one here or with <code>vx agent token {token.agent.name}</code>.
+                    If the machine reaches the server by another address, use that instead. The token doesn't expire{isNew ? '.' : <>; make a new one here or with <code>vx agent token {token.agent.name}</code>.</>}
                 </p>
             </div>
         </Modal>
@@ -478,7 +448,7 @@ function AgentDialog({agent, onClose, onLabels}: {agent: Agent; onClose: () => v
                 <dt>Job</dt>
                 <dd>{job ? `#${job.number} ${job.kind} in ${job.project}/${job.branch}, requested by ${job.requestedBy} (${job.status})` : <span className="muted">None</span>}</dd>
                 <dt>Machine</dt>
-                <dd>{agent.host ? <span className="agent-machine">{agent.host} <SystemChips agent={agent}/></span> : <span className="muted">Never connected</span>}</dd>
+                <dd>{agent.host ? <span className="agent-machine">{agent.host} <SystemChips agent={agent}/></span> : <span className="muted">Waiting for its machine to connect</span>}</dd>
                 {agent.cores ? <><dt>Hardware</dt><dd>{plural(agent.cores, 'core')}{agent.memoryBytes ? `, ${formatBytes(agent.memoryBytes)} memory` : ''}</dd></> : null}
                 <dt>Version</dt>
                 <dd>{agent.version ?? <span className="muted">Unknown</span>}</dd>

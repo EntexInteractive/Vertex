@@ -6,7 +6,7 @@ import {Avatar} from '../../components/Avatar'
 import {EmptyState} from '../../components/EmptyState'
 import {Icon} from '../../components/Icon'
 import {SplitPane} from '../../components/SplitPane'
-import {Banner, DetailTabs, DiffPlaceholder, PaneHeader} from '../../components/ui'
+import {Banner, DetailTabs, DiffPlaceholder, PaneHeader, RefreshButton} from '../../components/ui'
 import {VirtualList} from '../../components/VirtualList'
 import {call, host, HostError, type HostSchemas} from '../../host/client'
 import {useHostEvents, useHostQuery} from '../../host/useHost'
@@ -148,9 +148,7 @@ export function HistoryPage() {
     const list = (
         <div className="history-pane">
             <PaneHeader title={branch ? `History of ${branch.name}` : 'History'} count={revisions.data?.length}>
-                <button type="button" className="icon-button" title="Refresh" aria-label="Refresh" onClick={() => setReload(n => n + 1)} disabled={!branch}>
-                    <Icon name="refresh" size={15}/>
-                </button>
+                <RefreshButton loading={revisions.loading} disabled={!branch} onClick={() => setReload(n => n + 1)}/>
             </PaneHeader>
             {viewing && (
                 <div className="viewing-chip">

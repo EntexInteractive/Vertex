@@ -3,7 +3,7 @@ import {useWorkspace} from '../../app/workspace'
 import {EmptyState} from '../../components/EmptyState'
 import {Icon} from '../../components/Icon'
 import {SplitPane} from '../../components/SplitPane'
-import {Banner, Modal, PaneHeader} from '../../components/ui'
+import {Banner, Modal, PaneHeader, RefreshButton} from '../../components/ui'
 import {call, host, HostError} from '../../host/client'
 import {fileName, folderOf, formatBytes, formatDateTime, formatRelativeTime, plural} from '../../lib/format'
 import {ChangeBadge} from '../changes/FileDetail'
@@ -17,7 +17,7 @@ import {WorkspaceTabs} from './WorkspaceTabs'
  */
 export function ShelvesTab() {
     const [all, setAll] = useState(false)
-    const {shelves, error, reload} = useShelves(all)
+    const {shelves, error, loading, reload} = useShelves(all)
     const {operation, unshelve} = useWorkspace()
     const [chosen, setChosen] = useState<number>()
     const [remove, setRemove] = useState<Shelf>()
@@ -40,9 +40,7 @@ export function ShelvesTab() {
         <div className="files-pane">
             <WorkspaceTabs/>
             <PaneHeader title="Shelves" count={shelves?.length}>
-                <button type="button" className="icon-button" title="Read the shelves again" aria-label="Refresh shelves" onClick={reload}>
-                    <Icon name="refresh" size={15}/>
-                </button>
+                <RefreshButton loading={loading} title="Read the shelves again" label="Refresh shelves" onClick={reload}/>
             </PaneHeader>
             <div className="filter-chips" role="tablist" aria-label="Show">
                 <button type="button" role="tab" aria-selected={!all} className={!all ? 'active' : ''} onClick={() => setAll(false)}>Mine</button>

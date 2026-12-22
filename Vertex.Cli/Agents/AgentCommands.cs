@@ -20,13 +20,6 @@ namespace Vertex.Cli.Agents
         public string Name { get; set; } = string.Empty;
     }
 
-    public sealed class AddAgentSettings : AgentNameSettings
-    {
-        [CommandOption("--label|-l")]
-        [Description("Labels jobs can ask this agent for, e.g. ue5 or gpu. Repeat it or separate them with commas. Its OS and CPU type are added by the agent itself.")]
-        public string[] Labels { get; set; } = [];
-    }
-
     public sealed class AgentLabelSettings : AgentNameSettings
     {
         [CommandArgument(1, "[labels]")]
@@ -50,19 +43,18 @@ namespace Vertex.Cli.Agents
     }
 
     /// <summary>
-    /// <c>vx agent add &lt;name&gt;</c>: adds a build agent and prints the line that starts it on its machine.
+    /// <c>vx agent add</c>: makes a token for a new build agent and prints the line that starts it on its machine. The
+    /// agent names itself after the machine and labels itself with its OS and CPU type when it connects.
     /// </summary>
-    public sealed class AddAgentCommand : AsyncCommand<AddAgentSettings>
+    public sealed class AddAgentCommand : AsyncCommand<NetworkSettings>
     {
-        public override async Task<int> ExecuteAsync(CommandContext context, AddAgentSettings settings, CancellationToken cancellationToken)
+        public override async Task<int> ExecuteAsync(CommandContext context, NetworkSettings settings, CancellationToken cancellationToken)
         {
             using AgentsInterface agents = new(settings.ServerAddress, settings.Token);
-            ServerResult<AgentTokenResponse> result = await agents.CreateAgentAsync(new CreateAgentRequest(settings.Name, settings.Labels), cancellationToken);
+            ServerResult<AgentTokenResponse> result = await agents.CreateAgentAsync(cancellationToken);
             if (!result.IsSuccessStatusCode) return ServerErrors.Print("Could not add the agent", result);
 
-            AgentTokenResponse created = result.Data!;
-            AnsiConsole.MarkupLine($"Added build agent [purple]{Markup.Escape(created.Agent.Name)}[/]{AgentFormat.LabelSuffix(created.Agent.Labels)}.");
-            AgentFormat.PrintEnrollment(created, settings.ServerAddress);
+            AgentFormat.PrintEnrollment(result.Data!, settings.ServerAddress);
             return 0;
         }
     }
@@ -80,14 +72,14 @@ namespace Vertex.Cli.Agents
 
             if (result.Data!.Count == 0)
             {
-                AnsiConsole.MarkupLine("[grey]No build agents yet. Add one with 'vx agent add <name>' and start it with the line it prints.[/]");
+                AnsiConsole.MarkupLine("[grey]No build agents yet. Add one with 'vx agent add' and start it with the line it prints.[/]");
                 return 0;
             }
 
             Table table = new Table().Border(TableBorder.Simple).AddColumns("Agent", "Status", "Machine", "Labels", "Version", "Last seen", "Job");
             foreach (VAgent agent in result.Data)
             {
-                string machine = agent.Host is null ? "[grey]never connected[/]" : Markup.Escape($"{agent.Host} ({agent.Os} {agent.Arch})");
+                string machine = agent.Host is null ? "[grey]waiting for its machine to connect[/]" : Markup.Escape($"{agent.Host} ({agent.Os} {agent.Arch})");
                 string seen = agent.Online ? "now"
                     : agent.LastSeenAt is long last ? FetchCommand.Ago(DateTimeOffset.UtcNow - DateTimeOffset.FromUnixTimeMilliseconds(last)) : "[grey]never[/]";
                 string job = agent.CurrentJob is { } current ? Markup.Escape($"#{current.Number} {current.Kind} ({current.Project})") : "";
@@ -245,19 +237,18 @@ namespace Vertex.Cli.Agents
             };
         }
 
-        public static string LabelSuffix(IReadOnlyList<string> labels)
-        {
-            return labels.Count == 0 ? "" : $" with labels {Markup.Escape(string.Join(", ", labels))}";
-        }
-
         public static void PrintEnrollment(AgentTokenResponse response, string server)
         {
-            AnsiConsole.MarkupLine("On the agent's machine, run this once. It saves the server and token, so later starts (or the service) need no arguments:");
+            bool enrolled = response.Agent.Host is not null;
+            AnsiConsole.MarkupLine("On the build machine, run this once. It saves the server and token, so later starts (or the service) need no arguments:");
             AnsiConsole.WriteLine();
             AnsiConsole.WriteLine("  " + response.RunCommand(server));
             AnsiConsole.WriteLine();
-            AnsiConsole.MarkupLine($"[grey]The token is shown only this once and doesn't expire. Replace it with 'vx agent token {Markup.Escape(response.Agent.Name)}'. " +
-                                   "If the agent reaches the server by another address, use that address instead.[/]");
+            AnsiConsole.MarkupLine(enrolled
+                ? $"[grey]The token is shown only this once and doesn't expire. Replace it with 'vx agent token {Markup.Escape(response.Agent.Name)}'. "
+                  + "If the agent reaches the server by another address, use that address instead.[/]"
+                : "[grey]The agent names itself after the machine and labels itself with its OS and CPU type; add more labels later with 'vx agent label'. "
+                  + "The token is shown only this once and doesn't expire. If the agent reaches the server by another address, use that address instead.[/]");
         }
 
         public static async Task<int> SetEnabledAsync(AgentNameSettings settings, bool enabled, CancellationToken cancellationToken)
