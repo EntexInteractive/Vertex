@@ -522,8 +522,9 @@ ALTER TABLE projects.access ADD COLUMN IF NOT EXISTS granted_by UUID NULL;
 CREATE INDEX IF NOT EXISTS idx_merges_target_revision ON revisions.merges (target_branch_id, target_revision);
 
 -- Build agents (VertexAgent): machines that run jobs, shared by every project. Each logs in with its own token (vxa_...,
--- only its SHA-256 is kept), never a user's. labels are the admin's ('vx agent label'); reported_labels and the
--- machine columns are what the agent said when it last connected. stream_id is its open Listen stream (NULL when none):
+-- only its SHA-256 is kept), never a user's. 'vx agent add' makes only the token: the agent is named new-xxxxxx until it
+-- first connects (connected_at IS NULL), and then takes its machine's host name. labels are the admin's ('vx agent
+-- label'); reported_labels (its OS and CPU type) and the machine columns are what the agent said when it last connected. stream_id is its open Listen stream (NULL when none):
 -- a newer stream replaces it, and the instance holding the old one closes that. An agent is online while stream_id is
 -- set and last_seen_at is recent (instances write it once a minute for their agents, so a crashed instance's agents go
 -- stale instead of staying online). created_by has no foreign key: it's only shown.

@@ -90,20 +90,20 @@ namespace Vertex.Agent
                 AgentConfig? saved = AgentConfig.Load(root);
                 if (saved is not null) return saved;
 
-                Log.Error("This machine isn't enrolled as a build agent yet (there's no {File} in {Root}). A server admin runs 'vx agent add <name>' and you start the " +
+                Log.Error("This machine isn't enrolled as a build agent yet (there's no {File} in {Root}). A server admin runs 'vx agent add' and you start the " +
                           "agent once with the line it prints: VertexAgent --server <server> --token <token>.", AgentConfig.FileName, root);
                 return null;
             }
 
             if (arguments.Server is null || arguments.Token is null)
             {
-                Log.Error("Give both --server and --token, as 'vx agent add <name>' prints them: VertexAgent --server <server> --token <token>.");
+                Log.Error("Give both --server and --token, as 'vx agent add' prints them: VertexAgent --server <server> --token <token>.");
                 return null;
             }
 
             if (!arguments.Token.StartsWith("vxa_", StringComparison.Ordinal))
             {
-                Log.Error("That isn't a build agent token (they start with vxa_). Get one with 'vx agent add <name>', or 'vx agent token <name>' for an existing agent.");
+                Log.Error("That isn't a build agent token (they start with vxa_). Get one with 'vx agent add', or 'vx agent token <name>' for an existing agent.");
                 return null;
             }
 

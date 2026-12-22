@@ -34,17 +34,16 @@ namespace Vertex.Server.Agents
         }
 
         /// <summary>
-        /// Adds an agent and makes the token it enrolls with.
+        /// Adds an agent and makes the token it enrolls with. The agent names itself after its machine and labels itself
+        /// with its OS and CPU type when it first connects.
         /// </summary>
-        /// <return>201 with the token (shown only this once), 400 for a bad name or label, or 409 when the name is taken.</return>
+        /// <return>201 with the token (shown only this once).</return>
         [HttpPost]
         [ProducesResponseType(StatusCodes.Status201Created)]
-        [ProducesResponseType(StatusCodes.Status400BadRequest)]
         [ProducesResponseType(StatusCodes.Status403Forbidden)]
-        [ProducesResponseType(StatusCodes.Status409Conflict)]
-        public async Task<ActionResult<AgentTokenResponse>> CreateAsync([FromBody] CreateAgentRequest request, CancellationToken cancellationToken)
+        public async Task<ActionResult<AgentTokenResponse>> CreateAsync(CancellationToken cancellationToken)
         {
-            return Answer(await _agents.CreateAsync(User, request.Name, request.Labels, cancellationToken));
+            return Answer(await _agents.CreateAsync(User, cancellationToken));
         }
 
         /// <summary>

@@ -17,9 +17,12 @@ namespace Vertex.Core.Net.Interfaces
             return SendAsync<IReadOnlyList<VAgent>>(HttpMethod.Get, "api/v1/agents", cancellationToken: ct);
         }
 
-        public Task<ServerResult<AgentTokenResponse>> CreateAgentAsync(CreateAgentRequest request, CancellationToken ct = default)
+        /// <summary>
+        /// Adds an agent and makes the token it enrolls with; it names and labels itself when it first connects.
+        /// </summary>
+        public Task<ServerResult<AgentTokenResponse>> CreateAgentAsync(CancellationToken ct = default)
         {
-            return SendAsync<AgentTokenResponse>(HttpMethod.Post, "api/v1/agents", request, ct);
+            return SendAsync<AgentTokenResponse>(HttpMethod.Post, "api/v1/agents", cancellationToken: ct);
         }
 
         public Task<ServerResult<VAgent>> UpdateAgentAsync(string name, UpdateAgentRequest request, CancellationToken ct = default)

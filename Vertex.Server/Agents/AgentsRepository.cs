@@ -1,5 +1,6 @@
 // Copyright 2026 Entex Interactive
 
+using System.Security.Cryptography;
 using Dapper;
 using EntexInteractive.Extensions;
 using Npgsql;
@@ -63,6 +64,11 @@ namespace Vertex.Server.Agents
         // also evict the key explicitly.
         private const double LoginCacheMinutes = 1;
 
+        /// <summary>The name an agent has until it first connects and takes its machine's name.</summary>
+        public const string PendingPrefix = "new-";
+
+        private const int MaximumNameLength = 64;
+
         private const string Columns = "id, name, token_hash, labels, enabled, created_at, reported_labels, host, os, arch, version, cores, memory_bytes, " +
                                        "stream_id, connected_at, disconnected_at, last_seen_at";
 
@@ -109,29 +115,83 @@ namespace Vertex.Server.Agents
         }
 
         /// <summary>
-        /// Adds an agent with a new token.
+        /// Adds an agent with a new token. It's named new-xxxxxx until it first connects and takes its machine's name
+        /// (<see cref="ClaimHostNameAsync"/>); its OS and CPU type come from the agent too.
         /// </summary>
-        /// <returns>The token (only available now) and the row, or null when the name is taken.</returns>
-        public async Task<(string Token, AgentRow Agent)?> CreateAsync(string name, IReadOnlyList<string> labels, Guid createdBy, CancellationToken ct)
+        /// <returns>The token (only available now) and the row.</returns>
+        public async Task<(string Token, AgentRow Agent)> CreateAsync(Guid createdBy, CancellationToken ct)
         {
-            string token = AgentTokens.Create();
-            const string sql = "INSERT INTO agents.agents (id, name, token_hash, labels, enabled, created_by, created_at) " +
-                               "VALUES (@Id, @Name, @Hash, @Labels, TRUE, @CreatedBy, @Now) ON CONFLICT DO NOTHING RETURNING " + Columns + ";";
+            const string sql = "INSERT INTO agents.agents (id, name, token_hash, enabled, created_by, created_at) " +
+                               "VALUES (@Id, @Name, @Hash, TRUE, @CreatedBy, @Now) ON CONFLICT DO NOTHING RETURNING " + Columns + ";";
 
             await using NpgsqlConnection connection = _database.CreateConnection();
-            AgentRow? row = await connection.QuerySingleOrDefaultAsync<AgentRow>(new CommandDefinition(sql, new
+            while (true)
             {
-                Id = Guid.NewGuid(),
-                Name = name,
-                Hash = AgentTokens.Hash(token),
-                Labels = labels.ToArray(),
-                CreatedBy = createdBy,
-                Now = Now()
-            }, cancellationToken: ct));
+                // Placeholder names are random; on the rare clash with another agent's name, draw again.
+                string token = AgentTokens.Create();
+                AgentRow? row = await connection.QuerySingleOrDefaultAsync<AgentRow>(new CommandDefinition(sql, new
+                {
+                    Id = Guid.NewGuid(),
+                    Name = PendingPrefix + Convert.ToHexStringLower(RandomNumberGenerator.GetBytes(3)),
+                    Hash = AgentTokens.Hash(token),
+                    CreatedBy = createdBy,
+                    Now = Now()
+                }, cancellationToken: ct));
 
-            if (row is null) return null;
-            await _cache.DeleteCachedValueAsync(AgentTokens.CacheKey(row.TokenHash), ct);
-            return (token, row);
+                if (row is null) continue;
+                await _cache.DeleteCachedValueAsync(AgentTokens.CacheKey(row.TokenHash), ct);
+                return (token, row);
+            }
+        }
+
+        /// <summary>
+        /// On an agent's first connection, names it after its machine: the host name, or host-2, host-3, ... when another
+        /// agent has that name. Later connections keep the name, so jobs aimed at it keep working.
+        /// </summary>
+        /// <returns>The name it took, or null when it had already connected before (or was removed).</returns>
+        public async Task<string?> ClaimHostNameAsync(Guid id, string host, CancellationToken ct)
+        {
+            const string sql = "UPDATE agents.agents SET name = @Name WHERE id = @Id AND connected_at IS NULL " +
+                               "AND NOT EXISTS (SELECT 1 FROM agents.agents o WHERE lower(o.name) = lower(@Name) AND o.id <> @Id) RETURNING token_hash;";
+
+            string baseName = HostToName(host);
+            await using NpgsqlConnection connection = _database.CreateConnection();
+            for (int attempt = 1; attempt <= 100; attempt++)
+            {
+                string suffix = attempt == 1 ? string.Empty : "-" + attempt;
+                string name = Clip(baseName, MaximumNameLength - suffix.Length) + suffix;
+                try
+                {
+                    byte[]? hash = await connection.QuerySingleOrDefaultAsync<byte[]>(new CommandDefinition(sql, new { Id = id, Name = name }, cancellationToken: ct));
+                    if (hash is not null)
+                    {
+                        // The login cache holds the old name.
+                        await _cache.DeleteCachedValueAsync(AgentTokens.CacheKey(hash), ct);
+                        return name;
+                    }
+                }
+                catch (PostgresException e) when (e.SqlState == PostgresErrorCodes.UniqueViolation)
+                {
+                    // Another agent took the name in the meantime; try the next.
+                    continue;
+                }
+
+                // Not renamed: either the name is taken (try the next), or the agent connected before or is gone (stop).
+                bool pending = await connection.ExecuteScalarAsync<bool>(new CommandDefinition(
+                    "SELECT EXISTS (SELECT 1 FROM agents.agents WHERE id = @Id AND connected_at IS NULL);", new { Id = id }, cancellationToken: ct));
+                if (!pending) return null;
+            }
+
+            return null;
+        }
+
+        /// <summary>
+        /// A host name as an agent name, in lowercase: letters, digits, '.', '-' and '_' kept, anything else a '-'.
+        /// </summary>
+        private static string HostToName(string host)
+        {
+            string name = new string(host.Trim().ToLowerInvariant().Select(c => char.IsAsciiLetterOrDigit(c) || c is '.' or '-' or '_' ? c : '-').ToArray()).Trim('-', '.');
+            return name.Length == 0 ? "agent" : Clip(name, MaximumNameLength);
         }
 
         /// <summary>

@@ -126,13 +126,7 @@ export interface paths {
                 path?: never;
                 cookie?: never;
             };
-            requestBody: {
-                content: {
-                    "application/json": components["schemas"]["CreateAgentDto"];
-                    "text/json": components["schemas"]["CreateAgentDto"];
-                    "application/*+json": components["schemas"]["CreateAgentDto"];
-                };
-            };
+            requestBody?: never;
             responses: {
                 /** @description OK */
                 200: {
@@ -2587,12 +2581,6 @@ export interface components {
             projectId: string;
             folder: string;
             branch: null | string;
-        };
-        /** @description A new build agent, like `vx agent add`. */
-        CreateAgentDto: {
-            name: string;
-            /** @description Labels jobs can ask it for, e.g. `ue5` or `gpu`. */
-            labels: null | string[];
         };
         /** @description A new branch, like `vx branch`. */
         CreateBranchDto: {

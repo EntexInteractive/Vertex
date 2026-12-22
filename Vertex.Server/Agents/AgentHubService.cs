@@ -39,8 +39,13 @@ namespace Vertex.Server.Agents
         {
             Guid agentId = context.GetHttpContext().User.GetAgentId();
             Guid streamId = Guid.NewGuid();
+
+            // A new agent takes its machine's name the first time it connects.
+            string? named = await _agents.ClaimHostNameAsync(agentId, request.Host, context.CancellationToken);
+            if (named is not null) _logger.LogInformation("New agent {Agent} enrolled from {Host}", named, request.Host);
+
             AgentRow row = await _agents.ConnectAsync(agentId, streamId, request, context.CancellationToken)
-                           ?? throw new RpcException(new Status(StatusCode.Unauthenticated, "This agent was removed from the server. Add it again with 'vx agent add <name>'."));
+                           ?? throw new RpcException(new Status(StatusCode.Unauthenticated, "This agent was removed from the server. Add it again with 'vx agent add'."));
 
             // Whatever was assigned to the agent and it no longer has (it restarted, or never got the message) goes back
             // in the queue now rather than when it goes stale.

@@ -74,7 +74,7 @@ namespace Vertex.Agent.Services
                 catch (RpcException ex) when (ex.StatusCode is StatusCode.Unauthenticated or StatusCode.PermissionDenied)
                 {
                     _logger.LogError("{Server} refused this agent's token: it was replaced, or the agent was removed. Get a new one with 'vx agent token <name>' " +
-                                     "(or 'vx agent add <name>'), then start the agent once with: VertexAgent --server {Server} --token <token>. Trying again in {Minutes} minutes.",
+                                     "(or 'vx agent add'), then start the agent once with: VertexAgent --server {Server} --token <token>. Trying again in {Minutes} minutes.",
                         _config.Server, _config.Server, SetupRetry.TotalMinutes);
                     wait = SetupRetry;
                 }

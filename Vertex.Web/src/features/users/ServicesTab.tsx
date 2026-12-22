@@ -1,7 +1,7 @@
 import {type FormEvent, useState} from 'react'
 import {EmptyState} from '../../components/EmptyState'
 import {Icon} from '../../components/Icon'
-import {Banner, ConfirmDialog, ContextMenu, type MenuItem, Modal, PaneHeader} from '../../components/ui'
+import {Banner, ConfirmDialog, ContextMenu, type MenuItem, Modal, PaneHeader, RefreshButton} from '../../components/ui'
 import {useMenuAt} from '../../components/useMenuAt'
 import {VirtualList} from '../../components/VirtualList'
 import {call, host, type HostSchemas} from '../../host/client'
@@ -79,9 +79,7 @@ export function ServicesTab() {
         <div className="users-pane">
             <UsersTabs/>
             <PaneHeader title="Services" count={services.data?.length}>
-                <button type="button" className="icon-button" title="Refresh" aria-label="Refresh" onClick={() => setReload(n => n + 1)}>
-                    <Icon name="refresh" size={15}/>
-                </button>
+                <RefreshButton loading={services.loading} onClick={() => setReload(n => n + 1)}/>
                 <button type="button" className="button small primary" onClick={() => setCreating(true)}>
                     <Icon name="plus" size={13}/>
                     New service

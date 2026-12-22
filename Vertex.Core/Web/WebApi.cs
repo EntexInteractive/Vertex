@@ -215,10 +215,6 @@ namespace Vertex.Core.Web
     /// <summary>A new token's secret, shown only this once.</summary>
     public sealed record NewServiceTokenDto(string Token, Guid TokenId, string Service);
 
-    /// <summary>A new build agent, like <c>vx agent add</c>.</summary>
-    /// <param name="Labels">Labels jobs can ask it for, e.g. <c>ue5</c> or <c>gpu</c>.</param>
-    public sealed record CreateAgentDto(string Name, IReadOnlyList<string>? Labels);
-
     /// <summary>Changes to a build agent. Null leaves a value as it is; <paramref name="Labels"/> replaces the admin's labels.</summary>
     public sealed record UpdateAgentDto(bool? Enabled, IReadOnlyList<string>? Labels);
 

@@ -37,11 +37,10 @@ namespace Vertex.Gui.Controllers
         /// Adds an agent, like <c>vx agent add</c>. The token is shown only this once.
         /// </summary>
         [HttpPost]
-        public async Task<AgentTokenDto> Create(CreateAgentDto request, CancellationToken cancellationToken)
+        public async Task<AgentTokenDto> Create(CancellationToken cancellationToken)
         {
             using AgentsInterface agents = Connect();
-            AgentTokenResponse created = ServerResults.Unwrap(await agents.CreateAgentAsync(new CreateAgentRequest(request.Name?.Trim() ?? string.Empty, request.Labels), cancellationToken),
-                "add the agent");
+            AgentTokenResponse created = ServerResults.Unwrap(await agents.CreateAgentAsync(cancellationToken), "add the agent");
             return new AgentTokenDto(created.Token, created.Agent);
         }
 

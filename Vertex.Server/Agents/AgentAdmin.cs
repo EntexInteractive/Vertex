@@ -9,7 +9,6 @@ using Vertex.Server.Auth;
 using Vertex.Server.Branches;
 using Vertex.Server.Events;
 using Vertex.Server.Projects;
-using Vertex.Server.Users;
 
 namespace Vertex.Server.Agents
 {
@@ -59,28 +58,18 @@ namespace Vertex.Server.Agents
         }
 
         /// <summary>
-        /// Adds an agent and makes the token it enrolls with.
+        /// Adds an agent and makes the token it enrolls with. Nothing else is asked: the agent names itself after its
+        /// machine and labels itself with its OS and CPU type when it first connects.
         /// </summary>
-        /// <returns>201 with the token (shown only this once), 400 for a bad name or label, or 409 when the name is taken.</returns>
-        public async Task<AdminResult<AgentTokenResponse>> CreateAsync(ClaimsPrincipal caller, string? name, IReadOnlyList<string>? labels, CancellationToken ct)
+        /// <returns>201 with the token (shown only this once).</returns>
+        public async Task<AdminResult<AgentTokenResponse>> CreateAsync(ClaimsPrincipal caller, CancellationToken ct)
         {
             if (!caller.IsServerAdmin()) return AdminResult<AgentTokenResponse>.Fail(StatusCodes.Status403Forbidden, AdminOnly);
 
-            string? nameError = PrincipalNames.Validate(name);
-            if (nameError is not null) return AdminResult<AgentTokenResponse>.Fail(StatusCodes.Status400BadRequest, nameError);
-
-            (IReadOnlyList<string> clean, string? labelError) = CleanLabels(labels ?? []);
-            if (labelError is not null) return AdminResult<AgentTokenResponse>.Fail(StatusCodes.Status400BadRequest, labelError);
-
-            string trimmed = name!.Trim();
-            (string Token, AgentRow Agent)? created = await _agents.CreateAsync(trimmed, clean, caller.GetUserId(), ct);
-            if (created is null)
-                return AdminResult<AgentTokenResponse>.Fail(StatusCodes.Status409Conflict,
-                    $"There's already an agent named '{trimmed}'. Pick another name, or make a new token for it with 'vx agent token {trimmed}'.");
-
-            VAgent added = ToAgent(created.Value.Agent, null, Now());
+            (string token, AgentRow row) = await _agents.CreateAsync(caller.GetUserId(), ct);
+            VAgent added = ToAgent(row, null, Now());
             await PublishAsync(ServerEventTypes.AgentAdded, added, caller);
-            return AdminResult<AgentTokenResponse>.Ok(new AgentTokenResponse(created.Value.Token, added), StatusCodes.Status201Created);
+            return AdminResult<AgentTokenResponse>.Ok(new AgentTokenResponse(token, added), StatusCodes.Status201Created);
         }
 
         /// <summary>
@@ -180,7 +169,7 @@ namespace Vertex.Server.Agents
             else if (!agents.Any(a => a.Enabled && a.IsOnline(now)))
             {
                 return AdminResult<VJob>.Fail(StatusCodes.Status409Conflict, agents.Count == 0
-                    ? "There are no build agents yet. Add one with 'vx agent add <name>' and start VertexAgent on that machine with the line it prints."
+                    ? "There are no build agents yet. Add one with 'vx agent add' and start VertexAgent on that machine with the line it prints."
                     : "No build agent is connected and enabled. See them with 'vx agents'.");
             }
 
@@ -244,7 +233,7 @@ namespace Vertex.Server.Agents
 
         private static string NotFound(string name)
         {
-            return $"There's no agent named '{name}'. See them with 'vx agents', or add one with 'vx agent add {name}'.";
+            return $"There's no agent named '{name}'. See them with 'vx agents', or add one with 'vx agent add'.";
         }
 
         private static long Now()

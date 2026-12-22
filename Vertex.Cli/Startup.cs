@@ -130,9 +130,8 @@ namespace Vertex.Cli
             {
                 branch.SetDescription("Manages build agents: machines running VertexAgent that take jobs from the server (server admins only).");
                 branch.SetDefaultCommand<ListAgentsCommand>();
-                branch.AddCommand<AddAgentCommand>("add").WithDescription("Adds a build agent and prints the line that starts it on its machine.")
-                    .WithExample("agent", "add", "build-01")
-                    .WithExample("agent", "add", "build-01", "--label", "ue5,gpu");
+                branch.AddCommand<AddAgentCommand>("add").WithDescription("Makes a token for a new build agent and prints the line that starts it on its machine.")
+                    .WithExample("agent", "add");
                 branch.AddCommand<ListAgentsCommand>("list").WithDescription("Lists build agents: connected or not, and what they're doing. Same as 'vx agents'.");
                 branch.AddCommand<AgentLabelCommand>("label").WithDescription("Shows an agent's labels, adds some, or takes them away with --remove.")
                     .WithExample("agent", "label", "build-01", "ue5", "gpu")
