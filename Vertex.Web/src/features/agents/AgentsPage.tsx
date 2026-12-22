@@ -26,8 +26,8 @@ const RELOAD_DELAY_MS = 250
 
 /**
  * The Agents section, like `vx agent`: machines running VertexAgent that take jobs from the server, shared by every
- * project. Add one (the page shows the line to run on that machine), see which are connected and what they're doing,
- * change their labels, turn them off and on, give one a new token, remove one, or send a test job through the whole
+ * project. Add one (the page shows the line to run on that machine), see which are connected, what they're doing and
+ * how much disk they have left, change their pools, turn them off and on, give one a new token, remove one, or send a test job through the whole
  * path. Server admins only; the server checks too.
  */
 export function AgentsPage() {
@@ -38,7 +38,7 @@ export function AgentsPage() {
     const [notice, setNotice] = useState<Notice>()
     const [secret, setSecret] = useState<NewToken>()
     const [open, setOpen] = useState<string>()
-    const [labelsFor, setLabelsFor] = useState<Agent>()
+    const [poolsFor, setPoolsFor] = useState<Agent>()
     const [pending, setPending] = useState<Pending>()
     const [busy, setBusy] = useState(false)
     const [testing, setTesting] = useState<string | null>()
@@ -51,7 +51,7 @@ export function AgentsPage() {
     const pools = poolsOf(agents.data ?? [])
     // A pool that emptied (its last agent was removed) falls back to every agent.
     const shownPool = pools.some(p => p.key === pool) ? pool : ''
-    const listed = (agents.data ?? []).filter(a => shownPool === '' || poolKey(a) === shownPool)
+    const listed = (agents.data ?? []).filter(a => shownPool === '' || a.pools.includes(shownPool))
 
     // Follow the server's agent events (agent.connected, agent.busy, ...) and reload on each burst. 'resync' comes
     // whenever the stream (re)connects, which covers anything missed while it was down.
@@ -63,7 +63,7 @@ export function AgentsPage() {
         reloadTimer.current = window.setTimeout(() => setReload(n => n + 1), RELOAD_DELAY_MS)
     })
 
-    // Adding makes the token at once and shows the line to run: the agent names and labels itself when it connects.
+    // Adding makes the token at once and shows the line to run: the agent names itself and joins its pools when it connects.
     const [adding, setAdding] = useState(false)
     const addAgent = async () => {
         setAdding(true)
@@ -130,11 +130,11 @@ export function AgentsPage() {
             ? {
                 title: `Disable ${agent.name}`, confirm: 'Disable', danger: true, done: `Disabled ${agent.name}: it gets no new jobs.`,
                 body: `${agent.name} stays connected but gets no new jobs${agent.currentJob ? `, and finishes job #${agent.currentJob.number} first` : ''}. Enable it again any time.`,
-                run: () => call(host.PATCH('/api/agents/{name}', {params: {path: {name: agent.name}}, body: {enabled: false, labels: null}})),
+                run: () => call(host.PATCH('/api/agents/{name}', {params: {path: {name: agent.name}}, body: {enabled: false, pools: null}})),
             }
             : {
                 title: `Enable ${agent.name}`, confirm: 'Enable', done: `Enabled ${agent.name}: it takes jobs again.`, body: `${agent.name} takes jobs again${agent.online ? '' : ' once it connects'}.`,
-                run: () => call(host.PATCH('/api/agents/{name}', {params: {path: {name: agent.name}}, body: {enabled: true, labels: null}})),
+                run: () => call(host.PATCH('/api/agents/{name}', {params: {path: {name: agent.name}}, body: {enabled: true, pools: null}})),
             }),
         token: (agent: Agent) => setPending({
             title: `New token for ${agent.name}`, confirm: 'Make new token', danger: true, done: `Made a new token for ${agent.name}.`,
@@ -153,9 +153,9 @@ export function AgentsPage() {
             <PaneHeader title="Agents" count={agents.data?.length}>
                 {pools.length > 0 && (
                     <select className="grant-level agents-pool" value={shownPool} onChange={e => setPool(e.target.value)} aria-label="Pool"
-                            title="Agents by the system they run on: the OS and CPU type each one reports">
-                        <option value="">All pools ({connected} of {agents.data?.length ?? 0} online)</option>
-                        {pools.map(p => <option key={p.key} value={p.key}>{p.name} ({p.online} of {p.total} online)</option>)}
+                            title="Show the agents in one pool. Every agent starts in its OS's and CPU type's pools; jobs ask for pools.">
+                        <option value="">All agents ({connected} of {agents.data?.length ?? 0} online)</option>
+                        {pools.map(p => <option key={p.key} value={p.key}>{p.key} ({p.online} of {p.total} online)</option>)}
                     </select>
                 )}
                 <RefreshButton loading={agents.loading} onClick={() => setReload(n => n + 1)}/>
@@ -180,7 +180,8 @@ export function AgentsPage() {
                 <span/>
                 <span>Agent</span>
                 <span>Status</span>
-                <span>Labels</span>
+                <span>Pools</span>
+                <span>Free disk</span>
                 <span>Version</span>
                 <span>Last seen</span>
                 <span/>
@@ -196,21 +197,21 @@ export function AgentsPage() {
                     <EmptyState icon="server" title="No agents in this pool"/>
                 ) : (
                     <VirtualList items={listed} rowHeight={ROW_HEIGHT} label="Agents" render={item => (
-                        <AgentRow agent={item} busy={busy || testing !== undefined} onOpen={() => setOpen(item.name)} onLabels={() => setLabelsFor(item)}
+                        <AgentRow agent={item} busy={busy || testing !== undefined} onOpen={() => setOpen(item.name)} onPools={() => setPoolsFor(item)}
                                   onTest={() => void sendTest(item.name)} onDisable={() => ask.disable(item)} onToken={() => ask.token(item)} onRemove={() => ask.remove(item)}/>
                     )}/>
                 )}
             </div>
-            {labelsFor && (
-                <LabelsDialog agent={labelsFor} onClose={() => setLabelsFor(undefined)} onSaved={agent => {
-                    setLabelsFor(undefined)
-                    setNotice({tone: 'success', text: `${agent.name}'s labels: ${agent.labels.length ? agent.labels.join(', ') : 'none'}.`})
+            {poolsFor && (
+                <PoolsDialog agent={poolsFor} onClose={() => setPoolsFor(undefined)} onSaved={agent => {
+                    setPoolsFor(undefined)
+                    setNotice({tone: 'success', text: agent.pools.length ? `${agent.name} is in ${agent.pools.join(', ')}.` : `${agent.name} is in no pools: only jobs aimed at it by name run there.`})
                     setReload(n => n + 1)
                 }}/>
             )}
             {secret && <EnrollDialog token={secret} server={session?.server ?? ''} onClose={() => setSecret(undefined)}/>}
-            {shown && !pending && !labelsFor && !secret && (
-                <AgentDialog agent={shown} onClose={() => setOpen(undefined)} onLabels={() => setLabelsFor(shown)}/>
+            {shown && !pending && !poolsFor && !secret && (
+                <AgentDialog agent={shown} onClose={() => setOpen(undefined)} onPools={() => setPoolsFor(shown)}/>
             )}
             {pending && (
                 <ConfirmDialog title={pending.title} confirm={pending.confirm} danger={pending.danger} busy={busy} onConfirm={() => void run(pending)} onClose={() => setPending(undefined)}>
@@ -246,7 +247,7 @@ function StatusBadge({agent}: {agent: Agent}) {
     )
 }
 
-type Pool = {key: string; name: string; online: number; total: number}
+type Pool = {key: string; online: number; total: number}
 
 const OS_NAMES: Record<string, string> = {windows: 'Windows', linux: 'Linux', macos: 'macOS'}
 
@@ -254,23 +255,18 @@ function osName(os: string): string {
     return OS_NAMES[os] ?? os.charAt(0).toUpperCase() + os.slice(1)
 }
 
-/** The system an agent runs on, e.g. `windows/x64`; agents that never connected haven't said. */
-function poolKey(agent: Agent): string {
-    return agent.os ? `${agent.os}/${agent.arch ?? ''}` : 'none'
-}
-
-/** One pool per OS and CPU type among the agents, e.g. Windows x64 and Linux arm64, most agents first. */
+/** Every pool the agents are in, with how many of each are online: the biggest first. */
 function poolsOf(agents: Agent[]): Pool[] {
     const pools = new Map<string, Pool>()
     for (const agent of agents) {
-        const key = poolKey(agent)
-        const name = agent.os ? `${osName(agent.os)} ${agent.arch ?? ''}`.trim() : 'Not connected yet'
-        const pool = pools.get(key) ?? {key, name, online: 0, total: 0}
-        pool.total++
-        if (agent.online) pool.online++
-        pools.set(key, pool)
+        for (const key of agent.pools) {
+            const pool = pools.get(key) ?? {key, online: 0, total: 0}
+            pool.total++
+            if (agent.online) pool.online++
+            pools.set(key, pool)
+        }
     }
-    return [...pools.values()].sort((a, b) => b.total - a.total || a.name.localeCompare(b.name))
+    return [...pools.values()].sort((a, b) => b.total - a.total || a.key.localeCompare(b.key))
 }
 
 /** The OS and CPU type as bubbles next to the machine's name. */
@@ -284,23 +280,44 @@ function SystemChips({agent}: {agent: Agent}) {
     )
 }
 
-/** Labels jobs can match: the admin's in full, the agent's own dimmed. OS and CPU type show as bubbles instead. */
-function Labels({agent}: {agent: Agent}) {
-    const own = agent.reportedLabels.filter(l => !agent.labels.includes(l) && l !== agent.os && l !== agent.arch)
-    if (agent.labels.length === 0 && own.length === 0) return <span className="muted">None</span>
+/** The pools jobs can ask for. */
+function Pools({agent}: {agent: Agent}) {
+    if (agent.pools.length === 0) return <span className="muted">{agent.host ? 'None' : 'Joins its pools when it connects'}</span>
     return (
-        <span className="agent-labels">
-            {agent.labels.map(l => <span key={l} className="agent-label">{l}</span>)}
-            {own.map(l => <span key={l} className="agent-label reported" title="Reported by the agent">{l}</span>)}
+        <span className="agent-pools">
+            {agent.pools.map(p => <span key={p} className="agent-pool">{p}</span>)}
         </span>
     )
 }
 
-function AgentRow({agent, busy, onOpen, onLabels, onTest, onDisable, onToken, onRemove}: {
+/** Running out: under a tenth of the drive, or under 20 GB. Builds fail in odd ways when the disk fills. */
+const LOW_DISK_BYTES = 20 * 1024 ** 3
+
+function diskLow(agent: Agent): boolean {
+    const free = agent.diskFreeBytes ?? 0
+    return agent.diskTotalBytes != null && agent.diskTotalBytes > 0 && (free < agent.diskTotalBytes / 10 || free < LOW_DISK_BYTES)
+}
+
+/** Free space on the agent's drive, as a bar of what's used and the free amount. */
+function Disk({agent, wide}: {agent: Agent; wide?: boolean}) {
+    const total = agent.diskTotalBytes
+    const free = agent.diskFreeBytes
+    if (total == null || total <= 0 || free == null) return <span className="muted">{wide ? 'Unknown: the agent hasn\'t reported it yet' : ''}</span>
+    const used = Math.min(100, Math.max(0, (1 - free / total) * 100))
+    const low = diskLow(agent)
+    return (
+        <span className={`agent-disk ${low ? 'low' : ''} ${wide ? 'wide' : ''}`} title={`${formatBytes(free)} free of ${formatBytes(total)}${agent.root ? ` on the drive holding ${agent.root}` : ''}`}>
+            <span className="agent-disk-bar" aria-hidden="true"><i style={{width: `${used}%`}}/></span>
+            <span>{wide ? `${formatBytes(free)} free of ${formatBytes(total)}` : formatBytes(free)}</span>
+        </span>
+    )
+}
+
+function AgentRow({agent, busy, onOpen, onPools, onTest, onDisable, onToken, onRemove}: {
     agent: Agent
     busy: boolean
     onOpen: () => void
-    onLabels: () => void
+    onPools: () => void
     onTest: () => void
     onDisable: () => void
     onToken: () => void
@@ -310,7 +327,7 @@ function AgentRow({agent, busy, onOpen, onLabels, onTest, onDisable, onToken, on
     const connected = agent.online
     const items: MenuItem[] = [
         {label: 'Details', icon: 'eye', onClick: onOpen},
-        {label: 'Edit labels…', icon: 'tasks', onClick: onLabels, disabled: busy},
+        {label: 'Edit pools…', icon: 'tasks', onClick: onPools, disabled: busy},
         {label: 'Send test job', icon: 'check', onClick: onTest, disabled: busy || agent.status !== 'Online'},
         'separator',
         {label: agent.enabled ? 'Disable…' : 'Enable…', icon: agent.enabled ? 'lock' : 'unlock', danger: agent.enabled, onClick: onDisable, disabled: busy},
@@ -323,12 +340,12 @@ function AgentRow({agent, busy, onOpen, onLabels, onTest, onDisable, onToken, on
             <span className="users-name">
                 <b>
                     <span className="agent-host">{agent.host ?? agent.name}</span>
-                    <SystemChips agent={agent}/>
                 </b>
                 <small>{subtitle(agent)}</small>
             </span>
             <StatusBadge agent={agent}/>
-            <Labels agent={agent}/>
+            <Pools agent={agent}/>
+            <Disk agent={agent}/>
             <span className="muted">{agent.version ?? ''}</span>
             {connected ? <time>Now</time> : <When at={agent.lastSeenAt}/>}
             <button type="button" className="icon-button row-menu" aria-label={`Actions for ${agent.name}`} title="Actions" aria-expanded={menu.at !== undefined}
@@ -348,16 +365,17 @@ function AgentRow({agent, busy, onOpen, onLabels, onTest, onDisable, onToken, on
     )
 }
 
-/** Under the machine's name: the agent's own name when it differs, and the job it's on. */
+/** Under the machine's name: the agent's own name when it differs, its address, and the job it's on. */
 function subtitle(agent: Agent): string {
     if (!agent.host) return 'Waiting for its machine to connect'
     const parts = [agent.host.toLowerCase() !== agent.name.toLowerCase() ? agent.name : null,
+        agent.addresses[0] ?? agent.remoteAddress,
         agent.currentJob ? `Job #${agent.currentJob.number}: ${agent.currentJob.kind} in ${agent.currentJob.project}` : null]
     return parts.filter(Boolean).join(' · ')
 }
 
-/** Splits "ue5, gpu windows" into labels. */
-function parseLabels(text: string): string[] {
+/** Splits "ue5, gpu windows" into pools. */
+function parsePools(text: string): string[] {
     return text.split(/[\s,]+/).map(l => l.trim().toLowerCase()).filter(l => l.length > 0)
 }
 
@@ -380,7 +398,7 @@ function EnrollDialog({token, server, onClose}: {token: NewToken; server: string
                         {copied ? 'Copied' : 'Copy'}
                     </button>
                 </div>
-                {isNew && <p>The agent names itself after the machine and labels itself with its OS and CPU type. Add more labels once it shows up here.</p>}
+                {isNew && <p>The agent names itself after the machine and joins its OS's and CPU type's pools (like <code>windows</code> and <code>x64</code>). Add it to more pools once it shows up here.</p>}
                 <Banner tone="warning">Copy it now: the token won't be shown again. Anyone with it can take jobs as {isNew ? 'this agent' : token.agent.name}.</Banner>
                 <p className="muted users-note">
                     If the machine reaches the server by another address, use that instead. The token doesn't expire{isNew ? '.' : <>; make a new one here or with <code>vx agent token {token.agent.name}</code>.</>}
@@ -390,9 +408,9 @@ function EnrollDialog({token, server, onClose}: {token: NewToken; server: string
     )
 }
 
-/** `vx agent label`: the admin's labels, as one editable list. */
-function LabelsDialog({agent, onClose, onSaved}: {agent: Agent; onClose: () => void; onSaved: (agent: Agent) => void}) {
-    const [labels, setLabels] = useState(agent.labels.join(', '))
+/** `vx agent pool`: the agent's pools, as one editable list. */
+function PoolsDialog({agent, onClose, onSaved}: {agent: Agent; onClose: () => void; onSaved: (agent: Agent) => void}) {
+    const [pools, setPools] = useState(agent.pools.join(', '))
     const [busy, setBusy] = useState(false)
     const [error, setError] = useState<string>()
 
@@ -402,7 +420,7 @@ function LabelsDialog({agent, onClose, onSaved}: {agent: Agent; onClose: () => v
         setBusy(true)
         setError(undefined)
         try {
-            onSaved(await call(host.PATCH('/api/agents/{name}', {params: {path: {name: agent.name}}, body: {enabled: null, labels: parseLabels(labels)}})))
+            onSaved(await call(host.PATCH('/api/agents/{name}', {params: {path: {name: agent.name}}, body: {enabled: null, pools: parsePools(pools)}})))
         } catch (e) {
             setError(errorText(e))
             setBusy(false)
@@ -410,34 +428,40 @@ function LabelsDialog({agent, onClose, onSaved}: {agent: Agent; onClose: () => v
     }
 
     return (
-        <Modal title={`${agent.name}: labels`} onClose={onClose} footer={
+        <Modal title={`${agent.name}: pools`} onClose={onClose} footer={
             <>
                 <button type="button" className="button" onClick={onClose}>Cancel</button>
-                <button type="submit" form="agent-labels-form" className="button primary" disabled={busy}>Save labels</button>
+                <button type="submit" form="agent-pools-form" className="button primary" disabled={busy}>Save pools</button>
             </>
         }>
-            <form id="agent-labels-form" className="form" onSubmit={submit}>
+            <form id="agent-pools-form" className="form" onSubmit={submit}>
                 {error && <Banner tone="error">{error}</Banner>}
                 <label className="field">
-                    <span>Labels</span>
-                    <input value={labels} onChange={e => setLabels(e.target.value)} autoFocus spellCheck={false} autoComplete="off" placeholder="e.g. ue5, gpu"/>
-                    <small>Separate them with commas or spaces. A job runs only on an agent with every label it asks for.</small>
+                    <span>Pools</span>
+                    <input value={pools} onChange={e => setPools(e.target.value)} autoFocus spellCheck={false} autoComplete="off" placeholder="e.g. windows, x64, ue5"/>
+                    <small>Separate them with commas or spaces. A job runs only on an agent in every pool it asks for.</small>
                 </label>
-                {agent.reportedLabels.length > 0 && <p className="muted users-note">From the agent itself: {agent.reportedLabels.join(', ')}.</p>}
+                <p className="muted users-note">
+                    {agent.os
+                        ? <>It started in <code>{agent.os}</code>{agent.arch ? <> and <code>{agent.arch}</code></> : null}, its OS and CPU type. Take it out of those only if jobs for them shouldn't run here.</>
+                        : 'It joins its OS\'s and CPU type\'s pools when it first connects.'}
+                </p>
             </form>
         </Modal>
     )
 }
 
-/** One agent: its machine, labels and what it's doing. */
-function AgentDialog({agent, onClose, onLabels}: {agent: Agent; onClose: () => void; onLabels: () => void}) {
+/** One agent: its machine, pools and what it's doing. */
+function AgentDialog({agent, onClose, onPools}: {agent: Agent; onClose: () => void; onPools: () => void}) {
     const job = agent.currentJob
+    // The server sees the router's or proxy's address when the agent is behind one: show it only when it adds something.
+    const seenAs = agent.remoteAddress && !agent.addresses.includes(agent.remoteAddress) ? agent.remoteAddress : null
     return (
         <Modal title={agent.name} onClose={onClose} footer={
             <>
-                <button type="button" className="button" onClick={onLabels}>
+                <button type="button" className="button" onClick={onPools}>
                     <Icon name="tasks" size={14}/>
-                    Edit labels
+                    Edit pools
                 </button>
                 <button type="button" className="button primary" onClick={onClose}>Close</button>
             </>
@@ -447,13 +471,30 @@ function AgentDialog({agent, onClose, onLabels}: {agent: Agent; onClose: () => v
                 <dd><StatusBadge agent={agent}/></dd>
                 <dt>Job</dt>
                 <dd>{job ? `#${job.number} ${job.kind} in ${job.project}/${job.branch}, requested by ${job.requestedBy} (${job.status})` : <span className="muted">None</span>}</dd>
+                <dt>Pools</dt>
+                <dd><Pools agent={agent}/></dd>
                 <dt>Machine</dt>
                 <dd>{agent.host ? <span className="agent-machine">{agent.host} <SystemChips agent={agent}/></span> : <span className="muted">Waiting for its machine to connect</span>}</dd>
-                {agent.cores ? <><dt>Hardware</dt><dd>{plural(agent.cores, 'core')}{agent.memoryBytes ? `, ${formatBytes(agent.memoryBytes)} memory` : ''}</dd></> : null}
+                {agent.osVersion && <><dt>OS</dt><dd>{agent.osVersion}</dd></>}
+                {agent.addresses.length > 0 || seenAs ? (
+                    <>
+                        <dt>IP address</dt>
+                        <dd className="agent-addresses">
+                            {agent.addresses.map(a => <code key={a}>{a}</code>)}
+                            {seenAs && <span className="muted">{agent.addresses.length ? `Connects through ${seenAs}` : <code>{seenAs}</code>}</span>}
+                        </dd>
+                    </>
+                ) : null}
+                {agent.cpu || agent.cores ? <><dt>CPU</dt><dd>{[agent.cpu, agent.cores ? plural(agent.cores, 'core') : null].filter(Boolean).join(', ')}</dd></> : null}
+                {agent.memoryBytes ? <><dt>Memory</dt><dd>{formatBytes(agent.memoryBytes)}</dd></> : null}
+                <dt>Disk</dt>
+                <dd>
+                    <Disk agent={agent} wide/>
+                    {agent.diskCheckedAt && <small className="muted agent-fact-note">As of <When at={agent.diskCheckedAt}/>; it's checked when the agent connects and after each job.</small>}
+                </dd>
+                {agent.root && <><dt>Folder</dt><dd><code className="agent-path">{agent.root}</code></dd></>}
                 <dt>Version</dt>
                 <dd>{agent.version ?? <span className="muted">Unknown</span>}</dd>
-                <dt>Labels</dt>
-                <dd><Labels agent={agent}/></dd>
                 <dt>Connected</dt>
                 <dd>{agent.online ? <When at={agent.connectedAt}/> : <>No; last seen <When at={agent.lastSeenAt}/></>}</dd>
                 <dt>Added</dt>

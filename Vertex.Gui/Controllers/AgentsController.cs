@@ -16,7 +16,7 @@ using Vertex.Gui.Hosting;
 namespace Vertex.Gui.Controllers
 {
     /// <summary>
-    /// The Agents section, like <c>vx agent</c>: build agents, their labels, tokens and test jobs. Server admins only
+    /// The Agents section, like <c>vx agent</c>: build agents, their pools, tokens and test jobs. Server admins only
     /// (the server checks).
     /// </summary>
     [ApiController]
@@ -45,13 +45,13 @@ namespace Vertex.Gui.Controllers
         }
 
         /// <summary>
-        /// Turns an agent off or on, or replaces its labels, like <c>vx agent disable</c> and <c>vx agent label</c>.
+        /// Turns an agent off or on, or replaces its pools, like <c>vx agent disable</c> and <c>vx agent pool</c>.
         /// </summary>
         [HttpPatch("{name}")]
         public async Task<VAgent> Update(string name, UpdateAgentDto request, CancellationToken cancellationToken)
         {
             using AgentsInterface agents = Connect();
-            return ServerResults.Unwrap(await agents.UpdateAgentAsync(name, new UpdateAgentRequest(request.Enabled, request.Labels), cancellationToken), "change the agent");
+            return ServerResults.Unwrap(await agents.UpdateAgentAsync(name, new UpdateAgentRequest(request.Enabled, request.Pools), cancellationToken), "change the agent");
         }
 
         /// <summary>

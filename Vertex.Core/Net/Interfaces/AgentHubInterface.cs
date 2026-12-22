@@ -28,10 +28,12 @@ namespace Vertex.Core.Net.Interfaces
             await foreach (AgentMessage message in call.ResponseStream.ReadAllAsync(ct)) yield return message;
         }
 
+        /// <param name="disk">Space left on the agent's drive, sent with a finished state; null to leave it out.</param>
         /// <returns>True when the job is no longer this agent's (cancelled or requeued), so it should stop working on it.</returns>
-        public async Task<bool> UpdateJobAsync(string jobId, JobState state, string? message, CancellationToken ct = default)
+        public async Task<bool> UpdateJobAsync(string jobId, JobState state, string? message, DiskSpace? disk = null, CancellationToken ct = default)
         {
-            UpdateJobResponse response = await Client.UpdateJobAsync(new UpdateJobRequest { JobId = jobId, State = state, Message = message ?? string.Empty }, cancellationToken: ct);
+            UpdateJobRequest request = new() { JobId = jobId, State = state, Message = message ?? string.Empty, Disk = disk };
+            UpdateJobResponse response = await Client.UpdateJobAsync(request, cancellationToken: ct);
             return response.Cancelled;
         }
     }

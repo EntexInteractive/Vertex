@@ -3,7 +3,6 @@
 using System.Diagnostics;
 using System.Net;
 using System.Reflection;
-using System.Runtime.InteropServices;
 using System.Threading.Channels;
 using Grpc.Core;
 using Microsoft.Extensions.Hosting;
@@ -36,7 +35,7 @@ namespace Vertex.Agent.Services
         private readonly Channel<JobAssigned> _jobs = Channel.CreateUnbounded<JobAssigned>(new UnboundedChannelOptions { SingleReader = true });
         private volatile string _currentJobId = string.Empty;
         private bool _enabled;
-        private string _labels = string.Empty;
+        private string _pools = string.Empty;
 
         public AgentConnection(ILogger<AgentConnection> logger, AgentConfig config)
         {
@@ -111,18 +110,7 @@ namespace Vertex.Agent.Services
         /// <returns>True when the server welcomed the agent, so the connection worked.</returns>
         private async Task<bool> ListenAsync(AgentHubInterface hub, CancellationToken stoppingToken)
         {
-            ListenRequest request = new()
-            {
-                Version = Version,
-                Host = Environment.MachineName,
-                Os = OsLabel(),
-                Arch = RuntimeInformation.OSArchitecture.ToString().ToLowerInvariant(),
-                Cores = Environment.ProcessorCount,
-                MemoryBytes = GC.GetGCMemoryInfo().TotalAvailableMemoryBytes,
-                CurrentJobId = _currentJobId
-            };
-            request.Labels.Add(request.Os);
-            request.Labels.Add(request.Arch);
+            ListenRequest request = MachineInfo.CreateListenRequest(Version, _config.Root, _currentJobId);
 
             // Notice a connection that died without closing: every message, heartbeats included, pushes the deadline back.
             using CancellationTokenSource silence = CancellationTokenSource.CreateLinkedTokenSource(stoppingToken);
@@ -161,10 +149,10 @@ namespace Vertex.Agent.Services
 
         private void Welcome(Welcome welcome, bool first)
         {
-            string labels = string.Join(", ", welcome.Labels.Where(l => !l.StartsWith("agent:", StringComparison.Ordinal)));
+            string pools = string.Join(", ", welcome.Pools.Where(p => !p.StartsWith("agent:", StringComparison.Ordinal)));
             if (first)
             {
-                if (welcome.Enabled) _logger.LogInformation("Connected to {Server} as {Agent} (labels: {Labels}). Waiting for jobs.", _config.Server, welcome.Name, labels);
+                if (welcome.Enabled) _logger.LogInformation("Connected to {Server} as {Agent} (pools: {Pools}). Waiting for jobs.", _config.Server, welcome.Name, pools);
                 else _logger.LogWarning("Connected to {Server} as {Agent}, but the agent is disabled: it takes no jobs until 'vx agent enable {Agent}'.", _config.Server, welcome.Name, welcome.Name);
             }
             else if (welcome.Enabled != _enabled)
@@ -173,9 +161,9 @@ namespace Vertex.Agent.Services
                 else _logger.LogWarning("This agent was disabled: it takes no new jobs until 'vx agent enable {Agent}'.", welcome.Name);
             }
 
-            if (!first && labels != _labels) _logger.LogInformation("This agent's labels are now: {Labels}.", labels);
+            if (!first && pools != _pools) _logger.LogInformation("This agent's pools are now: {Pools}.", pools);
             _enabled = welcome.Enabled;
-            _labels = labels;
+            _pools = pools;
         }
 
         /// <summary>
@@ -237,7 +225,9 @@ namespace Vertex.Agent.Services
             {
                 try
                 {
-                    bool cancelled = await hub.UpdateJobAsync(job.JobId, state, message, stoppingToken);
+                    // A finished job comes with the space left on the drive, which jobs are what fill.
+                    DiskSpace? disk = state == JobState.Running ? null : MachineInfo.Disk(_config.Root);
+                    bool cancelled = await hub.UpdateJobAsync(job.JobId, state, message, disk, stoppingToken);
                     if (cancelled) _logger.LogWarning("Job #{Number} is no longer this agent's (it was requeued or cancelled); dropping it", job.Number);
                     return cancelled;
                 }
@@ -248,13 +238,6 @@ namespace Vertex.Agent.Services
                     backoff = TimeSpan.FromTicks(Math.Min(backoff.Ticks * 2, MaximumBackoff.Ticks));
                 }
             }
-        }
-
-        private static string OsLabel()
-        {
-            if (OperatingSystem.IsWindows()) return "windows";
-            if (OperatingSystem.IsMacOS()) return "macos";
-            return OperatingSystem.IsLinux() ? "linux" : RuntimeInformation.OSDescription.Split(' ')[0].ToLowerInvariant();
         }
 
         public static string Describe(Exception exception)

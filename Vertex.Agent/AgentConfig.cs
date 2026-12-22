@@ -30,6 +30,9 @@ namespace Vertex.Agent
 
         public required string Token { get; init; }
 
+        /// <summary>The agent's root folder, where agent.json is and its work goes. Not saved: it's where the file was found.</summary>
+        public required string Root { get; init; }
+
         public static string DefaultRoot => OperatingSystem.IsWindows()
             ? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), "VertexAgent")
             : "/var/lib/vertex-agent";
@@ -57,7 +60,7 @@ namespace Vertex.Agent
             {
                 Stored stored = JsonConvert.DeserializeObject<Stored>(File.ReadAllText(path)) ?? throw new JsonException("The file is empty.");
                 if (string.IsNullOrWhiteSpace(stored.Server) || string.IsNullOrWhiteSpace(stored.Token)) throw new JsonException("It has no server or token.");
-                return new AgentConfig { Server = stored.Server, Token = Unprotect(stored) };
+                return new AgentConfig { Server = stored.Server, Token = Unprotect(stored), Root = root };
             }
             catch (Exception ex) when (ex is JsonException or CryptographicException or FormatException or IOException or UnauthorizedAccessException)
             {

@@ -3034,10 +3034,10 @@ export interface components {
             keep: boolean;
             force: boolean;
         };
-        /** @description Changes to a build agent. Null leaves a value as it is; Labels replaces the admin's labels. */
+        /** @description Changes to a build agent. Null leaves a value as it is; Pools replaces its pools. */
         UpdateAgentDto: {
             enabled: null | boolean;
-            labels: null | string[];
+            pools: null | string[];
         };
         /** @description A change to a user, like `vx user disable`/`enable`/`admin`. Null leaves a flag as it is. */
         UpdateUserDto: {
@@ -3093,7 +3093,10 @@ export interface components {
              */
             lastLoginAt: null | number;
         };
-        /** @description A build agent (VertexAgent), as listed by GET /api/v1/agents. Times are Unix milliseconds. */
+        /**
+         * @description A build agent (VertexAgent), as listed by GET /api/v1/agents. Times are Unix milliseconds. The machine's details
+         *     are what it reported when it last connected, or null if it never did (or is older than the field).
+         */
         VAgent: {
             /** Format: uuid */
             id: string;
@@ -3102,19 +3105,36 @@ export interface components {
             /** @description Connected right now, whether or not it's enabled. */
             online: boolean;
             enabled: boolean;
-            /** @description The labels an admin gave it (`vx agent label`). */
-            labels: string[];
-            /** @description The labels the agent gave itself when it last connected (os, arch). */
-            reportedLabels: string[];
+            /** @description The pools it's in, which jobs ask for. It starts in its OS's and CPU type's; admins change them with `vx agent pool`. */
+            pools: string[];
             /** @description The machine it last connected from, or null if it never connected. */
             host: null | string;
             os: null | string;
             arch: null | string;
+            /** @description The OS for people, e.g. "Windows 11 Pro (10.0.26200)". */
+            osVersion: null | string;
+            /** @description The CPU's model name. */
+            cpu: null | string;
             version: null | string;
             /** Format: int32 */
             cores: null | number;
             /** Format: int64 */
             memoryBytes: null | number;
+            /** @description The machine's own IP addresses. */
+            addresses: string[];
+            /** @description The address the server saw it connect from (a router's or proxy's when it's behind one). */
+            remoteAddress: null | string;
+            /** @description The agent's folder on the machine, where its work goes. */
+            root: null | string;
+            /**
+             * Format: int64
+             * @description Free space on the drive that holds Root, as of DiskCheckedAt.
+             */
+            diskFreeBytes: null | number;
+            /** Format: int64 */
+            diskTotalBytes: null | number;
+            /** Format: int64 */
+            diskCheckedAt: null | number;
             /** Format: int64 */
             createdAt: number;
             /** Format: int64 */
@@ -3125,8 +3145,8 @@ export interface components {
              */
             lastSeenAt: null | number;
             currentJob: null | components["schemas"]["VJob"];
-            /** @description Every label jobs are matched against: the agent's own, the admin's and agent:&lt;name&gt;. */
-            allLabels?: null | string[];
+            /** @description Every pool jobs are matched against: its own and agent:&lt;name&gt;. */
+            matchPools?: null | string[];
         };
         /** @description The versions shown in the status bar. */
         VersionDto: {

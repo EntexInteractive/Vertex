@@ -8,6 +8,9 @@ artifacts come later. User docs: the wiki's `Build-Agents.md`. See the root AGEN
   `agent.json`), Serilog, and the host (Windows Service, systemd).
 - `AgentConfig.cs`: `agent.json` in the agent root (`--root`, `VX_AGENT_ROOT`, default `%ProgramData%\VertexAgent` or
   `/var/lib/vertex-agent`). The token is DPAPI-protected for the machine on Windows, and mode 600 elsewhere.
+- `Services/MachineInfo.cs`: what the agent reports about its machine on every `Listen` (OS and CPU type, which become its
+  first pools; OS version, CPU model, IP addresses, its folder and disk space). Disk space also goes with each finished
+  job. Keep it cheap and never let it fail a connection: anything it can't read is left empty.
 - `Services/AgentConnection.cs`: the `AgentHub.Listen` loop (contract in `Vertex.Server/Protos/Agents.proto`, client in
   `Vertex.Core/Net/Interfaces/AgentHubInterface.cs`) and the job worker, one job at a time.
 

@@ -21,30 +21,38 @@ namespace Vertex.Core.Data
     }
 
     /// <summary>
-    /// A build agent (VertexAgent), as listed by GET /api/v1/agents. Times are Unix milliseconds.
+    /// A build agent (VertexAgent), as listed by GET /api/v1/agents. Times are Unix milliseconds. The machine's details
+    /// are what it reported when it last connected, or null if it never did (or is older than the field).
     /// </summary>
-    /// <param name="Labels">The labels an admin gave it (<c>vx agent label</c>).</param>
-    /// <param name="ReportedLabels">The labels the agent gave itself when it last connected (os, arch).</param>
+    /// <param name="Pools">The pools it's in, which jobs ask for. It starts in its OS's and CPU type's; admins change them with <c>vx agent pool</c>.</param>
     /// <param name="Host">The machine it last connected from, or null if it never connected.</param>
+    /// <param name="OsVersion">The OS for people, e.g. "Windows 11 Pro (10.0.26200)".</param>
+    /// <param name="Cpu">The CPU's model name.</param>
+    /// <param name="Addresses">The machine's own IP addresses.</param>
+    /// <param name="RemoteAddress">The address the server saw it connect from (a router's or proxy's when it's behind one).</param>
+    /// <param name="Root">The agent's folder on the machine, where its work goes.</param>
+    /// <param name="DiskFreeBytes">Free space on the drive that holds <paramref name="Root"/>, as of <paramref name="DiskCheckedAt"/>.</param>
     /// <param name="LastSeenAt">When it was last connected, or null if it never connected.</param>
     /// <param name="CurrentJob">The job it's working on, or null.</param>
     /// <param name="Online">Connected right now, whether or not it's enabled.</param>
-    public sealed record VAgent(Guid Id, string Name, AgentStatus Status, bool Online, bool Enabled, IReadOnlyList<string> Labels, IReadOnlyList<string> ReportedLabels,
-        string? Host, string? Os, string? Arch, string? Version, int? Cores, long? MemoryBytes, long CreatedAt, long? ConnectedAt, long? LastSeenAt, VJob? CurrentJob)
+    public sealed record VAgent(Guid Id, string Name, AgentStatus Status, bool Online, bool Enabled, IReadOnlyList<string> Pools,
+        string? Host, string? Os, string? Arch, string? OsVersion, string? Cpu, string? Version, int? Cores, long? MemoryBytes,
+        IReadOnlyList<string> Addresses, string? RemoteAddress, string? Root, long? DiskFreeBytes, long? DiskTotalBytes, long? DiskCheckedAt,
+        long CreatedAt, long? ConnectedAt, long? LastSeenAt, VJob? CurrentJob)
     {
-        /// <summary>The label every agent has, so a job can ask for one particular machine.</summary>
-        public static string NameLabel(string name)
+        /// <summary>The pool every agent is in by itself, so a job can ask for one particular machine.</summary>
+        public static string NamePool(string name)
         {
             return "agent:" + name.ToLowerInvariant();
         }
 
-        /// <summary>Every label jobs are matched against: the agent's own, the admin's and agent:&lt;name&gt;.</summary>
-        public IReadOnlyList<string> AllLabels => EffectiveLabels(Name, Labels, ReportedLabels);
+        /// <summary>Every pool jobs are matched against: its own and agent:&lt;name&gt;.</summary>
+        public IReadOnlyList<string> MatchPools => EffectivePools(Name, Pools);
 
-        /// <summary>Every label jobs are matched against, sorted and without duplicates.</summary>
-        public static IReadOnlyList<string> EffectiveLabels(string name, IEnumerable<string> labels, IEnumerable<string> reported)
+        /// <summary>Every pool jobs are matched against, sorted and without duplicates.</summary>
+        public static IReadOnlyList<string> EffectivePools(string name, IEnumerable<string> pools)
         {
-            return labels.Concat(reported).Append(NameLabel(name)).Select(l => l.ToLowerInvariant()).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal).ToList();
+            return pools.Append(NamePool(name)).Select(p => p.ToLowerInvariant()).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal).ToList();
         }
     }
 

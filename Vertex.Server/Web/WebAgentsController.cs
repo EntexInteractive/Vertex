@@ -87,12 +87,12 @@ namespace Vertex.Server.Web
         }
 
         /// <summary>
-        /// Turns an agent off or on, or replaces its labels, like <c>vx agent disable</c> and <c>vx agent label</c>.
+        /// Turns an agent off or on, or replaces its pools, like <c>vx agent disable</c> and <c>vx agent pool</c>.
         /// </summary>
         [HttpPatch("{name}")]
         public async Task<ActionResult<VAgent>> Update(string name, UpdateAgentDto request, CancellationToken cancellationToken)
         {
-            return Answer(await _agents.UpdateAsync(User, name, new UpdateAgentRequest(request.Enabled, request.Labels), cancellationToken));
+            return Answer(await _agents.UpdateAsync(User, name, new UpdateAgentRequest(request.Enabled, request.Pools), cancellationToken));
         }
 
         /// <summary>

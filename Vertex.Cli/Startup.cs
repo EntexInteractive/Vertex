@@ -133,9 +133,9 @@ namespace Vertex.Cli
                 branch.AddCommand<AddAgentCommand>("add").WithDescription("Makes a token for a new build agent and prints the line that starts it on its machine.")
                     .WithExample("agent", "add");
                 branch.AddCommand<ListAgentsCommand>("list").WithDescription("Lists build agents: connected or not, and what they're doing. Same as 'vx agents'.");
-                branch.AddCommand<AgentLabelCommand>("label").WithDescription("Shows an agent's labels, adds some, or takes them away with --remove.")
-                    .WithExample("agent", "label", "build-01", "ue5", "gpu")
-                    .WithExample("agent", "label", "build-01", "gpu", "--remove");
+                branch.AddCommand<AgentPoolCommand>("pool").WithDescription("Shows the pools an agent is in, adds it to some, or takes it out with --remove.")
+                    .WithExample("agent", "pool", "build-01", "ue5", "gpu")
+                    .WithExample("agent", "pool", "build-01", "gpu", "--remove");
                 branch.AddCommand<DisableAgentCommand>("disable").WithDescription("Stops an agent from taking new jobs. It stays connected.");
                 branch.AddCommand<EnableAgentCommand>("enable").WithDescription("Lets a disabled agent take jobs again.");
                 branch.AddCommand<AgentTokenCommand>("token").WithDescription("Gives an agent a new token. The old one stops working at once.");

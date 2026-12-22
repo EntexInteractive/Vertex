@@ -44,7 +44,7 @@ namespace Vertex.Server.Agents
             string? named = await _agents.ClaimHostNameAsync(agentId, request.Host, context.CancellationToken);
             if (named is not null) _logger.LogInformation("New agent {Agent} enrolled from {Host}", named, request.Host);
 
-            AgentRow row = await _agents.ConnectAsync(agentId, streamId, request, context.CancellationToken)
+            AgentRow row = await _agents.ConnectAsync(agentId, streamId, request, RemoteAddress(context), context.CancellationToken)
                            ?? throw new RpcException(new Status(StatusCode.Unauthenticated, "This agent was removed from the server. Add it again with 'vx agent add'."));
 
             // Whatever was assigned to the agent and it no longer has (it restarted, or never got the message) goes back
@@ -123,8 +123,11 @@ namespace Vertex.Server.Agents
             if (status != JobStatuses.Running) _dispatcher.Wake();
             if (finished is not null)
             {
-                // The report may reach another instance than the agent's stream, so read whether it's enabled.
-                AgentRow? agent = await _agents.GetAsync(agentId, context.CancellationToken);
+                // The report may reach another instance than the agent's stream, so read whether it's enabled. A finished
+                // job comes with the space left on the agent's drive.
+                AgentRow? agent = request.Disk is { TotalBytes: > 0 }
+                    ? await _agents.ReportDiskAsync(agentId, request.Disk, context.CancellationToken)
+                    : await _agents.GetAsync(agentId, context.CancellationToken);
                 if (agent is not null)
                 {
                     await _serverEvents.PublishAgentAsync(ServerEventTypes.AgentIdle,
@@ -133,6 +136,17 @@ namespace Vertex.Server.Agents
             }
 
             return new UpdateJobResponse { Cancelled = result == JobUpdateResult.NotYours };
+        }
+
+        /// <summary>
+        /// Where the agent connected from, as the server sees it: after UseForwardedHeaders, the client's address behind
+        /// a trusted proxy (Cloudflare Tunnel, a load balancer), else the router's when the agent is behind NAT.
+        /// </summary>
+        private static string? RemoteAddress(ServerCallContext context)
+        {
+            System.Net.IPAddress? address = context.GetHttpContext().Connection.RemoteIpAddress;
+            if (address is null) return null;
+            return (address.IsIPv4MappedToIPv6 ? address.MapToIPv4() : address).ToString();
         }
     }
 }

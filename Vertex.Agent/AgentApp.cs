@@ -113,7 +113,7 @@ namespace Vertex.Agent
                 return null;
             }
 
-            AgentConfig config = new() { Server = arguments.Server.TrimEnd('/'), Token = arguments.Token };
+            AgentConfig config = new() { Server = arguments.Server.TrimEnd('/'), Token = arguments.Token, Root = root };
             string? name = await CheckAsync(config);
             if (name is null) return null;
 
@@ -133,7 +133,9 @@ namespace Vertex.Agent
             using CancellationTokenSource timeout = new(EnrollTimeout);
             try
             {
-                ListenRequest request = new() { Version = AgentConnection.Version, Host = Environment.MachineName };
+                // The whole machine report, as later connections send it: the first one that says what OS the machine runs
+                // puts the agent in its OS's and CPU type's pools.
+                ListenRequest request = MachineInfo.CreateListenRequest(AgentConnection.Version, config.Root, string.Empty);
                 await foreach (AgentMessage message in hub.ListenAsync(request, timeout.Token))
                 {
                     if (message.BodyCase == AgentMessage.BodyOneofCase.Welcome) return message.Welcome.Name;

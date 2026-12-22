@@ -22,8 +22,19 @@ message ListenRequest {
   string arch = 4;                 // "x64", "arm64", ...
   int32 cores = 5;
   int64 memory_bytes = 6;
-  repeated string labels = 7;      // Labels the agent gives itself (os, arch); admins add more with 'vx agent label'.
+  repeated string pools = 7;       // The pools the agent starts in (its os and arch), taken the first time it reports its OS; admins change them with 'vx agent pool'.
   string current_job_id = 8;       // The job the agent is still working on, or empty. Others assigned to it are requeued.
+  string os_version = 9;           // For people: "Windows 11 Pro (10.0.26200)", "Ubuntu 24.04.1 LTS".
+  string cpu = 10;                 // The CPU's model name, or empty when the agent can't tell.
+  repeated string addresses = 11;  // The machine's own IP addresses (on networks with a gateway first), so admins can reach it.
+  string root = 12;                // The agent's folder, where its work goes.
+  DiskSpace disk = 13;             // Space on the drive that holds the agent's folder.
+}
+
+// Space on the drive that holds the agent's folder. Sent when the agent connects and when it finishes a job.
+message DiskSpace {
+  int64 free_bytes = 1;
+  int64 total_bytes = 2;
 }
 
 message AgentMessage {
@@ -39,7 +50,7 @@ message AgentMessage {
 // knows the agent as.
 message Welcome {
   string name = 1;
-  repeated string labels = 2;      // Every label jobs are matched against: the agent's, the admin's and agent:<name>.
+  repeated string pools = 2;       // Every pool jobs are matched against: the agent's pools and agent:<name>.
   bool enabled = 3;                // A disabled agent stays connected but gets no jobs.
   string server_version = 4;
 }
@@ -74,6 +85,7 @@ message UpdateJobRequest {
   string job_id = 1;
   JobState state = 2;
   string message = 3;              // Why it failed, or a short summary.
+  DiskSpace disk = 4;              // With a finished state: space left on the agent's drive after the job.
 }
 
 enum JobState {

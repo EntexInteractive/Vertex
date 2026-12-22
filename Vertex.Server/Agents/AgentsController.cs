@@ -34,8 +34,8 @@ namespace Vertex.Server.Agents
         }
 
         /// <summary>
-        /// Adds an agent and makes the token it enrolls with. The agent names itself after its machine and labels itself
-        /// with its OS and CPU type when it first connects.
+        /// Adds an agent and makes the token it enrolls with. The agent names itself after its machine and joins its OS's
+        /// and CPU type's pools when it first connects.
         /// </summary>
         /// <return>201 with the token (shown only this once).</return>
         [HttpPost]
@@ -47,7 +47,7 @@ namespace Vertex.Server.Agents
         }
 
         /// <summary>
-        /// Turns an agent off or on, or changes its labels.
+        /// Turns an agent off or on, or changes its pools.
         /// </summary>
         [HttpPatch("{name}")]
         [ProducesResponseType(StatusCodes.Status200OK)]
