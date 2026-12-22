@@ -46,6 +46,21 @@ project-wide rules.
   `busy`/`idle`, see `Events/ServerEvents.cs`): dispatchers re-read their agents on admin changes, and the Agents page
   reloads on all of them. `AgentAdmin` holds the rules the REST `AgentsController` and `Web/WebAgentsController`
   share (server admins only).
+- `Builds/`: builds of the definitions in a project's `.vertex/builds/*.yml` (format and parser in
+  `Vertex.Core/Builds`; user docs in the wiki's `Builds.md`). `BuildDefinitions` lists a branch's definitions from
+  `revisions.head` (partial index `idx_head_build_files`; keep the folder literal in the query so the planner uses it)
+  and caches parsed files by file id. `BuildsRepository` writes a build (`agents.builds`) and its jobs (`agents.jobs`
+  with `build_id`, `job_key`, `role`, `needs`, `condition`, `spec`) in one transaction; jobs start `waiting` and
+  `AdvanceAsync` queues or skips them as their needs finish and completes the build, inside the creating or finishing
+  transaction. Lock order: build row, then job rows, then the counters row (finishing a job reads its `build_id` first and
+  locks the build). A role is pinned to the first agent given one of its jobs (`pinned_agent_id`, an advisory lock per
+  build and role in `JobsRepository.PinRoleAsync`); stale agents' waiting jobs are unpinned. `BuildTriggerHandler`
+  starts submit builds on `revision.created`/`merge.completed`, once per revision (`uq_builds_submit`). `BuildService`
+  holds the rules `BuildsController` uses. Submits that touch `.vertex/builds/` need manage access, and definitions in
+  them are parsed before the project lock is taken (`RevisionService.CheckBuildFilesAsync`). Job tokens (`vxj_`,
+  `JobTokens`, hash in `agents.jobs.token_hash` while an agent has the job) authenticate as the job's requester but only
+  on `JobTokens.AllowedPaths` (the sync calls), and `AccessService.CheckAsync` caps them at read on their own project;
+  keep locks out of that list. Running jobs are reported every 30 s, which is how a cancel reaches the agent.
 - `Telemetry/VertexMetrics.cs`: Vertex's own OpenTelemetry metrics. With `VX_METRICS_PORT` set, `ServerApp` exports
   them plus the built-in ASP.NET Core, Kestrel, runtime and Npgsql meters for Prometheus on `/metrics`, on that port
   only. Add a counter or histogram there for anything worth graphing, and list it in the wiki's `server/monitoring.md`; never

@@ -7,6 +7,7 @@ using Npgsql;
 using Vertex.Core.Data;
 using Vertex.Core.Security;
 using Vertex.Server.Auth;
+using Vertex.Server.Builds;
 using Vertex.Server.Database;
 
 namespace Vertex.Server.Access
@@ -59,6 +60,13 @@ namespace Vertex.Server.Access
         /// <returns>Allowed, or 404 when the project doesn't exist, or 403 with a message naming the fix.</returns>
         public async Task<AccessCheck> CheckAsync(ClaimsPrincipal user, Guid projectId, AccessLevel required, CancellationToken cancellationToken)
         {
+            // A build job's token reads its own project, at most, whatever its user could do.
+            if (user.GetJobProject() is Guid jobProject)
+            {
+                if (jobProject != projectId) return new AccessCheck(false, StatusCodes.Status404NotFound, "The project does not exist.", null);
+                if (required > AccessLevel.Read) return new AccessCheck(false, StatusCodes.Status403Forbidden, "A build job can only read its project.", null);
+            }
+
             AccessDecision? decision = await GetDecisionAsync(user.GetUserId(), projectId, cancellationToken);
             if (decision is null) return new AccessCheck(false, StatusCodes.Status404NotFound, "The project does not exist.", null);
             if (decision.Level >= required) return AccessCheck.Allow(decision);

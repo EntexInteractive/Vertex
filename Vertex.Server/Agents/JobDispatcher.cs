@@ -233,19 +233,46 @@ namespace Vertex.Server.Agents
                 AssignedJob? job = await _jobs.AssignNextAsync(stream.AgentId, stream.Name, stream.Pools, ct);
                 if (job is null) continue;
 
-                _logger.LogInformation("Gave job #{Number} ({Kind}, {Project}/{Branch}) to agent {Agent}", job.Number, job.Kind, job.Project, job.Branch, stream.Name);
-                stream.Send(new AgentMessage
-                {
-                    Job = new JobAssigned
-                    {
-                        JobId = job.Id.ToString(), Number = job.Number, Kind = job.Kind, ProjectId = job.ProjectId.ToString(), Project = job.Project,
-                        BranchId = job.BranchId.ToString(), Branch = job.Branch, Revision = job.Revision, RequestedBy = job.RequestedBy, CreatedAt = job.CreatedAt
-                    }
-                });
+                if (job.BuildNumber is long build)
+                    _logger.LogInformation("Gave job #{Number} ({Name} of build #{Build}, {Project}/{Branch}) to agent {Agent}", job.Number, job.Name, build, job.Project, job.Branch, stream.Name);
+                else _logger.LogInformation("Gave job #{Number} ({Kind}, {Project}/{Branch}) to agent {Agent}", job.Number, job.Kind, job.Project, job.Branch, stream.Name);
+                stream.Send(new AgentMessage { Job = ToMessage(job) });
                 await _serverEvents.PublishAgentAsync(ServerEventTypes.AgentBusy, new AgentChangePayload(stream.Name, AgentStatusText.Busy, job.Number));
 
                 if (!await _jobs.AnyQueuedAsync(ct)) return;
             }
+        }
+
+        private static JobAssigned ToMessage(AssignedJob job)
+        {
+            JobAssigned message = new()
+            {
+                JobId = job.Id.ToString(), Number = job.Number, Kind = job.Kind, ProjectId = job.ProjectId.ToString(), Project = job.Project,
+                BranchId = job.BranchId.ToString(), Branch = job.Branch, Revision = job.Revision, RequestedBy = job.RequestedBy, CreatedAt = job.CreatedAt,
+                Token = job.Token, BuildId = job.BuildId?.ToString() ?? string.Empty, BuildNumber = job.BuildNumber ?? 0, Name = job.Name ?? string.Empty,
+                Definition = job.Definition ?? string.Empty, Trigger = job.Trigger ?? string.Empty
+            };
+
+            if (job.Spec is { } spec)
+            {
+                BuildJobSpec proto = new() { Workspace = spec.Workspace, Clean = spec.Clean, TimeoutMinutes = spec.TimeoutMinutes };
+                proto.Env.Add(spec.Env);
+                proto.Context.Add(spec.Context);
+                foreach (Core.Builds.StepSpec step in spec.Steps)
+                {
+                    BuildJobStep protoStep = new()
+                    {
+                        Name = step.Name, Run = step.Run, Shell = step.Shell ?? string.Empty, WorkingDirectory = step.WorkingDirectory ?? string.Empty, Condition = step.If ?? string.Empty,
+                        ContinueOnError = step.ContinueOnError, TimeoutMinutes = step.TimeoutMinutes
+                    };
+                    protoStep.Env.Add(step.Env);
+                    proto.Steps.Add(protoStep);
+                }
+
+                message.Spec = proto;
+            }
+
+            return message;
         }
 
         private async Task RefreshAsync(CancellationToken ct)

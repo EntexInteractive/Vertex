@@ -60,14 +60,23 @@ namespace Vertex.Core.Data
     /// A job for a build agent. Times are Unix milliseconds.
     /// </summary>
     /// <param name="Number">Its number on the server (#12).</param>
-    /// <param name="Kind">What it does: <c>test</c> for now.</param>
-    /// <param name="Status">queued, assigned, running, succeeded, failed or cancelled.</param>
+    /// <param name="Kind">What it does: <c>test</c> or <c>build</c>.</param>
+    /// <param name="Status">waiting (for the jobs it needs), queued, assigned, running, succeeded, failed, skipped or cancelled.</param>
     /// <param name="Agent">The agent it's assigned to or that ran it, or null while queued.</param>
     /// <param name="Message">Why it failed or was requeued, or null.</param>
     public sealed record VJob(Guid Id, long Number, string Kind, string Status, Guid ProjectId, string Project, Guid BranchId, string Branch, long Revision,
         IReadOnlyList<string> Requirements, string? Agent, string? Message, string RequestedBy, long CreatedAt, long? AssignedAt, long? StartedAt, long? FinishedAt)
     {
-        public bool IsFinished => Status is JobStatuses.Succeeded or JobStatuses.Failed or JobStatuses.Cancelled;
+        public bool IsFinished => JobStatuses.IsFinished(Status);
+
+        /// <summary>The build it belongs to, or null for a job on its own (a test job).</summary>
+        public Guid? BuildId { get; init; }
+
+        /// <summary>Its name in the build, with the matrix values when it has a matrix: "compile (Win64)". Null outside a build.</summary>
+        public string? Name { get; init; }
+
+        /// <summary>The agent role it runs under, or null.</summary>
+        public string? Role { get; init; }
     }
 
     /// <summary>
@@ -75,12 +84,23 @@ namespace Vertex.Core.Data
     /// </summary>
     public static class JobStatuses
     {
+        /// <summary>Waiting for the jobs it needs to finish.</summary>
+        public const string Waiting = "waiting";
+
         public const string Queued = "queued";
         public const string Assigned = "assigned";
         public const string Running = "running";
         public const string Succeeded = "succeeded";
         public const string Failed = "failed";
         public const string Cancelled = "cancelled";
+
+        /// <summary>Not run: its condition was false, or a job it needs failed.</summary>
+        public const string Skipped = "skipped";
+
+        public static bool IsFinished(string status)
+        {
+            return status is Succeeded or Failed or Cancelled or Skipped;
+        }
     }
 
     /// <summary>
@@ -90,5 +110,8 @@ namespace Vertex.Core.Data
     {
         /// <summary>Does nothing but go through the whole path: queued, handed to an agent, reported back (<c>vx agent test</c>).</summary>
         public const string Test = "test";
+
+        /// <summary>A job of a build, defined in <c>.vertex/builds/</c>.</summary>
+        public const string Build = "build";
     }
 }

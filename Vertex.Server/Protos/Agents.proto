@@ -63,7 +63,7 @@ message AgentHeartbeat {
 message JobAssigned {
   string job_id = 1;
   int64 number = 2;                // The job's number, for logs (#12).
-  string kind = 3;                 // "test" for now; build jobs come later.
+  string kind = 3;                 // "test" or "build".
   string project_id = 4;
   string project = 5;
   string branch_id = 6;
@@ -71,6 +71,34 @@ message JobAssigned {
   int64 revision = 8;              // 0 for jobs that don't build a revision (test).
   string requested_by = 9;
   int64 created_at = 10;           // Unix milliseconds.
+  string build_id = 11;            // Build jobs: the build it belongs to.
+  int64 build_number = 12;
+  string name = 13;                // Build jobs: its name in the build ("compile (Win64)").
+  string token = 14;               // Build jobs: a vxj_ token that reads this project (sync) while the job is the agent's, and nothing else.
+  BuildJobSpec spec = 15;               // Build jobs: what to run.
+  string definition = 16;          // Build jobs: the definition's id.
+  string trigger = 17;             // Build jobs: "submit" or "manual".
+}
+
+// What a build job runs: sync a workspace to the revision, then each step in order.
+message BuildJobSpec {
+  string workspace = 1;            // The workspace folder's name under the agent's work folder for the project and branch (the role, else the job id).
+  bool clean = 2;                  // Empty the workspace before syncing; otherwise ignored files (build outputs) are kept.
+  int32 timeout_minutes = 3;
+  map<string, string> env = 4;
+  repeated BuildJobStep steps = 5;
+  map<string, string> context = 6; // Values the steps' conditions read: options.x, matrix.x, vx.x.
+}
+
+message BuildJobStep {
+  string name = 1;
+  string run = 2;
+  string shell = 3;                // bash, sh, pwsh, powershell, cmd, python; empty for the platform's default.
+  string working_directory = 4;    // Relative to the workspace; empty for its root.
+  map<string, string> env = 5;
+  string condition = 6;            // The step's if:, empty for success().
+  bool continue_on_error = 7;
+  int32 timeout_minutes = 8;       // 0 for none of its own.
 }
 
 // The server ended the stream on purpose. For "removed" and "token" (its token was replaced) the agent's login no longer
@@ -95,6 +123,7 @@ enum JobState {
   JOB_STATE_FAILED = 3;
 }
 
+// A running job is reported again every 30 s (state running), which is how its agent learns it was cancelled.
 message UpdateJobResponse {
   bool cancelled = 1;              // The job is no longer this agent's (cancelled or requeued): stop working on it.
 }

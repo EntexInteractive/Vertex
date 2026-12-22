@@ -18,6 +18,7 @@ using Newtonsoft.Json.Converters;
 using Newtonsoft.Json.Serialization;
 using Vertex.Core.Net;
 using Vertex.Server.Agents;
+using Vertex.Server.Builds;
 using Vertex.Server.Access;
 using Vertex.Server.Auth;
 using Vertex.Server.Branches;
@@ -190,6 +191,12 @@ namespace Vertex.Server
             builder.Services.AddSingleton<JobDispatcher>();
             builder.Services.AddHostedService(services => services.GetRequiredService<JobDispatcher>());
             builder.Services.AddScoped<AgentAdmin>();
+
+            // Builds: definitions in .vertex/builds/, the builds started from them (by hand or by a revision) and their jobs.
+            builder.Services.AddSingleton<BuildDefinitions>();
+            builder.Services.AddSingleton<BuildsRepository>();
+            builder.Services.AddScoped<BuildService>();
+            builder.Services.AddSingleton<IEventHandler, BuildTriggerHandler>();
 
             // Authentication: opaque bearer tokens from 'vx login'. Every endpoint requires a logged-in user unless it
             // opts out with [AllowAnonymous] (server info, login), which covers REST and gRPC alike.

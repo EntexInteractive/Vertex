@@ -2307,22 +2307,19 @@
               "null",
               "integer"
             ],
-            "description": "When the grant was given or last changed, in Unix milliseconds, or null for older grants.",
             "format": "int64"
           },
           "grantedBy": {
             "type": [
               "null",
               "string"
-            ],
-            "description": "Who gave or last changed it, or null when not recorded."
+            ]
           },
           "displayName": {
             "type": [
               "null",
               "string"
-            ],
-            "description": "A user's display name, or null for a group."
+            ]
           },
           "isAdmin": {
             "type": "boolean"
@@ -2338,16 +2335,13 @@
               "null",
               "integer"
             ],
-            "description": "A user's last login (a service's latest token use), or for a group its members' latest, in Unix milliseconds.",
             "format": "int64"
           },
           "members": {
             "type": "integer",
-            "description": "A group's member count.",
             "format": "int32"
           }
-        },
-        "description": "One user's or group's level in a project, like a line of `vx access`, with who they are."
+        }
       },
       "AccessLevel": {
         "enum": [
@@ -2356,8 +2350,7 @@
           "Write",
           "Manage",
           "Admin"
-        ],
-        "description": "What a user may do in a project. Levels are ordered: each one includes everything below it."
+        ]
       },
       "AgentStatus": {
         "enum": [
@@ -2365,8 +2358,7 @@
           "Busy",
           "Offline",
           "Disabled"
-        ],
-        "description": "Where a build agent stands, as `vx agents` shows it."
+        ]
       },
       "AgentTokenDto": {
         "required": [
@@ -2381,8 +2373,7 @@
           "agent": {
             "$ref": "#/components/schemas/VAgent"
           }
-        },
-        "description": "An agent's new token, shown only this once. The page builds the `VertexAgent --server … --token …` line from it."
+        }
       },
       "AutoMergeDto": {
         "required": [
@@ -2406,7 +2397,6 @@
               "null",
               "integer"
             ],
-            "description": "The revision written on the target, or null when it wrote none.",
             "format": "int64"
           },
           "files": {
@@ -2421,11 +2411,9 @@
             "type": [
               "null",
               "string"
-            ],
-            "description": "Why the chain stopped here, when it did for another reason than conflicts."
+            ]
           }
-        },
-        "description": "One hop of the merge chain a merge set off."
+        }
       },
       "BranchDto": {
         "required": [
@@ -2448,7 +2436,6 @@
               "null",
               "string"
             ],
-            "description": "The branch this one was created from, or null for the project's first branch.",
             "format": "uuid"
           },
           "mergeTo": {
@@ -2456,7 +2443,6 @@
               "null",
               "string"
             ],
-            "description": "The branch this one merges into by default, or null.",
             "format": "uuid"
           }
         }
@@ -2484,16 +2470,13 @@
               "null",
               "integer"
             ],
-            "description": "The source revision last merged into the target, or null before any merge.",
             "format": "int64"
           },
           "pending": {
             "type": "integer",
-            "description": "The source's revisions the target hasn't taken yet.",
             "format": "int32"
           },
           "state": {
-            "description": "What merging the source into the target would do now.",
             "$ref": "#/components/schemas/VMergeState"
           }
         }
@@ -2531,8 +2514,7 @@
               "$ref": "#/components/schemas/UpstreamLinkDto"
             }
           }
-        },
-        "description": "How a project's branches relate, for the Branches section's graph."
+        }
       },
       "BranchNodeDto": {
         "required": [
@@ -2562,7 +2544,6 @@
           },
           "baseRevision": {
             "type": "integer",
-            "description": "The parent's revision the branch was made at, 0 without a parent.",
             "format": "int64"
           },
           "mergeTo": {
@@ -2574,12 +2555,10 @@
           },
           "createdAt": {
             "type": "integer",
-            "description": "When it was made, in Unix milliseconds.",
             "format": "int64"
           },
           "head": {
             "type": "integer",
-            "description": "Its latest revision.",
             "format": "int64"
           }
         }
@@ -2673,7 +2652,6 @@
               "null",
               "string"
             ],
-            "description": "The branch to copy, or null to start empty.",
             "format": "uuid"
           },
           "mergeToId": {
@@ -2681,11 +2659,9 @@
               "null",
               "string"
             ],
-            "description": "The branch every revision on it is merged into automatically, or null.",
             "format": "uuid"
           }
-        },
-        "description": "A new branch, like `vx branch`."
+        }
       },
       "CreateGroupDto": {
         "required": [
@@ -2696,8 +2672,7 @@
           "name": {
             "type": "string"
           }
-        },
-        "description": "A new group, like `vx group create`."
+        }
       },
       "CreateServiceDto": {
         "required": [
@@ -2720,11 +2695,9 @@
             "type": [
               "null",
               "string"
-            ],
-            "description": "What the first token is for, or null for `default`."
+            ]
           }
-        },
-        "description": "A new service account and its first token, like `vx service create`."
+        }
       },
       "CreateServiceTokenDto": {
         "required": [
@@ -2738,8 +2711,7 @@
               "string"
             ]
           }
-        },
-        "description": "Another token for a service account, like `vx service token`."
+        }
       },
       "CreateUserDto": {
         "required": [
@@ -2761,8 +2733,7 @@
             "type": [
               "null",
               "string"
-            ],
-            "description": "The name shown to other people, or null for the username."
+            ]
           },
           "email": {
             "type": [
@@ -2773,8 +2744,7 @@
           "isAdmin": {
             "type": "boolean"
           }
-        },
-        "description": "A new user, like `vx user add`."
+        }
       },
       "FileEntryDto": {
         "required": [
@@ -2911,11 +2881,9 @@
             "type": "string"
           },
           "level": {
-            "description": "Read, Write or Manage.",
             "$ref": "#/components/schemas/AccessLevel"
           }
-        },
-        "description": "Gives a user or group a level, like `vx access grant`."
+        }
       },
       "GroupDto": {
         "required": [
@@ -2930,12 +2898,10 @@
           },
           "members": {
             "type": "integer",
-            "description": "How many users are in it.",
             "format": "int32"
           },
           "createdAt": {
             "type": "integer",
-            "description": "When it was made, in Unix milliseconds.",
             "format": "int64"
           }
         }
@@ -3033,8 +2999,7 @@
             "type": [
               "null",
               "string"
-            ],
-            "description": "The desktop app's server to log in to, which becomes the default like `vx config server` (null keeps it). The browser ignores it."
+            ]
           },
           "username": {
             "type": "string"
@@ -3067,29 +3032,25 @@
               "null",
               "string"
             ],
-            "description": "The source's project when it's an upstream in another project, else null.",
             "format": "uuid"
           },
           "message": {
             "type": [
               "null",
               "string"
-            ],
-            "description": "The revision's description; empty for \"Merge source into target\"."
+            ]
           },
           "resolve": {
             "$ref": "#/components/schemas/MergeChoice"
           }
-        },
-        "description": "A merge to run, like `vx merge &lt;source&gt; --into &lt;target&gt;`."
+        }
       },
       "MergeChoice": {
         "enum": [
           "None",
           "KeepTarget",
           "TakeSource"
-        ],
-        "description": "What to do with files changed on both branches: refuse (None), keep the target's, or take the source's."
+        ]
       },
       "MergeRecordDto": {
         "required": [
@@ -3110,7 +3071,6 @@
           },
           "sourceProjectId": {
             "type": "string",
-            "description": "The source's project: another one for a merge with an upstream.",
             "format": "uuid"
           },
           "sourceBranch": {
@@ -3129,7 +3089,6 @@
               "null",
               "integer"
             ],
-            "description": "The revision the merge wrote on the target, or null when it had everything.",
             "format": "int64"
           },
           "username": {
@@ -3157,7 +3116,6 @@
               "null",
               "integer"
             ],
-            "description": "The revision written on the target; null when nothing was (up to date, or refused by conflicts).",
             "format": "int64"
           },
           "files": {
@@ -3166,19 +3124,16 @@
           },
           "resolved": {
             "type": "integer",
-            "description": "Conflicts settled by the chosen resolution.",
             "format": "int32"
           },
           "conflicts": {
             "type": "array",
             "items": {
               "type": "string"
-            },
-            "description": "The conflicting paths when conflicts refused the merge (at most the first 1,000)."
+            }
           },
           "conflictsTotal": {
             "type": "integer",
-            "description": "All conflicts, which may be more than listed.",
             "format": "int32"
           },
           "autoMerges": {
@@ -3207,8 +3162,7 @@
           "service": {
             "type": "string"
           }
-        },
-        "description": "A new token's secret, shown only this once."
+        }
       },
       "OpenWorkspaceRequest": {
         "required": [
@@ -3279,15 +3233,12 @@
         "type": "object",
         "properties": {
           "serverAdmin": {
-            "type": "boolean",
-            "description": "True for a server admin, who manages users (`vx user`)."
+            "type": "boolean"
           },
           "level": {
-            "description": "Their level in the project asked about (`Manage` or `Admin` can change its access), or `None` without one.",
             "$ref": "#/components/schemas/AccessLevel"
           }
-        },
-        "description": "What the logged-in user may manage, for showing the Users section only to those who can use it."
+        }
       },
       "PhaseDto": {
         "required": [
@@ -3368,8 +3319,7 @@
         "enum": [
           "User",
           "Group"
-        ],
-        "description": "Whether an access grant names a user or a group."
+        ]
       },
       "ProjectDto": {
         "required": [
@@ -3460,7 +3410,6 @@
         "properties": {
           "number": {
             "type": "integer",
-            "description": "The revision number, shown as `#1234`.",
             "format": "int64"
           },
           "message": {
@@ -3477,12 +3426,10 @@
           },
           "createdAt": {
             "type": "integer",
-            "description": "When it was submitted, in Unix milliseconds.",
             "format": "int64"
           },
           "files": {
             "type": "integer",
-            "description": "How many files it changed.",
             "format": "int32"
           }
         }
@@ -3498,8 +3445,7 @@
             "type": "string"
           },
           "deleted": {
-            "type": "boolean",
-            "description": "True when the revision deleted the file."
+            "type": "boolean"
           }
         }
       },
@@ -3573,7 +3519,6 @@
               "null",
               "integer"
             ],
-            "description": "Its tokens' latest use, in Unix milliseconds, or null without tokens.",
             "format": "int64"
           },
           "tokens": {
@@ -3582,8 +3527,7 @@
               "$ref": "#/components/schemas/ServiceTokenDto"
             }
           }
-        },
-        "description": "A service account (`vx service`) and its tokens, never their secrets."
+        }
       },
       "ServiceTokenDto": {
         "required": [
@@ -3596,12 +3540,10 @@
         "properties": {
           "id": {
             "type": "string",
-            "description": "The token's id, used to revoke it.",
             "format": "uuid"
           },
           "name": {
-            "type": "string",
-            "description": "What it's for, e.g. `github mirror`."
+            "type": "string"
           },
           "createdAt": {
             "type": "integer",
@@ -3624,30 +3566,24 @@
         "type": "object",
         "properties": {
           "server": {
-            "type": "string",
-            "description": "The server address: `vx config server` or the default in the desktop app, the page's own in the browser."
+            "type": "string"
           },
           "serverSource": {
-            "type": "string",
-            "description": "Where Server came from: `vx config`, `built-in default` or `this site`."
+            "type": "string"
           },
           "username": {
             "type": [
               "null",
               "string"
-            ],
-            "description": "The logged-in user, or null when not logged in."
+            ]
           },
           "loggedIn": {
-            "type": "boolean",
-            "description": "True when logged in to Server."
+            "type": "boolean"
           },
           "loginCommand": {
-            "type": "string",
-            "description": "The CLI command that logs in, for hints."
+            "type": "string"
           }
-        },
-        "description": "The server the web UI talks to and who is logged in there."
+        }
       },
       "SetMergeToDto": {
         "required": [
@@ -3660,7 +3596,6 @@
               "null",
               "string"
             ],
-            "description": "The branch to merge into automatically after every revision, or null to stop.",
             "format": "uuid"
           }
         }
@@ -4013,18 +3948,15 @@
               "null",
               "string"
             ],
-            "description": "The branch it's for, or null for the project's default branch.",
             "format": "uuid"
           },
           "agent": {
             "type": [
               "null",
               "string"
-            ],
-            "description": "Send it to this agent only, or null for any agent."
+            ]
           }
-        },
-        "description": "A test job, like `vx agent test`."
+        }
       },
       "UnlockRequest": {
         "required": [
@@ -4122,8 +4054,7 @@
               "type": "string"
             }
           }
-        },
-        "description": "Changes to a build agent. Null leaves a value as it is; Pools replaces its pools."
+        }
       },
       "UpdateUserDto": {
         "required": [
@@ -4144,8 +4075,7 @@
               "boolean"
             ]
           }
-        },
-        "description": "A change to a user, like `vx user disable`/`enable`/`admin`. Null leaves a flag as it is."
+        }
       },
       "UpstreamLinkDto": {
         "required": [
@@ -4165,7 +4095,6 @@
         "properties": {
           "branchId": {
             "type": "string",
-            "description": "The downstream branch, in this project.",
             "format": "uuid"
           },
           "upstreamProjectId": {
@@ -4190,7 +4119,6 @@
               "null",
               "integer"
             ],
-            "description": "The upstream revision the branch took in last, or null before the first merge.",
             "format": "int64"
           },
           "upstreamHead": {
@@ -4199,15 +4127,12 @@
           },
           "behind": {
             "type": "integer",
-            "description": "Upstream revisions it hasn't taken in.",
             "format": "int32"
           },
           "pullState": {
-            "description": "What taking the upstream's new revisions in would do now.",
             "$ref": "#/components/schemas/VMergeState"
           },
           "pushState": {
-            "description": "What sending the branch's changes up to the upstream would do now.",
             "$ref": "#/components/schemas/VMergeState"
           }
         }
@@ -4241,12 +4166,10 @@
             "type": "boolean"
           },
           "isService": {
-            "type": "boolean",
-            "description": "A service account (`vx service`), used by a program rather than a person."
+            "type": "boolean"
           },
           "createdAt": {
             "type": "integer",
-            "description": "When the user was added, in Unix milliseconds.",
             "format": "int64"
           },
           "lastLoginAt": {
@@ -4254,7 +4177,6 @@
               "null",
               "integer"
             ],
-            "description": "Their last login, in Unix milliseconds, or null if they never logged in.",
             "format": "int64"
           }
         }
@@ -4299,8 +4221,7 @@
             "$ref": "#/components/schemas/AgentStatus"
           },
           "online": {
-            "type": "boolean",
-            "description": "Connected right now, whether or not it's enabled."
+            "type": "boolean"
           },
           "enabled": {
             "type": "boolean"
@@ -4309,15 +4230,13 @@
             "type": "array",
             "items": {
               "type": "string"
-            },
-            "description": "The pools it's in, which jobs ask for. It starts in its OS's and CPU type's; admins change them with `vx agent pool`."
+            }
           },
           "host": {
             "type": [
               "null",
               "string"
-            ],
-            "description": "The machine it last connected from, or null if it never connected."
+            ]
           },
           "os": {
             "type": [
@@ -4335,15 +4254,13 @@
             "type": [
               "null",
               "string"
-            ],
-            "description": "The OS for people, e.g. \"Windows 11 Pro (10.0.26200)\"."
+            ]
           },
           "cpu": {
             "type": [
               "null",
               "string"
-            ],
-            "description": "The CPU's model name."
+            ]
           },
           "version": {
             "type": [
@@ -4369,29 +4286,25 @@
             "type": "array",
             "items": {
               "type": "string"
-            },
-            "description": "The machine's own IP addresses."
+            }
           },
           "remoteAddress": {
             "type": [
               "null",
               "string"
-            ],
-            "description": "The address the server saw it connect from (a router's or proxy's when it's behind one)."
+            ]
           },
           "root": {
             "type": [
               "null",
               "string"
-            ],
-            "description": "The agent's folder on the machine, where its work goes."
+            ]
           },
           "diskFreeBytes": {
             "type": [
               "null",
               "integer"
             ],
-            "description": "Free space on the drive that holds Root, as of DiskCheckedAt.",
             "format": "int64"
           },
           "diskTotalBytes": {
@@ -4424,7 +4337,6 @@
               "null",
               "integer"
             ],
-            "description": "When it was last connected, or null if it never connected.",
             "format": "int64"
           },
           "currentJob": {
@@ -4433,7 +4345,6 @@
                 "type": "null"
               },
               {
-                "description": "The job it's working on, or null.",
                 "$ref": "#/components/schemas/VJob"
               }
             ]
@@ -4445,11 +4356,9 @@
             ],
             "items": {
               "type": "string"
-            },
-            "description": "Every pool jobs are matched against: its own and agent:&lt;name&gt;."
+            }
           }
-        },
-        "description": "A build agent (VertexAgent), as listed by GET /api/v1/agents. Times are Unix milliseconds. The machine's details\r\nare what it reported when it last connected, or null if it never did (or is older than the field)."
+        }
       },
       "VersionDto": {
         "required": [
@@ -4462,18 +4371,15 @@
             "type": [
               "null",
               "string"
-            ],
-            "description": "The desktop app's version, or in the browser the web UI's (the server's own)."
+            ]
           },
           "server": {
             "type": [
               "null",
               "string"
-            ],
-            "description": "The server's version, or null when it can't be reached."
+            ]
           }
-        },
-        "description": "The versions shown in the status bar."
+        }
       },
       "VJob": {
         "required": [
@@ -4503,16 +4409,13 @@
           },
           "number": {
             "type": "integer",
-            "description": "Its number on the server (#12).",
             "format": "int64"
           },
           "kind": {
-            "type": "string",
-            "description": "What it does: `test` for now."
+            "type": "string"
           },
           "status": {
-            "type": "string",
-            "description": "queued, assigned, running, succeeded, failed or cancelled."
+            "type": "string"
           },
           "projectId": {
             "type": "string",
@@ -4542,15 +4445,13 @@
             "type": [
               "null",
               "string"
-            ],
-            "description": "The agent it's assigned to or that ran it, or null while queued."
+            ]
           },
           "message": {
             "type": [
               "null",
               "string"
-            ],
-            "description": "Why it failed or was requeued, or null."
+            ]
           },
           "requestedBy": {
             "type": "string"
@@ -4582,9 +4483,27 @@
           },
           "isFinished": {
             "type": "boolean"
+          },
+          "buildId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "uuid"
+          },
+          "name": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "role": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
-        },
-        "description": "A job for a build agent. Times are Unix milliseconds."
+        }
       },
       "VMergeState": {
         "enum": [
@@ -4593,8 +4512,7 @@
           "Ready",
           "Conflicts",
           "Behind"
-        ],
-        "description": "What a merge from one branch into another would do if it ran now, worked out without writing anything."
+        ]
       },
       "WorkspaceDto": {
         "required": [

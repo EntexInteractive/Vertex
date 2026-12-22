@@ -10,6 +10,10 @@ See the root AGENTS.md for project-wide rules.
   `FilesInterface` batches uploads and downloads.
 - `Net/FileTransferLimits.cs`: message, batch and window sizes shared by client and server. Change them only here so
   both sides stay in sync.
+- `Builds/`: build definitions (`.vertex/builds/*.yml`): `BuildDefinitionParser` (YamlDotNet's representation model,
+  for line numbers; unknown keys are errors, planned ones say so), `BuildExpression` (`${{ }}` and `if:`), `BuildPlanner`
+  (options, matrix and interpolation into `PlannedJob`s with a `JobSpec`) and `BuildPaths` (the manager-only folder).
+  The server, agent and CLI share them, so a definition means the same everywhere.
 - `Storage/`: `ContentChunker` (FastCDC content-defined chunking, at most 4 MB per chunk), `ChunkCodec` (zstd) and
   `ContentId` (content hashes). Chunk boundaries and ids decide deduplication and what is stored, so changing the
   algorithm or its parameters breaks existing content. Treat that as a storage format change.

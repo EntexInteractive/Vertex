@@ -46,6 +46,7 @@
 
     <ItemGroup>
         <ProjectReference Include="..\Vertex.Core\Vertex.Core.csproj"/>
+        <ProjectReference Include="..\Vertex.Workspaces\Vertex.Workspaces.csproj"/>
     </ItemGroup>
 
 </Project>

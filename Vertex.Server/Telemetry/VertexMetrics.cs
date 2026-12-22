@@ -127,6 +127,12 @@ namespace Vertex.Server.Telemetry
         public static readonly Counter<long> JobsCompleted = Meter.CreateCounter<long>("vertex.jobs.completed", "{job}", "Jobs agents finished, by result.");
 
         /// <summary>Jobs put back in the queue because their agent went away before finishing them.</summary>
+        /// <summary>Builds started, by trigger (submit, manual).</summary>
+        public static readonly Counter<long> BuildsStarted = Meter.CreateCounter<long>("vertex.builds.started", "{build}", "Builds started, by trigger.");
+
+        /// <summary>Builds finished, by result (succeeded, failed, cancelled).</summary>
+        public static readonly Counter<long> BuildsCompleted = Meter.CreateCounter<long>("vertex.builds.completed", "{build}", "Builds finished, by result.");
+
         public static readonly Counter<long> JobsRequeued = Meter.CreateCounter<long>("vertex.jobs.requeued", "{job}", "Jobs requeued because their agent went away.");
 
         /// <summary>Time from a job being queued to an agent being given it, tagged with <c>kind</c>.</summary>
