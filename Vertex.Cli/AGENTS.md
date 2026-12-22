@@ -48,7 +48,8 @@ The `vx` command line client, built on Spectre.Console.Cli. See the root AGENTS.
   `--server`, then the workspace's server, then `vx config server` (`UserConfig`), then the default; `Token` comes from `vx login` (`CredentialStore`).
   A 401 throws `NotLoggedInException`, which `Program`'s error handler prints as one line naming `vx login`; don't
   handle it per command. Print other server failures with `ServerErrors.Print`.
-- `Auth/` holds `login`, `logout` and password prompts; `Users/`, `Groups/` and `Access/` hold permission commands.
+- `Auth/` holds `login`, `logout` and password prompts; `Users/`, `Groups/` and `Access/` hold permission commands; `Agents/` holds `vx agent` (build agents, server admins
+  only), with `vx agents` registered as shorthand for `vx agent list`.
 
 UX rules (ease of use is the top priority):
 

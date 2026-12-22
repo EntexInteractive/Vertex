@@ -32,6 +32,20 @@ project-wide rules.
   write and appends `shelf.created`/`shelf.deleted`. Shelving needs write; anyone with read can list, view and
   unshelve; only the owner or a manager can delete. Shelved content is checked stored like a submit's and stays
   live for garbage collection while the shelf exists.
+- `Agents/`: build agents and their jobs (`Agents.proto`; user docs in the wiki's `Build-Agents.md`). Agents are
+  server-wide principals, not users: their `vxa_` tokens (SHA-256 in `agents.agents`) log in under their own scheme
+  (`AgentAuthenticationHandler`, `AgentTokens.Scheme`), reach only `AgentHubService`, and the user handler and fallback
+  policy ignore them; keep it that way. `AgentHubService.Listen` is a server stream like `EventFeed.Subscribe`
+  (heartbeat 30 s, ends after 30 min); `UpdateJob` is unary. Jobs (`agents.jobs`, `JobsRepository`) belong to a
+  project and branch, and every change appends `job.created`/`assigned`/`requeued`/`completed` in the same
+  transaction. `JobDispatcher` (one per instance) holds the streams connected to it, wakes on any project event or
+  its 30 s tick, and claims the oldest job each idle agent's pools cover in one `FOR UPDATE SKIP LOCKED` statement,
+  so instances never hand out a job twice. Presence (`last_seen_at`) is one batched write per instance per minute;
+  jobs of an agent that reconnects without them, or goes 2.5 minutes unseen, are requeued and the agent is marked
+  disconnected. Every agent change is a server event (`agent.added`/`updated`/`removed`/`connected`/`disconnected`/
+  `busy`/`idle`, see `Events/ServerEvents.cs`): dispatchers re-read their agents on admin changes, and the Agents page
+  reloads on all of them. `AgentAdmin` holds the rules the REST `AgentsController` and `Web/WebAgentsController`
+  share (server admins only).
 - `Telemetry/VertexMetrics.cs`: Vertex's own OpenTelemetry metrics. With `VX_METRICS_PORT` set, `ServerApp` exports
   them plus the built-in ASP.NET Core, Kestrel, runtime and Npgsql meters for Prometheus on `/metrics`, on that port
   only. Add a counter or histogram there for anything worth graphing, and list it in the wiki's `server/monitoring.md`; never
@@ -58,10 +72,17 @@ project-wide rules.
   `FOR UPDATE`, so no branch is created between the check and the delete. Its content is left to garbage collection
   (below), since chunks are shared across projects, and no event is appended since the project's events go with it.
 - Merges (`History/MergesRepository`, `Revisions.Merge`): between any two branches with a common ancestor (parent and
-  child either way, or siblings), on file ids only (content is never read or merged). The base is the source side of
-  the latest merge between the two in either direction (`revisions.merges`), or else their nearest common ancestor
-  branch at the older of the two copies (`AncestorSql`). Paths whose head ids differ between the
-  branches are compared with their id at the base: only the source changed it → take it; only the target → skip;
+  child either way, or siblings), on file ids only (content is never read or merged). The base (`BaseSql`) is the
+  newest state both hold: each branch's holdings are walked through its parent chain and every merge into it
+  (`revisions.merges`), also merges by way of other branches (main → release-1.0 → release-2.0 means release-2.0
+  holds main), and the branch with the newest revision both hold wins. Following only direct merges between the
+  pair gave false conflicts along merge chains. Paths whose head ids differ between the
+  branches are compared with their id at the base. Within a project only paths changed since the two shared their files
+  are looked at (`ChangedDiffSql`: the own changes along both parent chains below the common ancestor, plus the
+  ancestor's between the copy points), so the cost follows the changes, not the file count; with an upstream both file
+  lists are joined (`HeadsDiffSql`). Keep `scope` a `MATERIALIZED` CTE over the `@Scope` array (`ReadScopeAsync`, which caches the
+  upstream's top-level entries under its head): inlined into the per-row `InScope` test it re-read the upstream's
+  whole file list for every differing path. For each path: only the source changed it → take it; only the target → skip;
   both → conflict, which refuses the whole merge unless `resolve` picks a side. The plan is read without the counters
   lock; the write takes it, re-reads both heads and the latest merge in the same round trip, and replans if either
   moved. Locks on the target block the paths a merge would change. Every merge that settles anything is recorded,
@@ -98,7 +119,10 @@ project-wide rules.
   `EventFeedService` streams events (`Events.proto`) with 30 s heartbeats and a 30 min maximum per stream.
   `EventDispatcher` runs `IEventHandler`s with durable per-project cursors (`events.cursors`, `FOR UPDATE SKIP
   LOCKED`), at least once and one instance at a time; `LoggingEventHandler` is registered in Development only.
-  `EventPruner` deletes events older than 7 days.
+  `EventPruner` deletes events older than 7 days. `ServerEvents` is the other bus, for server-wide live state that
+  belongs to no project (build agents): one Redis channel (`server:events`) fanned out to local subscribers, nothing
+  recorded. `EventFeed.SubscribeServer` (server admins) starts with a `Resync` so clients load the state first, then
+  streams events; `Web/WebAgentsController` serves the same to the browser as Server-Sent Events.
 - `Files/FileTransferService.cs` implements `Protos/Files.proto`: existence checks, batched chunk upload, manifests and
   chunk download. Uploads must stay unary because clients use gRPC-Web. `Storage/TransferBudget.cs` limits
   concurrent transfers. `Files/FilesRepository.cs` is the content index (`files.chunks`, `files.manifests`): which

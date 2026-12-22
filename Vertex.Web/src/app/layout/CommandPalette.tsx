@@ -56,6 +56,8 @@ export function CommandPalette({onClose}: {onClose: () => void}) {
             {id: 'go-groups', group: 'Go to', label: 'Users: Groups', icon: 'users', run: () => navigate('/users/groups'), hidden: !canManageUsers(permissions) && !canManageAccess(permissions)},
             {id: 'go-services', group: 'Go to', label: 'Users: Services', icon: 'bot', run: () => navigate('/users/services'), hidden: !canManageUsers(permissions)},
             {id: 'go-access', group: 'Go to', label: 'Users: Project access', icon: 'lock', run: () => navigate('/users/access'), hidden: !canManageAccess(permissions)},
+            {id: 'go-agents', group: 'Go to', label: 'Agents', icon: 'server', run: () => navigate('/agents'), hidden: !canManageUsers(permissions)},
+            {id: 'add-agent', group: 'Actions', label: 'Add a build agent…', icon: 'server', run: () => navigate('/agents?add=1'), hidden: !canManageUsers(permissions)},
             {id: 'go-account', group: 'Go to', label: 'Account', icon: 'user', run: () => navigate('/account')},
             {id: 'go-tasks', group: 'Previews', label: 'Tasks (preview)', icon: 'tasks', run: () => navigate('/tasks')},
             {id: 'go-bugs', group: 'Previews', label: 'Bugs (preview)', icon: 'bug', run: () => navigate('/bugs')},

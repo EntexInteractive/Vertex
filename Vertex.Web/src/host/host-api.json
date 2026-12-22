@@ -121,6 +121,204 @@
         }
       }
     },
+    "/api/agents": {
+      "get": {
+        "tags": [
+          "Agents"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/VAgent"
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Agents"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgentTokenDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/agents/{name}": {
+      "patch": {
+        "tags": [
+          "Agents"
+        ],
+        "parameters": [
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateAgentDto"
+              }
+            },
+            "text/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateAgentDto"
+              }
+            },
+            "application/*+json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateAgentDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VAgent"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "Agents"
+        ],
+        "parameters": [
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "boolean"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/agents/{name}/token": {
+      "post": {
+        "tags": [
+          "Agents"
+        ],
+        "parameters": [
+          {
+            "name": "name",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgentTokenDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/agents/test": {
+      "post": {
+        "tags": [
+          "Agents"
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TestJobDto"
+              }
+            },
+            "text/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TestJobDto"
+              }
+            },
+            "application/*+json": {
+              "schema": {
+                "$ref": "#/components/schemas/TestJobDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VJob"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/agents/events": {
+      "get": {
+        "tags": [
+          "Agents"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "text/event-stream": { }
+            }
+          }
+        }
+      }
+    },
     "/api/events": {
       "get": {
         "tags": [
@@ -2161,6 +2359,31 @@
         ],
         "description": "What a user may do in a project. Levels are ordered: each one includes everything below it."
       },
+      "AgentStatus": {
+        "enum": [
+          "Online",
+          "Busy",
+          "Offline",
+          "Disabled"
+        ],
+        "description": "Where a build agent stands, as `vx agents` shows it."
+      },
+      "AgentTokenDto": {
+        "required": [
+          "token",
+          "agent"
+        ],
+        "type": "object",
+        "properties": {
+          "token": {
+            "type": "string"
+          },
+          "agent": {
+            "$ref": "#/components/schemas/VAgent"
+          }
+        },
+        "description": "An agent's new token, shown only this once. The page builds the `VertexAgent --server … --token …` line from it."
+      },
       "AutoMergeDto": {
         "required": [
           "source",
@@ -3773,6 +3996,36 @@
           }
         }
       },
+      "TestJobDto": {
+        "required": [
+          "projectId",
+          "branchId",
+          "agent"
+        ],
+        "type": "object",
+        "properties": {
+          "projectId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "branchId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "The branch it's for, or null for the project's default branch.",
+            "format": "uuid"
+          },
+          "agent": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "Send it to this agent only, or null for any agent."
+          }
+        },
+        "description": "A test job, like `vx agent test`."
+      },
       "UnlockRequest": {
         "required": [
           "paths"
@@ -3846,6 +4099,31 @@
             "type": "boolean"
           }
         }
+      },
+      "UpdateAgentDto": {
+        "required": [
+          "enabled",
+          "pools"
+        ],
+        "type": "object",
+        "properties": {
+          "enabled": {
+            "type": [
+              "null",
+              "boolean"
+            ]
+          },
+          "pools": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "description": "Changes to a build agent. Null leaves a value as it is; Pools replaces its pools."
       },
       "UpdateUserDto": {
         "required": [
@@ -3981,6 +4259,198 @@
           }
         }
       },
+      "VAgent": {
+        "required": [
+          "id",
+          "name",
+          "status",
+          "online",
+          "enabled",
+          "pools",
+          "host",
+          "os",
+          "arch",
+          "osVersion",
+          "cpu",
+          "version",
+          "cores",
+          "memoryBytes",
+          "addresses",
+          "remoteAddress",
+          "root",
+          "diskFreeBytes",
+          "diskTotalBytes",
+          "diskCheckedAt",
+          "createdAt",
+          "connectedAt",
+          "lastSeenAt",
+          "currentJob"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          },
+          "status": {
+            "$ref": "#/components/schemas/AgentStatus"
+          },
+          "online": {
+            "type": "boolean",
+            "description": "Connected right now, whether or not it's enabled."
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "pools": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The pools it's in, which jobs ask for. It starts in its OS's and CPU type's; admins change them with `vx agent pool`."
+          },
+          "host": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "The machine it last connected from, or null if it never connected."
+          },
+          "os": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "arch": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "osVersion": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "The OS for people, e.g. \"Windows 11 Pro (10.0.26200)\"."
+          },
+          "cpu": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "The CPU's model name."
+          },
+          "version": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "cores": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          },
+          "memoryBytes": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int64"
+          },
+          "addresses": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The machine's own IP addresses."
+          },
+          "remoteAddress": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "The address the server saw it connect from (a router's or proxy's when it's behind one)."
+          },
+          "root": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "The agent's folder on the machine, where its work goes."
+          },
+          "diskFreeBytes": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "description": "Free space on the drive that holds Root, as of DiskCheckedAt.",
+            "format": "int64"
+          },
+          "diskTotalBytes": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int64"
+          },
+          "diskCheckedAt": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int64"
+          },
+          "createdAt": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "connectedAt": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int64"
+          },
+          "lastSeenAt": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "description": "When it was last connected, or null if it never connected.",
+            "format": "int64"
+          },
+          "currentJob": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "description": "The job it's working on, or null.",
+                "$ref": "#/components/schemas/VJob"
+              }
+            ]
+          },
+          "matchPools": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "type": "string"
+            },
+            "description": "Every pool jobs are matched against: its own and agent:&lt;name&gt;."
+          }
+        },
+        "description": "A build agent (VertexAgent), as listed by GET /api/v1/agents. Times are Unix milliseconds. The machine's details\r\nare what it reported when it last connected, or null if it never did (or is older than the field)."
+      },
       "VersionDto": {
         "required": [
           "client",
@@ -4004,6 +4474,117 @@
           }
         },
         "description": "The versions shown in the status bar."
+      },
+      "VJob": {
+        "required": [
+          "id",
+          "number",
+          "kind",
+          "status",
+          "projectId",
+          "project",
+          "branchId",
+          "branch",
+          "revision",
+          "requirements",
+          "agent",
+          "message",
+          "requestedBy",
+          "createdAt",
+          "assignedAt",
+          "startedAt",
+          "finishedAt"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "number": {
+            "type": "integer",
+            "description": "Its number on the server (#12).",
+            "format": "int64"
+          },
+          "kind": {
+            "type": "string",
+            "description": "What it does: `test` for now."
+          },
+          "status": {
+            "type": "string",
+            "description": "queued, assigned, running, succeeded, failed or cancelled."
+          },
+          "projectId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "project": {
+            "type": "string"
+          },
+          "branchId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "branch": {
+            "type": "string"
+          },
+          "revision": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "requirements": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "agent": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "The agent it's assigned to or that ran it, or null while queued."
+          },
+          "message": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "Why it failed or was requeued, or null."
+          },
+          "requestedBy": {
+            "type": "string"
+          },
+          "createdAt": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "assignedAt": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int64"
+          },
+          "startedAt": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int64"
+          },
+          "finishedAt": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int64"
+          },
+          "isFinished": {
+            "type": "boolean"
+          }
+        },
+        "description": "A job for a build agent. Times are Unix milliseconds."
       },
       "VMergeState": {
         "enum": [
@@ -4082,6 +4663,9 @@
   "tags": [
     {
       "name": "Access"
+    },
+    {
+      "name": "Agents"
     },
     {
       "name": "Events"

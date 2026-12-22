@@ -41,6 +41,7 @@ import {
     Plus,
     RefreshCw,
     Search,
+    Server,
     Settings,
     ShieldCheck,
     SquareTerminal,
@@ -112,6 +113,7 @@ const icons = {
     'zoom-out': ZoomOut,
     fit: Maximize,
     eraser: Eraser,
+    server: Server,
 } satisfies Record<string, LucideIcon>
 
 export type IconName = keyof typeof icons

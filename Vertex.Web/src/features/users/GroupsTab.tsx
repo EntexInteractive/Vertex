@@ -3,7 +3,7 @@ import {canManageUsers, useSession} from '../../app/session'
 import {Avatar} from '../../components/Avatar'
 import {EmptyState} from '../../components/EmptyState'
 import {Icon} from '../../components/Icon'
-import {Banner, ConfirmDialog, Modal, PaneHeader} from '../../components/ui'
+import {Banner, ConfirmDialog, Modal, PaneHeader, RefreshButton} from '../../components/ui'
 import {VirtualList} from '../../components/VirtualList'
 import {call, host, type HostSchemas} from '../../host/client'
 import {useHostQuery} from '../../host/useHost'
@@ -56,9 +56,7 @@ export function GroupsTab() {
         <div className="users-pane">
             <UsersTabs/>
             <PaneHeader title="Groups" count={groups.data?.length}>
-                <button type="button" className="icon-button" title="Refresh" aria-label="Refresh" onClick={() => setReload(n => n + 1)}>
-                    <Icon name="refresh" size={15}/>
-                </button>
+                <RefreshButton loading={groups.loading} onClick={() => setReload(n => n + 1)}/>
                 {admin && (
                     <button type="button" className="button small primary" onClick={() => setCreating(true)}>
                         <Icon name="plus" size={13}/>

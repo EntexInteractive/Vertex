@@ -6,7 +6,7 @@ import {useProjectWorkspace, useShownBranch, useWorkspace} from '../../app/works
 import {EmptyState} from '../../components/EmptyState'
 import {Icon} from '../../components/Icon'
 import {SplitPane} from '../../components/SplitPane'
-import {Banner, DetailTabs, PaneHeader} from '../../components/ui'
+import {Banner, DetailTabs, PaneHeader, RefreshButton} from '../../components/ui'
 import {call, host} from '../../host/client'
 import {useHostEvents, useHostQuery} from '../../host/useHost'
 import {formatDateTime, formatRelativeTime, formatRevision, plural} from '../../lib/format'
@@ -90,10 +90,7 @@ export function BranchesPage() {
     const list = (
         <div className="branches-pane">
             <PaneHeader title="Branches" count={layout ? (filtering ? `${layout.shown} of ${layout.total}` : layout.total) : undefined}>
-                <button type="button" className={graph.loading && project ? 'icon-button busy' : 'icon-button'} title={graph.loading && project ? 'Refreshing…' : 'Refresh'}
-                        aria-label="Refresh" aria-busy={graph.loading && !!project} onClick={() => setReload(n => n + 1)} disabled={!project}>
-                    <Icon name="refresh" size={15}/>
-                </button>
+                <RefreshButton loading={graph.loading} disabled={!project} onClick={() => setReload(n => n + 1)}/>
                 <button type="button" className="button small primary" disabled={!project || !canCreate} title={canCreate ? 'Make a branch, like vx branch' : CREATE_BRANCH_DENIED}
                         onClick={() => openDialog('new-branch', branch?.id)}>
                     <Icon name="plus" size={13}/>

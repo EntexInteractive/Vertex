@@ -215,6 +215,17 @@ namespace Vertex.Core.Web
     /// <summary>A new token's secret, shown only this once.</summary>
     public sealed record NewServiceTokenDto(string Token, Guid TokenId, string Service);
 
+    /// <summary>Changes to a build agent. Null leaves a value as it is; <paramref name="Pools"/> replaces its pools.</summary>
+    public sealed record UpdateAgentDto(bool? Enabled, IReadOnlyList<string>? Pools);
+
+    /// <summary>An agent's new token, shown only this once. The page builds the <c>VertexAgent --server … --token …</c> line from it.</summary>
+    public sealed record AgentTokenDto(string Token, VAgent Agent);
+
+    /// <summary>A test job, like <c>vx agent test</c>.</summary>
+    /// <param name="BranchId">The branch it's for, or null for the project's default branch.</param>
+    /// <param name="Agent">Send it to this agent only, or null for any agent.</param>
+    public sealed record TestJobDto(Guid ProjectId, Guid? BranchId, string? Agent);
+
     /// <summary>The versions shown in the status bar.</summary>
     /// <param name="Client">The desktop app's version, or in the browser the web UI's (the server's own).</param>
     /// <param name="Server">The server's version, or null when it can't be reached.</param>

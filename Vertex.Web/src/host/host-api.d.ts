@@ -91,6 +91,237 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/agents": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["VAgent"][];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["AgentTokenDto"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/agents/{name}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    name: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": boolean;
+                    };
+                };
+            };
+        };
+        options?: never;
+        head?: never;
+        patch: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    name: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["UpdateAgentDto"];
+                    "text/json": components["schemas"]["UpdateAgentDto"];
+                    "application/*+json": components["schemas"]["UpdateAgentDto"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["VAgent"];
+                    };
+                };
+            };
+        };
+        trace?: never;
+    };
+    "/api/agents/{name}/token": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    name: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["AgentTokenDto"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/agents/test": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["TestJobDto"];
+                    "text/json": components["schemas"]["TestJobDto"];
+                    "application/*+json": components["schemas"]["TestJobDto"];
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["VJob"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/agents/events": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/event-stream": unknown;
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/events": {
         parameters: {
             query?: never;
@@ -2244,6 +2475,16 @@ export interface components {
          * @enum {unknown}
          */
         AccessLevel: "None" | "Read" | "Write" | "Manage" | "Admin";
+        /**
+         * @description Where a build agent stands, as `vx agents` shows it.
+         * @enum {unknown}
+         */
+        AgentStatus: "Online" | "Busy" | "Offline" | "Disabled";
+        /** @description An agent's new token, shown only this once. The page builds the `VertexAgent --server … --token …` line from it. */
+        AgentTokenDto: {
+            token: string;
+            agent: components["schemas"]["VAgent"];
+        };
         /** @description One hop of the merge chain a merge set off. */
         AutoMergeDto: {
             source: string;
@@ -2763,6 +3004,18 @@ export interface components {
             name: string;
             displayName: string;
         };
+        /** @description A test job, like `vx agent test`. */
+        TestJobDto: {
+            /** Format: uuid */
+            projectId: string;
+            /**
+             * Format: uuid
+             * @description The branch it's for, or null for the project's default branch.
+             */
+            branchId: null | string;
+            /** @description Send it to this agent only, or null for any agent. */
+            agent: null | string;
+        };
         UnlockRequest: {
             paths: string[];
         };
@@ -2780,6 +3033,11 @@ export interface components {
             id: null | number;
             keep: boolean;
             force: boolean;
+        };
+        /** @description Changes to a build agent. Null leaves a value as it is; Pools replaces its pools. */
+        UpdateAgentDto: {
+            enabled: null | boolean;
+            pools: null | string[];
         };
         /** @description A change to a user, like `vx user disable`/`enable`/`admin`. Null leaves a flag as it is. */
         UpdateUserDto: {
@@ -2835,12 +3093,104 @@ export interface components {
              */
             lastLoginAt: null | number;
         };
+        /**
+         * @description A build agent (VertexAgent), as listed by GET /api/v1/agents. Times are Unix milliseconds. The machine's details
+         *     are what it reported when it last connected, or null if it never did (or is older than the field).
+         */
+        VAgent: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            status: components["schemas"]["AgentStatus"];
+            /** @description Connected right now, whether or not it's enabled. */
+            online: boolean;
+            enabled: boolean;
+            /** @description The pools it's in, which jobs ask for. It starts in its OS's and CPU type's; admins change them with `vx agent pool`. */
+            pools: string[];
+            /** @description The machine it last connected from, or null if it never connected. */
+            host: null | string;
+            os: null | string;
+            arch: null | string;
+            /** @description The OS for people, e.g. "Windows 11 Pro (10.0.26200)". */
+            osVersion: null | string;
+            /** @description The CPU's model name. */
+            cpu: null | string;
+            version: null | string;
+            /** Format: int32 */
+            cores: null | number;
+            /** Format: int64 */
+            memoryBytes: null | number;
+            /** @description The machine's own IP addresses. */
+            addresses: string[];
+            /** @description The address the server saw it connect from (a router's or proxy's when it's behind one). */
+            remoteAddress: null | string;
+            /** @description The agent's folder on the machine, where its work goes. */
+            root: null | string;
+            /**
+             * Format: int64
+             * @description Free space on the drive that holds Root, as of DiskCheckedAt.
+             */
+            diskFreeBytes: null | number;
+            /** Format: int64 */
+            diskTotalBytes: null | number;
+            /** Format: int64 */
+            diskCheckedAt: null | number;
+            /** Format: int64 */
+            createdAt: number;
+            /** Format: int64 */
+            connectedAt: null | number;
+            /**
+             * Format: int64
+             * @description When it was last connected, or null if it never connected.
+             */
+            lastSeenAt: null | number;
+            currentJob: null | components["schemas"]["VJob"];
+            /** @description Every pool jobs are matched against: its own and agent:&lt;name&gt;. */
+            matchPools?: null | string[];
+        };
         /** @description The versions shown in the status bar. */
         VersionDto: {
             /** @description The desktop app's version, or in the browser the web UI's (the server's own). */
             client: null | string;
             /** @description The server's version, or null when it can't be reached. */
             server: null | string;
+        };
+        /** @description A job for a build agent. Times are Unix milliseconds. */
+        VJob: {
+            /** Format: uuid */
+            id: string;
+            /**
+             * Format: int64
+             * @description Its number on the server (#12).
+             */
+            number: number;
+            /** @description What it does: `test` for now. */
+            kind: string;
+            /** @description queued, assigned, running, succeeded, failed or cancelled. */
+            status: string;
+            /** Format: uuid */
+            projectId: string;
+            project: string;
+            /** Format: uuid */
+            branchId: string;
+            branch: string;
+            /** Format: int64 */
+            revision: number;
+            requirements: string[];
+            /** @description The agent it's assigned to or that ran it, or null while queued. */
+            agent: null | string;
+            /** @description Why it failed or was requeued, or null. */
+            message: null | string;
+            requestedBy: string;
+            /** Format: int64 */
+            createdAt: number;
+            /** Format: int64 */
+            assignedAt: null | number;
+            /** Format: int64 */
+            startedAt: null | number;
+            /** Format: int64 */
+            finishedAt: null | number;
+            isFinished?: boolean;
         };
         /**
          * @description What a merge from one branch into another would do if it ran now, worked out without writing anything.

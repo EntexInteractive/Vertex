@@ -520,3 +520,87 @@ ALTER TABLE projects.access ADD COLUMN IF NOT EXISTS granted_by UUID NULL;
 
 -- The branch graph counts a branch's own revisions (not merges); this finds the merge that wrote a revision.
 CREATE INDEX IF NOT EXISTS idx_merges_target_revision ON revisions.merges (target_branch_id, target_revision);
+
+-- Build agents (VertexAgent): machines that run jobs, shared by every project. Each logs in with its own token (vxa_...,
+-- only its SHA-256 is kept), never a user's. 'vx agent add' makes only the token: the agent is named new-xxxxxx until it
+-- first connects (connected_at IS NULL), and then takes its machine's host name. Its pools and machine columns are added
+-- below. stream_id is its open Listen stream (NULL when none):
+-- a newer stream replaces it, and the instance holding the old one closes that. An agent is online while stream_id is
+-- set and last_seen_at is recent (instances write it once a minute for their agents, so a crashed instance's agents go
+-- stale instead of staying online). created_by has no foreign key: it's only shown.
+CREATE SCHEMA IF NOT EXISTS agents;
+CREATE TABLE IF NOT EXISTS agents.agents
+(
+    id              UUID         PRIMARY KEY,
+    name            VARCHAR(64)  NOT NULL,
+    token_hash      BYTEA        NOT NULL,
+    labels          TEXT[]       NOT NULL DEFAULT '{}',
+    enabled         BOOLEAN      NOT NULL DEFAULT TRUE,
+    created_by      UUID         NULL,
+    created_at      BIGINT       NOT NULL,
+    reported_labels TEXT[]       NOT NULL DEFAULT '{}',
+    host            VARCHAR(255) NULL,
+    os              VARCHAR(32)  NULL,
+    arch            VARCHAR(32)  NULL,
+    version         VARCHAR(64)  NULL,
+    cores           INT          NULL,
+    memory_bytes    BIGINT       NULL,
+    stream_id       UUID         NULL,
+    connected_at    BIGINT       NULL,
+    disconnected_at BIGINT       NULL,
+    last_seen_at    BIGINT       NULL
+);
+
+-- Pools replaced labels: one list jobs are matched against, which an agent starts with its OS and CPU type (set the first
+-- time it reports its OS) and admins change with 'vx agent pool'. labels and reported_labels were copied into it once and
+-- are no longer used; drop them in the next release. The machine columns below are what the agent reported when it last
+-- connected (remote_address is where the server saw it connect from); disk_* also comes with every finished job.
+ALTER TABLE agents.agents ADD COLUMN IF NOT EXISTS pools TEXT[] NULL;
+ALTER TABLE agents.agents ADD COLUMN IF NOT EXISTS os_version VARCHAR(128) NULL;
+ALTER TABLE agents.agents ADD COLUMN IF NOT EXISTS cpu VARCHAR(128) NULL;
+ALTER TABLE agents.agents ADD COLUMN IF NOT EXISTS addresses TEXT[] NULL;
+ALTER TABLE agents.agents ADD COLUMN IF NOT EXISTS remote_address VARCHAR(64) NULL;
+ALTER TABLE agents.agents ADD COLUMN IF NOT EXISTS root VARCHAR(512) NULL;
+ALTER TABLE agents.agents ADD COLUMN IF NOT EXISTS disk_free_bytes BIGINT NULL;
+ALTER TABLE agents.agents ADD COLUMN IF NOT EXISTS disk_total_bytes BIGINT NULL;
+ALTER TABLE agents.agents ADD COLUMN IF NOT EXISTS disk_checked_at BIGINT NULL;
+UPDATE agents.agents SET pools = ARRAY(SELECT DISTINCT p FROM unnest(labels || reported_labels) AS p ORDER BY p) WHERE pools IS NULL;
+
+CREATE UNIQUE INDEX IF NOT EXISTS uq_agents_name ON agents.agents (lower(name));
+CREATE UNIQUE INDEX IF NOT EXISTS uq_agents_token_hash ON agents.agents (token_hash);
+
+-- Jobs for agents. Each belongs to a project and branch (its events go in that project's journal: job.created,
+-- job.assigned, job.requeued, job.completed) and goes queued -> assigned -> running -> succeeded | failed, or back to
+-- queued when its agent goes away first. requirements are pools the agent must be in, all of them. kind is 'test' until build
+-- definitions exist. agent_name keeps who ran it after the agent is removed. created_by is who asked for it; agents'
+-- events are recorded under that user, with the agent's name as the host.
+CREATE TABLE IF NOT EXISTS agents.jobs
+(
+    id          UUID         PRIMARY KEY,
+    number      BIGINT       GENERATED ALWAYS AS IDENTITY,
+    project_id  UUID         NOT NULL,
+    branch_id   UUID         NOT NULL,
+    revision    BIGINT       NOT NULL DEFAULT 0,
+    kind        VARCHAR(32)  NOT NULL,
+    requirements TEXT[]      NOT NULL DEFAULT '{}',
+    status      VARCHAR(16)  NOT NULL,
+    agent_id    UUID         NULL,
+    agent_name  VARCHAR(64)  NULL,
+    message     TEXT         NULL,
+    created_by  UUID         NOT NULL,
+    created_at  BIGINT       NOT NULL,
+    assigned_at BIGINT       NULL,
+    started_at  BIGINT       NULL,
+    finished_at BIGINT       NULL,
+
+    CONSTRAINT uq_jobs_number UNIQUE (number),
+    CONSTRAINT fk_jobs_branch FOREIGN KEY (branch_id, project_id) REFERENCES branches.branches (id, project_id) ON DELETE CASCADE,
+    CONSTRAINT fk_jobs_agent FOREIGN KEY (agent_id) REFERENCES agents.agents (id) ON DELETE SET NULL,
+    CONSTRAINT fk_jobs_user FOREIGN KEY (created_by) REFERENCES auth.users (id) ON DELETE RESTRICT,
+    CONSTRAINT chk_jobs_status CHECK (status IN ('queued', 'assigned', 'running', 'succeeded', 'failed', 'cancelled'))
+);
+
+-- The dispatcher's two questions: what's waiting (oldest first), and what each agent holds.
+CREATE INDEX IF NOT EXISTS idx_jobs_queued ON agents.jobs (created_at) WHERE status = 'queued';
+CREATE INDEX IF NOT EXISTS idx_jobs_agent_active ON agents.jobs (agent_id) WHERE status IN ('assigned', 'running');
+CREATE INDEX IF NOT EXISTS idx_jobs_project ON agents.jobs (project_id, number DESC);

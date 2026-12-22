@@ -3,7 +3,7 @@ import {type AccessLevel, useSession} from '../../app/session'
 import {Avatar} from '../../components/Avatar'
 import {EmptyState} from '../../components/EmptyState'
 import {Icon} from '../../components/Icon'
-import {Banner, ConfirmDialog, PaneHeader} from '../../components/ui'
+import {Banner, ConfirmDialog, PaneHeader, RefreshButton} from '../../components/ui'
 import {VirtualList} from '../../components/VirtualList'
 import {call, host, type HostSchemas} from '../../host/client'
 import {useHostQuery} from '../../host/useHost'
@@ -100,9 +100,7 @@ export function AccessTab() {
         <div className="users-pane access-pane">
             <UsersTabs/>
             <PaneHeader title={`Access to ${project.name}`} count={grants.data?.length}>
-                <button type="button" className="icon-button" title="Refresh" aria-label="Refresh" onClick={() => setReload(n => n + 1)}>
-                    <Icon name="refresh" size={15}/>
-                </button>
+                <RefreshButton loading={grants.loading} onClick={() => setReload(n => n + 1)}/>
             </PaneHeader>
             <GrantForm projectId={project.id} projectName={project.name} names={[
                 ...(groups.data ?? []).map(g => ({name: g.name, hint: `group · ${plural(g.members, 'member')}`})),

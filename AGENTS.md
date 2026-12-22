@@ -61,7 +61,9 @@ run `dotnet run -c Release --project Vertex.Tests -- all --profile smoke` agains
 - **Events:** every state change other parts may react to (locks, revisions, later builds) appends a project event
   with `EventStore.AppendAsync` (or `CreateAppendCommand` in a batch) in the same transaction as the change, then calls `INotificationService.NotifyAsync`
   after commit. Clients get events pushed over `EventFeed.Subscribe`; server-side reactions (build triggers, plugins)
-  are `IEventHandler`s. Don't add per-feature polling or journals.
+  are `IEventHandler`s. Don't add per-feature polling or journals. Server-wide live state that belongs to no project
+  (build agents connecting, going busy) goes through `ServerEvents.PublishAsync` instead, which reaches every
+  instance and admins' `EventFeed.SubscribeServer` streams but records nothing (subscribers reload on `Resync`).
 - **Server config** comes only from `VX_*` environment variables, read and validated in
   `Vertex.Server/ServerSettings.cs`. Add new settings there and document them in the wiki's `server/configuration.md`.
 - **Schema:** the whole schema is `Vertex.Server/Database/schema.sql`, and every schema change goes there, using

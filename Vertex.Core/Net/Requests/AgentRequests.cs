@@ -1,0 +1,19 @@
+// Copyright 2026 Entex Interactive
+
+namespace Vertex.Core.Net.Requests
+{
+    /// <summary>
+    /// Body of PATCH /api/v1/agents/{name}. Null fields are left unchanged. <see cref="Pools"/> replaces the agent's
+    /// pools; <see cref="AddPools"/> and <see cref="RemovePools"/> change them.
+    /// </summary>
+    public sealed record UpdateAgentRequest(bool? Enabled = null, IReadOnlyList<string>? Pools = null, IReadOnlyList<string>? AddPools = null,
+        IReadOnlyList<string>? RemovePools = null);
+
+    /// <summary>
+    /// Body of POST /api/v1/agents/test: queues a test job in a project and waits for an agent to finish it.
+    /// </summary>
+    /// <param name="BranchId">The branch it's for; null for the project's default branch.</param>
+    /// <param name="Agent">Send it to this agent only; null for any agent.</param>
+    /// <param name="WaitSeconds">How long the call waits for the job to finish (at most 60); 0 returns at once.</param>
+    public sealed record CreateTestJobRequest(Guid ProjectId, Guid? BranchId = null, string? Agent = null, int WaitSeconds = 30);
+}

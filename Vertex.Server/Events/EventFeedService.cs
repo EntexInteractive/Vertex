@@ -4,6 +4,7 @@ using System.Security.Claims;
 using Grpc.Core;
 using Vertex.Core.Security;
 using Vertex.Server.Access;
+using Vertex.Server.Auth;
 using Vertex.Server.History;
 using Vertex.Server.Telemetry;
 
@@ -25,14 +26,17 @@ namespace Vertex.Server.Events
         private readonly EventStore _store;
         private readonly AccessService _access;
         private readonly RevisionsRepository _revisions;
+        private readonly ServerEvents _serverEvents;
 
-        public EventFeedService(ILogger<EventFeedService> logger, INotificationService notifications, EventStore store, AccessService access, RevisionsRepository revisions)
+        public EventFeedService(ILogger<EventFeedService> logger, INotificationService notifications, EventStore store, AccessService access, RevisionsRepository revisions,
+            ServerEvents serverEvents)
         {
             _logger = logger;
             _notifications = notifications;
             _store = store;
             _access = access;
             _revisions = revisions;
+            _serverEvents = serverEvents;
         }
 
         public override async Task Subscribe(SubscribeRequest request, IServerStreamWriter<EventMessage> responseStream, ServerCallContext context)
@@ -117,6 +121,75 @@ namespace Vertex.Server.Events
         }
 
         /// <summary>
+        /// Streams server-wide events (build agents) to a server admin: a Resync, then events as they happen. See
+        /// Events.proto.
+        /// </summary>
+        public override async Task SubscribeServer(SubscribeServerRequest request, IServerStreamWriter<EventMessage> responseStream, ServerCallContext context)
+        {
+            if (!context.GetHttpContext().User.IsServerAdmin())
+                throw new RpcException(new Status(StatusCode.PermissionDenied, "Only server admins can follow server events such as build agents."));
+
+            VertexMetrics.EventStreams.Add(1);
+            using CancellationTokenSource lifetime = CancellationTokenSource.CreateLinkedTokenSource(context.CancellationToken);
+            lifetime.CancelAfter(MaximumStreamDuration);
+            CancellationToken ct = lifetime.Token;
+
+            // Subscribe before the Resync, so nothing that happens while the client reloads is missed.
+            IAsyncEnumerator<ServerEvent> events = _serverEvents.SubscribeAsync(ct).GetAsyncEnumerator(ct);
+            Task<bool> next = events.MoveNextAsync().AsTask();
+            try
+            {
+                await responseStream.WriteAsync(new EventMessage { Resync = new Resync() }, ct);
+                while (true)
+                {
+                    Task heartbeat = Task.Delay(HeartbeatInterval, ct);
+                    if (await Task.WhenAny(next, heartbeat) == next)
+                    {
+                        if (!await next) return;
+                        await responseStream.WriteAsync(ToMessage(events.Current), ct);
+                        VertexMetrics.EventsDelivered.Add(1, VertexMetrics.Tag("type", events.Current.Type));
+                        next = events.MoveNextAsync().AsTask();
+                        continue;
+                    }
+
+                    if (ct.IsCancellationRequested) return;
+                    await responseStream.WriteAsync(new EventMessage { Heartbeat = new Heartbeat() }, ct);
+                }
+            }
+            catch (OperationCanceledException)
+            {
+                // The client went away, or the stream reached its maximum duration and the client subscribes again.
+            }
+            finally
+            {
+                await lifetime.CancelAsync();
+                try
+                {
+                    await next;
+                }
+                catch (OperationCanceledException)
+                {
+                    // Expected once cancelled.
+                }
+
+                await events.DisposeAsync();
+                VertexMetrics.EventStreams.Add(-1);
+            }
+        }
+
+        internal static EventMessage ToMessage(ServerEvent serverEvent)
+        {
+            EventMessage message = new() { Type = serverEvent.Type, Username = serverEvent.Username ?? string.Empty, CreatedAt = serverEvent.CreatedAt };
+            if (serverEvent.Agent is { } agent)
+            {
+                message.Agent = new AgentChange { Name = agent.Name, Status = agent.Status ?? string.Empty, JobNumber = agent.JobNumber ?? 0, Reason = agent.Reason ?? string.Empty };
+                message.Host = agent.Name;
+            }
+
+            return message;
+        }
+
+        /// <summary>
         /// Lock and revision events belong to one branch; a subscriber only sees its own branch's.
         /// </summary>
         private static bool IsVisible(ProjectEvent projectEvent, Guid branchId)
@@ -149,6 +222,17 @@ namespace Vertex.Server.Events
                 case EventTypes.RevisionCreated:
                     RevisionPayload revision = projectEvent.Read<RevisionPayload>();
                     message.Revision = new RevisionCreated { Revision = revision.Revision, Message = revision.Message, Files = revision.Files };
+                    break;
+                case EventTypes.JobCreated:
+                case EventTypes.JobAssigned:
+                case EventTypes.JobRequeued:
+                case EventTypes.JobCompleted:
+                    JobPayload job = projectEvent.Read<JobPayload>();
+                    message.Job = new JobChange
+                    {
+                        JobId = job.JobId.ToString(), Number = job.Number, Kind = job.Kind, Status = job.Status, Agent = job.Agent ?? string.Empty,
+                        Message = job.Message ?? string.Empty, Revision = job.Revision
+                    };
                     break;
             }
 
