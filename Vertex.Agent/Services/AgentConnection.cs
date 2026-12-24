@@ -7,6 +7,7 @@ using System.Threading.Channels;
 using Grpc.Core;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
+using Vertex.Core.Builds;
 using Vertex.Core.Net.Interfaces;
 using Vertex.Server;
 
@@ -32,6 +33,12 @@ namespace Vertex.Agent.Services
 
         /// <summary>How often a running build job is reported, which is how a cancel reaches it.</summary>
         private static readonly TimeSpan JobHeartbeat = TimeSpan.FromSeconds(30);
+
+        /// <summary>How long a finished job's report waits for the rest of its log to be sent.</summary>
+        private static readonly TimeSpan LogFlush = TimeSpan.FromSeconds(30);
+
+        /// <summary>The same for a job that was stopped.</summary>
+        private static readonly TimeSpan LogFlushStopped = TimeSpan.FromSeconds(5);
 
         private readonly ILogger<AgentConnection> _logger;
         private readonly AgentConfig _config;
@@ -251,13 +258,22 @@ namespace Vertex.Agent.Services
                 }
             }, CancellationToken.None);
 
+            using JobLog log = new(hub, job, _logger, taken.Cancel);
             JobOutcome outcome;
             try
             {
-                outcome = await new JobRunner(_logger, _config).RunAsync(job, taken.Token);
+                outcome = await new JobRunner(_logger, _config, log).RunAsync(job, taken.Token);
+
+                // Before the job is reported finished, so whoever follows the log has all of it by then.
+                if (outcome.State == JobState.Failed) log.Write(JobLogSource.Agent, null, "Failed: " + outcome.Message.Split('\n')[0]);
+                else log.Write(JobLogSource.Agent, null, "Succeeded: " + outcome.Message);
+                await log.CompleteAsync(LogFlush);
             }
-            catch (OperationCanceledException) when (!stoppingToken.IsCancellationRequested)
+            catch (OperationCanceledException)
             {
+                log.Write(JobLogSource.Agent, null, stoppingToken.IsCancellationRequested ? $"Stopped: the agent on {Environment.MachineName} is shutting down." : "Stopped: the job was cancelled.");
+                await log.CompleteAsync(LogFlushStopped);
+                if (stoppingToken.IsCancellationRequested) throw;
                 _logger.LogWarning("Job #{Number} was cancelled or taken back by the server; stopped it after {Seconds:0.0} s", job.Number, elapsed.Elapsed.TotalSeconds);
                 return;
             }

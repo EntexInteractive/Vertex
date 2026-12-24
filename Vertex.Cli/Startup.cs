@@ -137,6 +137,9 @@ namespace Vertex.Cli
                 branch.AddCommand<ListBuildsCommand>("list").WithDescription("Lists the project's latest builds. Same as 'vx builds'.");
                 branch.AddCommand<ShowBuildCommand>("show").WithDescription("Shows a build's jobs: where each ran, how it went, and why one failed.")
                     .WithExample("build", "show", "12");
+                branch.AddCommand<BuildLogCommand>("log").WithDescription("Prints what a build's job printed, and follows it live while it runs.")
+                    .WithExample("build", "log", "12")
+                    .WithExample("build", "log", "12", "compile");
                 branch.AddCommand<CancelBuildCommand>("cancel").WithDescription("Stops a build. Running jobs stop on their agents within 30 seconds.")
                     .WithExample("build", "cancel", "12");
             });

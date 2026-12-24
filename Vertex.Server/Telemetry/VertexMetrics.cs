@@ -135,6 +135,12 @@ namespace Vertex.Server.Telemetry
 
         public static readonly Counter<long> JobsRequeued = Meter.CreateCounter<long>("vertex.jobs.requeued", "{job}", "Jobs requeued because their agent went away.");
 
+        /// <summary>Uncompressed bytes of job output received from agents.</summary>
+        public static readonly Counter<long> JobLogReceived = Meter.CreateCounter<long>("vertex.jobs.log.received", "By", "Job output received from agents, uncompressed.");
+
+        /// <summary>Time to store one batch of job output, merging older ones into the chunk store included, tagged with <c>final</c>.</summary>
+        public static readonly Histogram<double> JobLogAppend = Meter.CreateHistogram("vertex.jobs.log.append", "s", "Time to store a batch of job output.", advice: Seconds);
+
         /// <summary>Time from a job being queued to an agent being given it, tagged with <c>kind</c>.</summary>
         public static readonly Histogram<double> JobQueueWait = Meter.CreateHistogram("vertex.jobs.queue_wait", "s", "Time jobs wait in the queue for an agent.", advice: QueueSeconds);
 

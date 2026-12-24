@@ -1,0 +1,44 @@
+syntax = "proto3";
+option csharp_namespace = "Vertex.Server";
+package builds;
+
+// Reading what a build's jobs print. Everything else about builds is in the REST API (BuildsController).
+//
+// Read streams a job's log from a line on: first what's stored, then, with follow, new lines as the agent sends them,
+// until the job has finished. Like EventFeed.Subscribe it sends a heartbeat every 30 s and ends after a while, without a
+// LogEnd; the client reads again from the next line it needs. Needs read access to the job's project.
+service BuildLogs {
+  rpc Read(ReadJobLogRequest) returns (stream JobLogMessage);
+}
+
+message ReadJobLogRequest {
+  int64 job_number = 1;
+  string run_id = 2;               // The run from_line counts in, empty to start. If the job has started over since, the log starts at line 0.
+  int64 from_line = 3;
+  bool follow = 4;                 // Wait for more until the job has finished; otherwise end with what's there.
+}
+
+message JobLogMessage {
+  oneof body {
+    LogBlock block = 1;
+    LogEnd end = 2;
+    LogHeartbeat heartbeat = 3;
+  }
+}
+
+// Consecutive lines. The first block after from_line may start before it: skip the lines you have.
+message LogBlock {
+  string run_id = 1;               // Changes when the job started over on another agent; its lines then count from 0 again.
+  int64 first_line = 2;
+  int32 lines = 3;
+  bytes data = 4;                  // As in AppendJobLogRequest.
+  int32 raw_size = 5;
+}
+
+message LogEnd {
+  string status = 1;               // The job's status.
+  bool stored = 2;                 // False when there is no log: the job never ran, or its log was deleted (VX_BUILD_LOG_DAYS).
+}
+
+message LogHeartbeat {
+}

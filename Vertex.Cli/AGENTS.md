@@ -50,7 +50,8 @@ The `vx` command line client, built on Spectre.Console.Cli. See the root AGENTS.
   handle it per command. Print other server failures with `ServerErrors.Print`.
 - `Auth/` holds `login`, `logout` and password prompts; `Users/`, `Groups/` and `Access/` hold permission commands; `Agents/` holds `vx agent` (build agents, server admins
   only), with `vx agents` registered as shorthand for `vx agent list`; `Builds/` holds `vx build` (`run`, `list`, `show`,
-  `cancel`), with `vx builds` as shorthand for `vx build list`.
+  `log`, `cancel`), with `vx builds` as shorthand for `vx build list`. `vx build log` writes lines straight to stdout, not through
+  Spectre (which wraps them), and drops terminal commands other than colors.
 
 UX rules (ease of use is the top priority):
 

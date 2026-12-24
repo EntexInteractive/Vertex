@@ -32,6 +32,7 @@ namespace Vertex.Server
         public const string MetricsPortVariable = "VX_METRICS_PORT";
         public const string GcIntervalVariable = "VX_GC_INTERVAL_DAYS";
         public const string GcGraceVariable = "VX_GC_GRACE_DAYS";
+        public const string BuildLogDaysVariable = "VX_BUILD_LOG_DAYS";
 
         /// <summary>Port Kestrel listens on. Default 5000.</summary>
         public required int HttpPort { get; init; }
@@ -90,6 +91,12 @@ namespace Vertex.Server
         /// at least 15 minutes, longer than <see cref="FileServices.FilesRepository.CacheLifetime"/>.
         /// </summary>
         public TimeSpan GcGrace { get; init; } = TimeSpan.FromDays(7);
+
+        /// <summary>
+        /// How long the logs of build jobs are kept after the job finished, or null to keep them forever
+        /// (<c>VX_BUILD_LOG_DAYS=0</c>). Default 30 days.
+        /// </summary>
+        public TimeSpan? BuildLogRetention { get; init; } = TimeSpan.FromDays(30);
 
         /// <summary>
         /// Reads and validates all settings from the environment.
@@ -175,6 +182,15 @@ namespace Vertex.Server
                     errors.Add($"{GcGraceVariable} must be a number of days of at least {MinimumGcGrace.TotalDays:0.##} ({MinimumGcGrace.TotalMinutes:0} minutes), e.g. 7 (got '{graceText}').");
             }
 
+            TimeSpan? buildLogRetention = TimeSpan.FromDays(30);
+            if (Read(BuildLogDaysVariable) is string logDaysText)
+            {
+                if (!TryParseDays(logDaysText, out TimeSpan retention) || retention < TimeSpan.Zero)
+                    errors.Add($"{BuildLogDaysVariable} must be a number of days, e.g. 30, or 0 to keep build logs forever (got '{logDaysText}').");
+                else
+                    buildLogRetention = retention == TimeSpan.Zero ? null : retention;
+            }
+
             if (errors.Count > 0)
                 throw new InvalidOperationException("Invalid server configuration:" + Environment.NewLine + string.Join(Environment.NewLine, errors.Select(e => "  - " + e)));
 
@@ -189,6 +205,7 @@ namespace Vertex.Server
                 MetricsPort = metricsPort,
                 GcInterval = gcInterval,
                 GcGrace = gcGrace,
+                BuildLogRetention = buildLogRetention,
                 Storage = new StorageSettings
                 {
                     Endpoint = endpoint,

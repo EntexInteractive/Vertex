@@ -87,7 +87,7 @@ namespace Vertex.Cli.Builds
                                    $"{jobs} job{(jobs == 1 ? "" : "s")}.");
             if (build.Options.Count > 0) AnsiConsole.MarkupLine($"[grey]Options: {Markup.Escape(string.Join(", ", build.Options.Select(o => $"{o.Key}={o.Value}")))}[/]");
             foreach (string warning in result.Data.Warnings) AnsiConsole.MarkupLine($"[yellow]{Markup.Escape(warning)}[/]");
-            AnsiConsole.MarkupLine($"[grey]Follow it with 'vx build show {build.Number}', or stop it with 'vx build cancel {build.Number}'.[/]");
+            AnsiConsole.MarkupLine($"[grey]Follow its output with 'vx build log {build.Number}', see its jobs with 'vx build show {build.Number}', or stop it with 'vx build cancel {build.Number}'.[/]");
             return 0;
         }
     }
@@ -243,7 +243,7 @@ namespace Vertex.Cli.Builds
                 AnsiConsole.MarkupLine($"[{color}]{Markup.Escape(job.Name ?? $"#{job.Number}")}:[/] {Markup.Escape(job.Message!)}");
             }
 
-            if (!build.IsFinished) AnsiConsole.MarkupLine($"[grey]Stop it with 'vx build cancel {build.Number}'.[/]");
+            AnsiConsole.MarkupLine($"[grey]See its output with 'vx build log {build.Number}{(build.Jobs.Count > 1 ? " <job>" : "")}'{(build.IsFinished ? "" : $", or stop it with 'vx build cancel {build.Number}'")}.[/]");
         }
 
         private static string Took(long milliseconds)
