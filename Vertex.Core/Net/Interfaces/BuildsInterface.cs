@@ -7,7 +7,6 @@ using Vertex.Core.Data;
 using Vertex.Core.Net.Requests;
 using Vertex.Core.Net.Responses;
 using Vertex.Core.Net.Results;
-using Vertex.Core.Storage;
 using Vertex.Server;
 
 namespace Vertex.Core.Net.Interfaces
@@ -63,23 +62,22 @@ namespace Vertex.Core.Net.Interfaces
         }
 
         /// <summary>
-        /// Reads what a job printed, from its first line. With <paramref name="follow"/> it goes on until the job has
-        /// finished; otherwise it ends with what's there. A lost connection continues at the next line. The last update
-        /// has <see cref="JobLogUpdate.EndStatus"/>.
+        /// Follows what a job prints until it has finished: from line <paramref name="from"/> of <paramref name="run"/>, or
+        /// about the last <paramref name="tail"/> lines (all of them when 0) without a run or when the job has started over
+        /// since. A lost connection continues at the next line. The last update has <see cref="JobLogUpdate.EndStatus"/>.
         /// </summary>
         /// <exception cref="RpcException">There's no such job, or the server can't be reached.</exception>
-        public async IAsyncEnumerable<JobLogUpdate> ReadLogAsync(long jobNumber, bool follow, [EnumeratorCancellation] CancellationToken ct = default)
+        public async IAsyncEnumerable<JobLogUpdate> ReadLogAsync(long jobNumber, string run, long from, long tail, [EnumeratorCancellation] CancellationToken ct = default)
         {
             BuildLogs.BuildLogsClient client = new(GrpcChannel);
-            string run = string.Empty;
-            long next = 0;
+            long next = from;
             bool connected = false;
             long lastHeard = Environment.TickCount64;
             TimeSpan backoff = TimeSpan.FromSeconds(1);
             while (true)
             {
                 using CancellationTokenSource silence = CancellationTokenSource.CreateLinkedTokenSource(ct);
-                using AsyncServerStreamingCall<JobLogMessage> call = client.Read(new ReadJobLogRequest { JobNumber = jobNumber, RunId = run, FromLine = next, Follow = follow },
+                using AsyncServerStreamingCall<JobLogMessage> call = client.Read(new ReadJobLogRequest { JobNumber = jobNumber, RunId = run, FromLine = next, Tail = tail, Follow = true },
                     cancellationToken: silence.Token);
                 bool lost = false;
                 while (true)
@@ -108,16 +106,14 @@ namespace Vertex.Core.Net.Interfaces
 
                     if (message.BodyCase != JobLogMessage.BodyOneofCase.Block) continue;
                     LogBlock block = message.Block;
-                    bool startedOver = run.Length > 0 && run != block.RunId;
                     if (run != block.RunId) next = 0;
                     run = block.RunId;
 
-                    byte[] raw = new byte[block.RawSize];
-                    ChunkCodec.Decompress(block.Data.Span, raw);
-                    List<JobLogLine> lines = JobLogLine.ReadAll(raw);
+                    List<JobLogLine> lines = JobLogLine.Unpack(block.Data.Span, block.RawSize);
                     if (block.FirstLine < next) lines.RemoveRange(0, (int)Math.Min(lines.Count, next - block.FirstLine));
+                    long first = Math.Max(next, block.FirstLine);
                     next = Math.Max(next, block.FirstLine + block.Lines);
-                    if (lines.Count > 0) yield return new JobLogUpdate(lines) { StartedOver = startedOver };
+                    if (lines.Count > 0) yield return new JobLogUpdate(lines) { Run = run, FirstLine = first };
                 }
 
                 if (!lost) continue;

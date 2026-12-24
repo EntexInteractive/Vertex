@@ -65,7 +65,8 @@ project-wide rules.
   only when it starts at `next_line` (so repeats and gaps can't corrupt a log) and only from the agent that has the job
   or had it in the last 2 minutes. About 1 MB of rows are merged into one chunk in the chunk store: put the chunk first,
   then swap the rows for it in a transaction; never call S3 with the log's row locked. The chunks belong to no file, so
-  `LiveContent` counts them as live. `BuildLogsService.Read` (`Builds.proto`) streams them, woken by `JobLogSignals` (a
+  `LiveContent` counts them as live. `JobLogReader` streams them, for the desktop app through
+  `BuildLogsService.Read` (`Builds.proto`) and for the browser through `WebBuildsController`, woken by `JobLogSignals` (a
   Redis channel carrying only the job id) with a look every 5 s in case a signal is lost. A new `run_id` (the job started
   over) replaces the log. `JobLogMaintenance` deletes logs after `VX_BUILD_LOG_DAYS` and merges what crashed agents left.
   Measured on one machine: 1,000,000 lines (117 MB) stored in 5.8 s, live lines about 1 s behind.

@@ -197,6 +197,7 @@ namespace Vertex.Server
             builder.Services.AddSingleton<BuildsRepository>();
             builder.Services.AddScoped<BuildService>();
             builder.Services.AddSingleton<JobLogs>();
+            builder.Services.AddSingleton<JobLogReader>();
             builder.Services.AddSingleton<JobLogSignals>();
             builder.Services.AddHostedService(services => services.GetRequiredService<JobLogSignals>());
             builder.Services.AddHostedService<JobLogMaintenance>();

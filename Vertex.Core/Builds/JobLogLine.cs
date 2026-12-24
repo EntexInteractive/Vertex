@@ -3,6 +3,7 @@
 using System.Buffers;
 using System.Text.Encodings.Web;
 using System.Text.Json;
+using Vertex.Core.Storage;
 
 namespace Vertex.Core.Builds
 {
@@ -50,6 +51,16 @@ namespace Vertex.Core.Builds
             }
 
             buffer.Write("\n"u8);
+        }
+
+        /// <summary>
+        /// The lines of a block as the server sends it, compressed.
+        /// </summary>
+        public static List<JobLogLine> Unpack(ReadOnlySpan<byte> data, int rawSize)
+        {
+            byte[] raw = new byte[rawSize];
+            ChunkCodec.Decompress(data, raw);
+            return ReadAll(raw);
         }
 
         /// <summary>

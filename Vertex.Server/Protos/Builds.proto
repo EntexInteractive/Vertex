@@ -2,7 +2,7 @@ syntax = "proto3";
 option csharp_namespace = "Vertex.Server";
 package builds;
 
-// Reading what a build's jobs print. Everything else about builds is in the REST API (BuildsController).
+// Reading what a build's jobs print, for the Builds section of the web UI. Everything else about builds is in the REST API (BuildsController).
 //
 // Read streams a job's log from a line on: first what's stored, then, with follow, new lines as the agent sends them,
 // until the job has finished. Like EventFeed.Subscribe it sends a heartbeat every 30 s and ends after a while, without a
@@ -13,9 +13,10 @@ service BuildLogs {
 
 message ReadJobLogRequest {
   int64 job_number = 1;
-  string run_id = 2;               // The run from_line counts in, empty to start. If the job has started over since, the log starts at line 0.
+  string run_id = 2;               // The run from_line counts in, empty to start. If the job has started over since, see tail.
   int64 from_line = 3;
   bool follow = 4;                 // Wait for more until the job has finished; otherwise end with what's there.
+  int64 tail = 5;                  // Without a run_id (or when the job has started over): start this many lines before the end, or at line 0 when 0.
 }
 
 message JobLogMessage {
@@ -26,7 +27,7 @@ message JobLogMessage {
   }
 }
 
-// Consecutive lines. The first block after from_line may start before it: skip the lines you have.
+// Consecutive lines. The first block may start before the line asked for: skip the lines you have.
 message LogBlock {
   string run_id = 1;               // Changes when the job started over on another agent; its lines then count from 0 again.
   int64 first_line = 2;

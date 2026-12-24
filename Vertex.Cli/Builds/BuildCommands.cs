@@ -87,7 +87,7 @@ namespace Vertex.Cli.Builds
                                    $"{jobs} job{(jobs == 1 ? "" : "s")}.");
             if (build.Options.Count > 0) AnsiConsole.MarkupLine($"[grey]Options: {Markup.Escape(string.Join(", ", build.Options.Select(o => $"{o.Key}={o.Value}")))}[/]");
             foreach (string warning in result.Data.Warnings) AnsiConsole.MarkupLine($"[yellow]{Markup.Escape(warning)}[/]");
-            AnsiConsole.MarkupLine($"[grey]Follow its output with 'vx build log {build.Number}', see its jobs with 'vx build show {build.Number}', or stop it with 'vx build cancel {build.Number}'.[/]");
+            AnsiConsole.MarkupLine($"[grey]Follow it with 'vx build show {build.Number}', or stop it with 'vx build cancel {build.Number}'. {BuildFormat.OutputHint(settings.ServerAddress, build.Number)}[/]");
             return 0;
         }
     }
@@ -150,7 +150,7 @@ namespace Vertex.Cli.Builds
             ServerResult<VBuild> result = await builds.GetBuildAsync(number, cancellationToken);
             if (!result.IsSuccessStatusCode) return ServerErrors.Print("Could not get the build", result);
 
-            BuildFormat.Print(result.Data!);
+            BuildFormat.Print(result.Data!, settings.ServerAddress);
             return result.Data!.Status == BuildStatuses.Failed ? 1 : 0;
         }
     }
@@ -217,7 +217,7 @@ namespace Vertex.Cli.Builds
             return $"{done}/{total}" + (failed > 0 ? $" [red]{failed} failed[/]" : "");
         }
 
-        public static void Print(VBuild build)
+        public static void Print(VBuild build, string server)
         {
             AnsiConsole.MarkupLine($"Build [purple]#{build.Number}[/] {Markup.Escape(build.Name)} ({Markup.Escape(build.Definition)}): {Status(build.Status)}");
             AnsiConsole.MarkupLine($"[grey]{Markup.Escape(build.Project)}/{Markup.Escape(build.Branch)} at #{build.Revision}, " +
@@ -243,7 +243,18 @@ namespace Vertex.Cli.Builds
                 AnsiConsole.MarkupLine($"[{color}]{Markup.Escape(job.Name ?? $"#{job.Number}")}:[/] {Markup.Escape(job.Message!)}");
             }
 
-            AnsiConsole.MarkupLine($"[grey]See its output with 'vx build log {build.Number}{(build.Jobs.Count > 1 ? " <job>" : "")}'{(build.IsFinished ? "" : $", or stop it with 'vx build cancel {build.Number}'")}.[/]");
+            AnsiConsole.MarkupLine($"[grey]{OutputHint(server, build.Number)}{(build.IsFinished ? "" : $" Stop it with 'vx build cancel {build.Number}'.")}[/]");
+        }
+
+        /// <summary>
+        /// Where to read what the jobs print: the web UI's page for the build. Without TLS browsers can't open the server,
+        /// so only the desktop app shows it.
+        /// </summary>
+        public static string OutputHint(string server, long number)
+        {
+            return server.StartsWith("https://", StringComparison.OrdinalIgnoreCase)
+                ? $"Its output is at {Markup.Escape(server.TrimEnd('/'))}/#/builds/{number}"
+                : "Its output is in the desktop app, under Builds.";
         }
 
         private static string Took(long milliseconds)

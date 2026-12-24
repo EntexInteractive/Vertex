@@ -322,6 +322,163 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/projects/{projectId}/builds": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: {
+                    branchId?: string;
+                    limit?: number;
+                };
+                header?: never;
+                path: {
+                    projectId: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["VBuild"][];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/builds/{number}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    number: number;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["VBuild"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/projects/{projectId}/builds/events": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: {
+                    branchId?: string;
+                };
+                header?: never;
+                path: {
+                    projectId: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/event-stream": unknown;
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/builds/jobs/{number}/log": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query?: {
+                    run?: string;
+                    from?: number;
+                    tail?: number;
+                };
+                header?: never;
+                path: {
+                    number: number;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "text/event-stream": unknown;
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/events": {
         parameters: {
             query?: never;
@@ -3147,6 +3304,50 @@ export interface components {
             currentJob: null | components["schemas"]["VJob"];
             /** @description Every pool jobs are matched against: its own and agent:&lt;name&gt;. */
             matchPools?: null | string[];
+        };
+        /** @description A build: one run of a definition in `.vertex/builds/` at a revision of a branch. Times are Unix milliseconds. */
+        VBuild: {
+            /** Format: uuid */
+            id: string;
+            /**
+             * Format: int64
+             * @description Its number on the server (#12).
+             */
+            number: number;
+            /** @description The definition's id, its file name without extension (`game`). */
+            definition: string;
+            /** @description The definition's `name:`. */
+            name: string;
+            /** Format: uuid */
+            projectId: string;
+            project: string;
+            /** Format: uuid */
+            branchId: string;
+            branch: string;
+            /** Format: int64 */
+            revision: number;
+            /** @description submit or manual. */
+            trigger: string;
+            /** @description running, succeeded, failed or cancelled. */
+            status: string;
+            /** @description The option values it ran with. */
+            options: {
+                [key: string]: string;
+            };
+            message: null | string;
+            /** @description Who started it, or whose revision did. */
+            requestedBy: string;
+            /** Format: int64 */
+            createdAt: number;
+            /** Format: int64 */
+            finishedAt: null | number;
+            /** @description How many of its jobs are in each status. */
+            jobCounts: {
+                [key: string]: number;
+            };
+            isFinished?: boolean;
+            /** @description Its jobs, in the definition's order; only filled in when one build is asked for. */
+            jobs?: components["schemas"]["VJob"][];
         };
         /** @description The versions shown in the status bar. */
         VersionDto: {

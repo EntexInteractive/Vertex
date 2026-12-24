@@ -29,6 +29,7 @@ export const router = createHashRouter([
             },
             {path: 'history', lazy: async () => ({Component: (await import('../features/history/HistoryPage')).HistoryPage})},
             {path: 'branches', lazy: async () => ({Component: (await import('../features/branches/BranchesPage')).BranchesPage})},
+            {path: 'builds/:number?/:job?', lazy: async () => ({Component: (await import('../features/builds/BuildsPage')).BuildsPage})},
             {
                 path: 'users',
                 lazy: async () => ({Component: (await import('../features/users/UsersLayout')).UsersLayout}),

@@ -10,8 +10,11 @@ namespace Vertex.Core.Net.Results
     /// <param name="Lines">New lines, in order.</param>
     public sealed record JobLogUpdate(IReadOnlyList<JobLogLine> Lines)
     {
-        /// <summary>The job started over (its agent went away): these lines are the first of its new try.</summary>
-        public bool StartedOver { get; init; }
+        /// <summary>The run the lines are of. A new one means the job started over (its agent went away).</summary>
+        public string Run { get; init; } = string.Empty;
+
+        /// <summary>The first line's number in the log, from 0.</summary>
+        public long FirstLine { get; init; }
 
         /// <summary>The connection was lost and is being tried again.</summary>
         public bool Reconnecting { get; init; }

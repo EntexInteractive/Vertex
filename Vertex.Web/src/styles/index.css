@@ -19,4 +19,5 @@
 @import "../features/branches/branches.css";
 @import "../features/users/users.css";
 @import "../features/agents/agents.css";
+@import "../features/builds/builds.css";
 @import "../features/auth/login.css";
