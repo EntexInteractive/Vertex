@@ -17,6 +17,9 @@ The Vertex desktop app. It's a small [Photino.NET](https://www.tryphotino.io/) w
 - Push notifications (lock conflicts, progress, ...) go through `HostEvents.Publish(type, data)` and reach the page over
   `GET /api/events` (Server-Sent Events, with a heartbeat every 15 s).
 
+On Linux the window needs WebKitGTK 4.1, GTK 3 and libnotify from the distribution. `Hosting/LinuxDependencies.cs`
+checks for them at startup and prints the install command when one is missing.
+
 ## The window
 
 The sidebar picks a **project** (the switcher at the top lists every project on the server and marks the ones this

@@ -106,7 +106,7 @@ namespace Vertex.Gui.Hosting
             using Process? _ = Process.Start(start);
         }
 
-        private static string? FindOnPath(string name)
+        internal static string? FindOnPath(string name)
         {
             string[] folders = (Environment.GetEnvironmentVariable("PATH") ?? string.Empty).Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries);
             foreach (string folder in folders)

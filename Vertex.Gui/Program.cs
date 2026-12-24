@@ -36,6 +36,13 @@ namespace Vertex.Gui
             bool debug = args.Any(arg => arg is "-debug" or "--debug");
 
             WebApplication app = BuildApp(args, debug);
+            if (OperatingSystem.IsLinux() && LinuxDependencies.FindProblem() is string problem)
+            {
+                LinuxDependencies.Report(problem);
+                Environment.ExitCode = 1;
+                return;
+            }
+
             app.StartAsync().GetAwaiter().GetResult();
 
             HostIdentity identity = app.Services.GetRequiredService<HostIdentity>();
@@ -57,6 +64,7 @@ namespace Vertex.Gui
             app.Logger.LogInformation("Serving the Vertex UI from {Origin}", pageOrigin);
 
             PhotinoWindow window = new PhotinoWindow()
+                .SetLogVerbosity(0) // Photino logs every call by default, including the page URL with the token.
                 .SetTitle("Vertex")
                 .SetUseOsDefaultSize(false)
                 .SetSize(new Size(1280, 800))
