@@ -451,3 +451,8 @@ button.graph-node.project:hover {
   flex-direction: column;
   gap: 4px;
 }
+
+/* The upstream dialog: Unlink sits apart from Cancel and Save. */
+.upstream-unlink {
+  margin-right: auto;
+}

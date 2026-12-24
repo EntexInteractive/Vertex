@@ -31,10 +31,12 @@ namespace Vertex.Server.Web
         private readonly AccessService _access;
         private readonly BranchCreation _creation;
         private readonly ManualMerges _merges;
+        private readonly UpstreamLinks _links;
 
         public WebProjectsController(ProjectsRepository projects, BranchesRepository branches, BranchGraphRepository graph, RevisionsRepository revisions,
-            AccessService access, BranchCreation creation, ManualMerges merges)
+            AccessService access, BranchCreation creation, ManualMerges merges, UpstreamLinks links)
         {
+            _links = links;
             _creation = creation;
             _merges = merges;
             _projects = projects;
@@ -96,6 +98,27 @@ namespace Vertex.Server.Web
             {
                 return Problem(ex.Message, statusCode: StatusCodes.Status400BadRequest);
             }
+        }
+
+        /// <summary>
+        /// Links a branch to an upstream in another project, or changes the link, like <c>vx upstream set</c>. Needs
+        /// manage access, and read access to the upstream's project.
+        /// </summary>
+        [HttpPut("{projectId:guid}/branches/{branchId:guid}/upstream")]
+        public async Task<ActionResult> SetUpstream(Guid projectId, Guid branchId, SetUpstreamDto request, CancellationToken cancellationToken)
+        {
+            AdminResult<VUpstream> result = await _links.SetAsync(User, projectId, branchId, request.Project, request.Branch, request.Paths, request.ReadOnly, cancellationToken);
+            return result.Succeeded ? NoContent() : Problem(result.Error, statusCode: result.StatusCode);
+        }
+
+        /// <summary>
+        /// Unlinks a branch from its upstream, like <c>vx upstream clear</c>: its files stay. Needs manage access.
+        /// </summary>
+        [HttpDelete("{projectId:guid}/branches/{branchId:guid}/upstream")]
+        public async Task<ActionResult> ClearUpstream(Guid projectId, Guid branchId, CancellationToken cancellationToken)
+        {
+            AdminResult<IReadOnlyList<VUpstream>> result = await _links.ClearAsync(User, projectId, branchId, cancellationToken);
+            return result.Succeeded ? NoContent() : Problem(result.Error, statusCode: result.StatusCode);
         }
 
         /// <summary>

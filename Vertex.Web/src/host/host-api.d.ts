@@ -1077,6 +1077,68 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/projects/{projectId}/branches/{branchId}/upstream": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    projectId: string;
+                    branchId: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json": components["schemas"]["SetUpstreamDto"];
+                    "text/json": components["schemas"]["SetUpstreamDto"];
+                    "application/*+json": components["schemas"]["SetUpstreamDto"];
+                };
+            };
+            responses: {
+                /** @description No Content */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        post?: never;
+        delete: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    projectId: string;
+                    branchId: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description No Content */
+                204: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content?: never;
+                };
+            };
+        };
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/projects/{projectId}/merges": {
         parameters: {
             query?: never;
@@ -2918,6 +2980,17 @@ export interface components {
              */
             mergeToId: null | string;
         };
+        /** @description A branch's upstream, like `vx upstream set &lt;project&gt;/&lt;branch&gt;`. */
+        SetUpstreamDto: {
+            /** @description The upstream's project, by name. */
+            project: string;
+            /** @description The upstream branch, by name. */
+            branch: string;
+            /** @description The folders and files the upstream owns; empty for its top-level ones, null to keep the link's. */
+            paths: null | string[];
+            /** @description Refuse submits to those paths on the branch. */
+            readOnly: boolean;
+        };
         ShelfDetailsDto: {
             shelf: components["schemas"]["ShelfDto"];
             entries: components["schemas"]["StashEntryDto"][];
@@ -3056,6 +3129,8 @@ export interface components {
             /** Format: uuid */
             upstreamBranchId: string;
             upstreamBranch: string;
+            /** @description The folders and files the upstream owns, or null for its top-level ones. */
+            paths: null | string[];
             readOnly: boolean;
             /**
              * Format: int64

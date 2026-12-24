@@ -12,8 +12,9 @@ import {useHostEvents, useHostQuery} from '../../host/useHost'
 import {formatDateTime, formatRelativeTime, formatRevision, plural} from '../../lib/format'
 import {CREATE_BRANCH_DENIED, MERGE_DENIED, useCanCreateBranch, useCanMerge} from './canCreateBranch'
 import {MergeDialog, type MergePlan} from './MergeDialog'
+import {UpstreamDialog} from './UpstreamDialog'
 import {useSwitchBranch} from './useSwitchBranch'
-import {type Arrow, type BranchFlow, type BranchGraph, type BranchNode, type Edge, type Layout, layoutGraph, type MergeState, NODE_HEIGHT, NODE_WIDTH, type PlacedNode} from './graphLayout'
+import {type Arrow, type BranchFlow, type BranchGraph, type BranchNode, type Edge, type Layout, layoutGraph, type MergeState, NODE_HEIGHT, NODE_WIDTH, type PlacedNode, type UpstreamLink} from './graphLayout'
 
 const MIN_ZOOM = 0.25
 const MAX_ZOOM = 1.5
@@ -390,7 +391,7 @@ function UpstreamNodeView({node}: {node: PlacedNode}) {
             </span>
             <small>
                 {link.upstreamBranch} · {link.upstreamHead > 0 ? formatRevision(link.upstreamHead) : 'no revisions'} ·{' '}
-                {link.behind > 0 ? <span className="waiting">{link.behind} not taken in</span> : 'all taken in'}
+                {link.behind > 0 ? <span className="waiting">{link.behind} not taken in</span> : link.takenRevision == null ? <span className="waiting">not taken in yet</span> : 'all taken in'}
             </small>
         </div>
     )
@@ -426,13 +427,16 @@ function BranchDetails({graph, branch, onMerge, onChanged}: {graph: BranchGraph;
     const incoming = graph.flows.filter(f => f.targetId === branch.id && f.pending > 0)
     const outgoing = graph.flows.filter(f => f.sourceId === branch.id && f.pending > 0)
     const upstreams = graph.upstreams.filter(u => u.branchId === branch.id)
+    const [editingUpstream, setEditingUpstream] = useState(false)
+    // A branch just linked has to take the upstream in even when the upstream has no revisions of its own.
+    const upstreamFlows = upstreams.filter(u => u.behind > 0 || (u.takenRevision == null && u.upstreamHead > 0))
     const isCurrent = own?.branchId === branch.id
     const changes = status?.changes.length ?? 0
     const children = graph.branches.filter(b => b.parentId === branch.id)
     // Everything waiting to come in: related branches with revisions it doesn't have, and upstreams it's behind.
     const incomingPlans: MergePlan[] = project ? [
         ...incoming.map(f => flowPlan(f, project.id, name)),
-        ...upstreams.filter(u => u.behind > 0).map(u => ({
+        ...upstreamFlows.map(u => ({
             source: {id: u.upstreamBranchId, name: `${u.upstreamProject}/${u.upstreamBranch}`, projectId: u.upstreamProjectId},
             target: {id: branch.id, name: branch.name, projectId: project.id},
             pending: u.behind,
@@ -469,22 +473,34 @@ function BranchDetails({graph, branch, onMerge, onChanged}: {graph: BranchGraph;
                         {u.upstreamProject} / {u.upstreamBranch}{' '}
                         <span className="muted">
                             {u.takenRevision != null ? `· took in ${formatRevision(u.takenRevision)}` : '· nothing taken in yet'}
-                            {u.behind > 0 ? ` · ${plural(u.behind, 'revision')} behind` : ' · up to date'}
+                            {u.behind > 0 ? ` · ${plural(u.behind, 'revision')} behind` : u.takenRevision != null ? ' · up to date' : ''}
                             {u.readOnly ? ' · read-only here' : ''}
+                            {u.paths && u.paths.length > 0 && ` · owns ${u.paths.join(', ')}`}
                             {u.pullState === 'Conflicts' && ' · taking it in would conflict'}
                             {u.pushState === 'Ready' && ' · changes ready to send up'}
                             {u.pushState === 'Conflicts' && ' · sending changes up would conflict'}
-                        </span>
+                        </span>{' '}
+                        {canCreate && <button type="button" className="link-button" onClick={() => setEditingUpstream(true)}>Edit…</button>}
                     </FactPair>
                 ))}
+                {upstreams.length === 0 && canCreate && (
+                    <FactPair label="Upstream">
+                        None <button type="button" className="link-button" title="Take files from another project's branch, like vx upstream set"
+                                     onClick={() => setEditingUpstream(true)}>Link one…</button>
+                    </FactPair>
+                )}
             </dl>
 
             <h3 className="section-title">Waiting to merge</h3>
-            {!canMerge && (incoming.length > 0 || outgoing.length > 0) && <p className="muted">{MERGE_DENIED}</p>}
-            {incoming.length === 0 && outgoing.length === 0 ? (
+            {!canMerge && (incomingPlans.length > 0 || outgoing.length > 0) && <p className="muted">{MERGE_DENIED}</p>}
+            {incoming.length === 0 && outgoing.length === 0 && upstreamFlows.length === 0 ? (
                 <p className="muted">Nothing: this branch and the branches it's related to are in step.</p>
             ) : (
                 <ul className="flow-list">
+                    {upstreamFlows.map(u => <FlowItem key={`up-${u.upstreamBranchId}`} flow={upstreamFlow(u)} text={u.takenRevision == null
+                        ? <>The files of <b>{u.upstreamProject}/{u.upstreamBranch}</b> not taken in yet</>
+                        : <>{plural(u.behind, 'revision')} from <b>{u.upstreamProject}/{u.upstreamBranch}</b> not taken in</>} direction="in"
+                                                      command={`vx merge ${u.upstreamProject}/${u.upstreamBranch} --into ${branch.name}`}/>)}
                     {incoming.map(f => <FlowItem key={`in-${f.sourceId}`} flow={f} text={<>{plural(f.pending, 'revision')} from <b>{name(f.sourceId)}</b> not merged in</>} direction="in"
                                                  command={`vx merge ${name(f.sourceId)} --into ${branch.name}`}/>)}
                     {outgoing.map(f => <FlowItem key={`out-${f.targetId}`} flow={f} text={<>{plural(f.pending, 'revision')} not merged into <b>{name(f.targetId)}</b></>} direction="out"
@@ -520,6 +536,9 @@ function BranchDetails({graph, branch, onMerge, onChanged}: {graph: BranchGraph;
             </div>
             {own && !isCurrent && <p className="muted">Switching downloads only the files that differ between the branches.</p>}
             {dialog}
+            {editingUpstream && project && (
+                <UpstreamDialog key={branch.id} projectId={project.id} branch={branch} link={upstreams[0]} onClose={() => setEditingUpstream(false)} onChanged={onChanged}/>
+            )}
             <p className="muted">Delete branches with <code>vx branch delete</code> for now.</p>
         </article>
     )
@@ -532,6 +551,11 @@ function FactPair({label, children}: {label: string; children: ReactNode}) {
             <dd>{children}</dd>
         </>
     )
+}
+
+/** What an upstream has waiting for its branch, as a flow like the ones between the project's own branches. */
+function upstreamFlow(link: UpstreamLink): BranchFlow {
+    return {sourceId: link.upstreamBranchId, targetId: link.branchId, lastMergedRevision: link.takenRevision, pending: link.behind, state: link.pullState}
 }
 
 function flowPlan(flow: BranchFlow, projectId: string, name: (id: string) => string): MergePlan {
@@ -595,7 +619,7 @@ function FlowItem({flow, text, direction, command}: {flow: BranchFlow; text: Rea
     const tone = toneOf(flow.state)
     return (
         <li>
-            <span className={`edge-pill ${tone === 'idle' ? 'pending' : tone}`}><Icon name={direction === 'in' ? 'down' : 'up'} size={10}/>{flow.pending}</span>
+            <span className={`edge-pill ${tone === 'idle' ? 'pending' : tone}`}><Icon name={direction === 'in' ? 'down' : 'up'} size={10}/>{flow.pending || ''}</span>
             <span>
                 {text}
                 {flow.state === 'Ready' && <span className="muted"> · ready: <code>{command}</code></span>}
