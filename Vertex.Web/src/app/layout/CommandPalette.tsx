@@ -52,6 +52,7 @@ export function CommandPalette({onClose}: {onClose: () => void}) {
             {id: 'go-shelves', desktop: true, group: 'Go to', label: 'Workspace: Shelves', icon: 'cloud', run: () => navigate('/workspace/shelves')},
             {id: 'go-history', group: 'Go to', label: 'History', icon: 'history', run: () => navigate('/history')},
             {id: 'go-branches', group: 'Go to', label: 'Branches', icon: 'branch', run: () => navigate('/branches')},
+            {id: 'go-builds', group: 'Go to', label: 'Builds', icon: 'build', run: () => navigate('/builds')},
             {id: 'go-users', group: 'Go to', label: 'Users', icon: 'users', run: () => navigate('/users/accounts'), hidden: !canManageUsers(permissions)},
             {id: 'go-groups', group: 'Go to', label: 'Users: Groups', icon: 'users', run: () => navigate('/users/groups'), hidden: !canManageUsers(permissions) && !canManageAccess(permissions)},
             {id: 'go-services', group: 'Go to', label: 'Users: Services', icon: 'bot', run: () => navigate('/users/services'), hidden: !canManageUsers(permissions)},

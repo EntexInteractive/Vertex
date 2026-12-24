@@ -3,6 +3,7 @@
 using Grpc.Core;
 using Microsoft.AspNetCore.Authorization;
 using Vertex.Core.Data;
+using Vertex.Server.Builds;
 using Vertex.Server.Events;
 
 namespace Vertex.Server.Agents
@@ -25,14 +26,19 @@ namespace Vertex.Server.Agents
         private readonly JobsRepository _jobs;
         private readonly JobDispatcher _dispatcher;
         private readonly ServerEvents _serverEvents;
+        private readonly JobLogs _logs;
+        private readonly JobLogSignals _logSignals;
 
-        public AgentHubService(ILogger<AgentHubService> logger, AgentsRepository agents, JobsRepository jobs, JobDispatcher dispatcher, ServerEvents serverEvents)
+        public AgentHubService(ILogger<AgentHubService> logger, AgentsRepository agents, JobsRepository jobs, JobDispatcher dispatcher, ServerEvents serverEvents, JobLogs logs,
+            JobLogSignals logSignals)
         {
             _logger = logger;
             _agents = agents;
             _jobs = jobs;
             _dispatcher = dispatcher;
             _serverEvents = serverEvents;
+            _logs = logs;
+            _logSignals = logSignals;
         }
 
         public override async Task Listen(ListenRequest request, IServerStreamWriter<AgentMessage> responseStream, ServerCallContext context)
@@ -120,7 +126,12 @@ namespace Vertex.Server.Agents
             };
 
             (JobUpdateResult result, long? finished) = await _jobs.UpdateAsync(agentId, jobId, status, request.Message, context.CancellationToken);
-            if (status != JobStatuses.Running) _dispatcher.Wake();
+            if (status != JobStatuses.Running)
+            {
+                _dispatcher.Wake();
+                _logSignals.Publish(jobId); // Whoever follows its log learns it's over.
+            }
+
             if (finished is not null)
             {
                 // The report may reach another instance than the agent's stream, so read whether it's enabled. A finished
@@ -136,6 +147,15 @@ namespace Vertex.Server.Agents
             }
 
             return new UpdateJobResponse { Cancelled = result == JobUpdateResult.NotYours };
+        }
+
+        public override async Task<AppendJobLogResponse> AppendJobLog(AppendJobLogRequest request, ServerCallContext context)
+        {
+            Guid agentId = context.GetHttpContext().User.GetAgentId();
+            if (!Guid.TryParse(request.JobId, out Guid jobId)) throw new RpcException(new Status(StatusCode.InvalidArgument, "job_id must be a job's id."));
+            if (!Guid.TryParse(request.RunId, out Guid runId)) throw new RpcException(new Status(StatusCode.InvalidArgument, "run_id must be a UUID."));
+            if (JobLogs.FindProblem(request) is string problem) throw new RpcException(new Status(StatusCode.InvalidArgument, problem));
+            return await _logs.AppendAsync(agentId, jobId, runId, request, context.CancellationToken);
         }
 
         /// <summary>

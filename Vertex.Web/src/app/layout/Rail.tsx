@@ -24,6 +24,7 @@ const sections: ReadonlyArray<Section> = [
     {path: '/workspace', icon: 'folder', label: 'Workspace', desktopOnly: true, badge: c => c.changes},
     {path: '/history', icon: 'history', label: 'History'},
     {path: '/branches', icon: 'branch', label: 'Branches'},
+    {path: '/builds', icon: 'build', label: 'Builds'},
     {path: '/users', icon: 'users', label: 'Users', allowed: p => canManageUsers(p) || canManageAccess(p)},
     {path: '/agents', icon: 'server', label: 'Agents', allowed: canManageUsers},
 ]

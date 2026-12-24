@@ -56,7 +56,8 @@ run `dotnet run -c Release --project Vertex.Tests -- all --profile smoke` agains
   Tunnel strips HTTP/2 trailers. gRPC-Web can't stream client to server, so uploads are unary batches (`UploadChunks`,
   at most 4 MB raw per call; see `FileTransferLimits`). Don't add client-streaming RPCs.
 - **Contracts** live in `Vertex.Server/Protos/`: `Files.proto` for files, revisions and locks, `Events.proto` for the
-  project event stream, `Shelves.proto` for shelves. `Vertex.Core` generates both client and server code from them. After changing one, build the
+  project event stream, `Shelves.proto` for shelves, `Agents.proto` for build
+  agents, `Builds.proto` for build logs. `Vertex.Core` generates both client and server code from them. After changing one, build the
   whole solution.
 - **Events:** every state change other parts may react to (locks, revisions, later builds) appends a project event
   with `EventStore.AppendAsync` (or `CreateAppendCommand` in a batch) in the same transaction as the change, then calls `INotificationService.NotifyAsync`

@@ -61,6 +61,15 @@ project-wide rules.
   `JobTokens`, hash in `agents.jobs.token_hash` while an agent has the job) authenticate as the job's requester but only
   on `JobTokens.AllowedPaths` (the sync calls), and `AccessService.CheckAsync` caps them at read on their own project;
   keep locks out of that list. Running jobs are reported every 30 s, which is how a cancel reaches the agent.
+- Job logs (`Builds/JobLogs.cs`, `agents.job_logs`/`job_log_blocks`): `AgentHub.AppendJobLog` stores each batch as a row,
+  only when it starts at `next_line` (so repeats and gaps can't corrupt a log) and only from the agent that has the job
+  or had it in the last 2 minutes. About 1 MB of rows are merged into one chunk in the chunk store: put the chunk first,
+  then swap the rows for it in a transaction; never call S3 with the log's row locked. The chunks belong to no file, so
+  `LiveContent` counts them as live. `JobLogReader` streams them, for the desktop app through
+  `BuildLogsService.Read` (`Builds.proto`) and for the browser through `WebBuildsController`, woken by `JobLogSignals` (a
+  Redis channel carrying only the job id) with a look every 5 s in case a signal is lost. A new `run_id` (the job started
+  over) replaces the log. `JobLogMaintenance` deletes logs after `VX_BUILD_LOG_DAYS` and merges what crashed agents left.
+  Measured on one machine: 1,000,000 lines (117 MB) stored in 5.8 s, live lines about 1 s behind.
 - `Telemetry/VertexMetrics.cs`: Vertex's own OpenTelemetry metrics. With `VX_METRICS_PORT` set, `ServerApp` exports
   them plus the built-in ASP.NET Core, Kestrel, runtime and Npgsql meters for Prometheus on `/metrics`, on that port
   only. Add a counter or histogram there for anything worth graphing, and list it in the wiki's `server/monitoring.md`; never
@@ -146,7 +155,7 @@ project-wide rules.
   and positive answers are cached for `FilesRepository.CacheLifetime` (10 min) only; keep that below the minimum grace.
 - Garbage collection (`Files/GarbageCollector.cs`, `VX_GC_INTERVAL_DAYS` default 7, `VX_GC_GRACE_DAYS` default 7):
   one instance per run (PostgreSQL advisory lock), due an interval after the last successful `files.gc_runs` row.
-  Live = file ids in `revisions.head`, `revisions.changes` or `shelves.files`, and the chunks their manifests list, rebuilt every run
+  Live = file ids in `revisions.head`, `revisions.changes` or `shelves.files`, the chunks their manifests list, and build log chunks, rebuilt every run
   into the UNLOGGED `files.gc_live_files`/`gc_live_chunks` (binary COPY, flat memory; manifests from before the index
   are read from S3, and any read error stops the run before it deletes anything). Each run: rescue condemned content
   that is live again; delete chunks left `deleting`; delete manifests condemned longer than the grace; mark chunks
