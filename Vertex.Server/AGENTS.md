@@ -115,7 +115,9 @@ project-wide rules.
   (`CarryUpstreamsSql`). Read-only links are checked in `RevisionsRepository.SubmitAsync`'s read batch. A merge
   locks only the target project's counters row. `MergesRepository.PreviewAsync` runs the same plan without writing
   (no lock check) for the Branches graph's arrows (`BranchGraphRepository`: ready, conflicts, up to date, behind),
-  cached under both heads and the last merge, so a preview only compares files again after either branch moves.
+  cached under both heads, the last merge and the paths the upstream owns, so a preview only compares files again after
+  either branch moves or the link's paths change. `UpstreamLinks` holds the rules for setting and clearing a link that
+  `BranchesController` and the web UI's `WebProjectsController` share.
 - Merge chains (`History/AutoMerger`): a branch's `merge_to` (`vx branch --merge-to`) names the branch each of its
   revisions is merged into. `RevisionService.Submit` and `Merge` run the chain right after their revision commits
   (hop by hop, no resolution, stopping at the first hop that conflicts, is locked or has nothing to do) and return

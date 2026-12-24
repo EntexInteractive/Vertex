@@ -67,6 +67,32 @@ namespace Vertex.Gui.Controllers
         }
 
         /// <summary>
+        /// Links a branch to an upstream in another project, or changes the link, like <c>vx upstream set</c>. Needs
+        /// manage access, and read access to the upstream's project.
+        /// </summary>
+        [HttpPut("{projectId:guid}/branches/{branchId:guid}/upstream")]
+        [ProducesResponseType(StatusCodes.Status204NoContent)]
+        public async Task<IActionResult> SetUpstream(Guid projectId, Guid branchId, SetUpstreamDto request, CancellationToken cancellationToken)
+        {
+            string? paths = request.Paths is null ? null : request.Paths.Length == 0 ? "auto" : string.Join(',', request.Paths);
+            using BranchInterface branches = session.Connect((server, token) => new BranchInterface(server, token));
+            ServerResults.Unwrap(await branches.SetUpstreamAsync(projectId, branchId, request.Project, request.Branch, paths, request.ReadOnly, cancellationToken), "change the upstream");
+            return NoContent();
+        }
+
+        /// <summary>
+        /// Unlinks a branch from its upstream, like <c>vx upstream clear</c>: its files stay. Needs manage access.
+        /// </summary>
+        [HttpDelete("{projectId:guid}/branches/{branchId:guid}/upstream")]
+        [ProducesResponseType(StatusCodes.Status204NoContent)]
+        public async Task<IActionResult> ClearUpstream(Guid projectId, Guid branchId, CancellationToken cancellationToken)
+        {
+            using BranchInterface branches = session.Connect((server, token) => new BranchInterface(server, token));
+            ServerResults.Unwrap(await branches.ClearUpstreamAsync(projectId, branchId, cancellationToken), "unlink the upstream");
+            return NoContent();
+        }
+
+        /// <summary>
         /// Merges one branch into another, like <c>vx merge</c>. Needs write access to the target. Conflicts refuse the merge
         /// (listed in the answer) unless the request says which side wins.
         /// </summary>
