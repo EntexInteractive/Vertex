@@ -56,7 +56,16 @@ namespace Vertex.Gui
             string pageUrl = $"{pageOrigin}/#token={identity.Token}";
             app.Logger.LogInformation("Serving the Vertex UI from {Origin}", pageOrigin);
 
+            // Not earlier: the build-time OpenAPI generator runs the start of Main too, on build machines without the libraries.
+            if (OperatingSystem.IsLinux() && LinuxDependencies.FindProblem() is string problem)
+            {
+                LinuxDependencies.Report(problem);
+                Environment.ExitCode = 1;
+                return;
+            }
+
             PhotinoWindow window = new PhotinoWindow()
+                .SetLogVerbosity(0) // Photino logs every call by default, including the page URL with the token.
                 .SetTitle("Vertex")
                 .SetUseOsDefaultSize(false)
                 .SetSize(new Size(1280, 800))
