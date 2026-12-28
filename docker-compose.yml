@@ -105,7 +105,7 @@ services:
   # All of SeaweedFS (master, volume, filer and S3 gateway) in one process. It creates the bucket the server stores
   # chunks in on startup if it doesn't exist; the server never creates it.
   seaweedfs:
-    image: chrislusf/seaweedfs:4.58
+    image: chrislusf/seaweedfs:4.59
     restart: unless-stopped
     command: [ "mini", "-dir=/data", "-bucket=${VX_S3_BUCKET:-vertex-storage}", "-webdav=false", "-mq.broker=false" ]
     ports:
