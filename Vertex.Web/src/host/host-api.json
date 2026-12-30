@@ -4741,6 +4741,120 @@
         },
         "description": "A build agent (VertexAgent), as listed by GET /api/v1/agents. Times are Unix milliseconds. The machine's details\r\nare what it reported when it last connected, or null if it never did (or is older than the field)."
       },
+      "VBuild": {
+        "required": [
+          "id",
+          "number",
+          "definition",
+          "name",
+          "projectId",
+          "project",
+          "branchId",
+          "branch",
+          "revision",
+          "trigger",
+          "status",
+          "options",
+          "message",
+          "requestedBy",
+          "createdAt",
+          "finishedAt",
+          "jobCounts"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "number": {
+            "type": "integer",
+            "description": "Its number on the server (#12).",
+            "format": "int64"
+          },
+          "definition": {
+            "type": "string",
+            "description": "The definition's id, its file name without extension (`game`)."
+          },
+          "name": {
+            "type": "string",
+            "description": "The definition's `name:`."
+          },
+          "projectId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "project": {
+            "type": "string"
+          },
+          "branchId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "branch": {
+            "type": "string"
+          },
+          "revision": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "trigger": {
+            "type": "string",
+            "description": "submit or manual."
+          },
+          "status": {
+            "type": "string",
+            "description": "running, succeeded, failed or cancelled."
+          },
+          "options": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "The option values it ran with."
+          },
+          "message": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "requestedBy": {
+            "type": "string",
+            "description": "Who started it, or whose revision did."
+          },
+          "createdAt": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "finishedAt": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int64"
+          },
+          "jobCounts": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "integer",
+              "format": "int32"
+            },
+            "description": "How many of its jobs are in each status."
+          },
+          "isFinished": {
+            "type": "boolean"
+          },
+          "jobs": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/VJob"
+            },
+            "description": "Its jobs, in the definition's order; only filled in when one build is asked for."
+          }
+        },
+        "description": "A build: one run of a definition in `.vertex/builds/` at a revision of a branch. Times are Unix milliseconds."
+      },
       "VersionDto": {
         "required": [
           "client",

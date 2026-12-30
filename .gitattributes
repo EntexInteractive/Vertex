@@ -1,1 +1,3 @@
 *.sh text eol=lf
+# Generated on every build with LF; checking them out as CRLF would show them as modified after each one.
+Vertex.Web/src/host/host-api.* text eol=lf
