@@ -1,9 +1,13 @@
 // Copyright 2026 Entex Interactive
 
+using System.Runtime.CompilerServices;
+using Grpc.Core;
+using Vertex.Core.Builds;
 using Vertex.Core.Data;
 using Vertex.Core.Net.Requests;
 using Vertex.Core.Net.Responses;
 using Vertex.Core.Net.Results;
+using Vertex.Server;
 
 namespace Vertex.Core.Net.Interfaces
 {
@@ -12,6 +16,12 @@ namespace Vertex.Core.Net.Interfaces
     /// </summary>
     public sealed class BuildsInterface(string url, string? token = null) : BaseInterface(url, token)
     {
+        /// <summary>The server sends something at least every 30 s; this long without means the connection is dead.</summary>
+        private static readonly TimeSpan SilenceLimit = TimeSpan.FromSeconds(75);
+
+        /// <summary>How long a lost connection is retried before giving up.</summary>
+        private static readonly TimeSpan ReconnectLimit = TimeSpan.FromMinutes(5);
+
         /// <summary>
         /// The project's latest builds, newest first; only one branch's when <paramref name="branchId"/> or <paramref name="branch"/> (its name) is given.
         /// </summary>
@@ -49,6 +59,74 @@ namespace Vertex.Core.Net.Interfaces
         public Task<ServerResult<VBuild>> CancelBuildAsync(long number, CancellationToken ct = default)
         {
             return SendAsync<VBuild>(HttpMethod.Post, $"api/v1/builds/{number}/cancel", cancellationToken: ct);
+        }
+
+        /// <summary>
+        /// Follows what a job prints until it has finished: from line <paramref name="from"/> of <paramref name="run"/>, or
+        /// about the last <paramref name="tail"/> lines (all of them when 0) without a run or when the job has started over
+        /// since. A lost connection continues at the next line. The last update has <see cref="JobLogUpdate.EndStatus"/>.
+        /// </summary>
+        /// <exception cref="RpcException">There's no such job, or the server can't be reached.</exception>
+        public async IAsyncEnumerable<JobLogUpdate> ReadLogAsync(long jobNumber, string run, long from, long tail, [EnumeratorCancellation] CancellationToken ct = default)
+        {
+            BuildLogs.BuildLogsClient client = new(GrpcChannel);
+            long next = from;
+            bool connected = false;
+            long lastHeard = Environment.TickCount64;
+            TimeSpan backoff = TimeSpan.FromSeconds(1);
+            while (true)
+            {
+                using CancellationTokenSource silence = CancellationTokenSource.CreateLinkedTokenSource(ct);
+                using AsyncServerStreamingCall<JobLogMessage> call = client.Read(new ReadJobLogRequest { JobNumber = jobNumber, RunId = run, FromLine = next, Tail = tail, Follow = true },
+                    cancellationToken: silence.Token);
+                bool lost = false;
+                while (true)
+                {
+                    JobLogMessage message;
+                    try
+                    {
+                        silence.CancelAfter(SilenceLimit);
+                        if (!await call.ResponseStream.MoveNext(silence.Token)) break; // The server ends long streams; read on.
+                        message = call.ResponseStream.Current;
+                    }
+                    catch (Exception ex) when (connected && !ct.IsCancellationRequested && IsConnectionTrouble(ex) && Environment.TickCount64 - lastHeard < ReconnectLimit.TotalMilliseconds)
+                    {
+                        lost = true;
+                        break;
+                    }
+
+                    connected = true;
+                    lastHeard = Environment.TickCount64;
+                    backoff = TimeSpan.FromSeconds(1);
+                    if (message.BodyCase == JobLogMessage.BodyOneofCase.End)
+                    {
+                        yield return new JobLogUpdate([]) { EndStatus = message.End.Status, Stored = message.End.Stored };
+                        yield break;
+                    }
+
+                    if (message.BodyCase != JobLogMessage.BodyOneofCase.Block) continue;
+                    LogBlock block = message.Block;
+                    if (run != block.RunId) next = 0;
+                    run = block.RunId;
+
+                    List<JobLogLine> lines = JobLogLine.Unpack(block.Data.Span, block.RawSize);
+                    if (block.FirstLine < next) lines.RemoveRange(0, (int)Math.Min(lines.Count, next - block.FirstLine));
+                    long first = Math.Max(next, block.FirstLine);
+                    next = Math.Max(next, block.FirstLine + block.Lines);
+                    if (lines.Count > 0) yield return new JobLogUpdate(lines) { Run = run, FirstLine = first };
+                }
+
+                if (!lost) continue;
+                yield return new JobLogUpdate([]) { Reconnecting = true };
+                await Task.Delay(backoff, ct);
+                backoff = TimeSpan.FromSeconds(Math.Min(backoff.TotalSeconds * 2, 15));
+            }
+        }
+
+        private static bool IsConnectionTrouble(Exception exception)
+        {
+            return exception is HttpRequestException or IOException or OperationCanceledException
+                or RpcException { StatusCode: StatusCode.Unavailable or StatusCode.Internal or StatusCode.Unknown or StatusCode.Cancelled or StatusCode.DeadlineExceeded };
         }
     }
 }

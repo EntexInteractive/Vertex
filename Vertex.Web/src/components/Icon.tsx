@@ -25,6 +25,7 @@ import {
     GitBranch,
     GitCommitHorizontal,
     GitFork,
+    Hammer,
     History,
     Inbox,
     KeyRound,
@@ -61,6 +62,7 @@ import {
 const icons = {
     archive: Archive,
     branch: GitBranch,
+    build: Hammer,
     bug: Bug,
     check: Check,
     chevron: ChevronRight,

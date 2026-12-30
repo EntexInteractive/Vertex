@@ -36,5 +36,13 @@ namespace Vertex.Core.Net.Interfaces
             UpdateJobResponse response = await Client.UpdateJobAsync(request, cancellationToken: ct);
             return response.Cancelled;
         }
+
+        /// <summary>
+        /// Adds a batch of lines to a job's log. Safe to repeat.
+        /// </summary>
+        public async Task<AppendJobLogResponse> AppendJobLogAsync(AppendJobLogRequest request, TimeSpan timeout, CancellationToken ct = default)
+        {
+            return await Client.AppendJobLogAsync(request, deadline: DateTime.UtcNow + timeout, cancellationToken: ct);
+        }
     }
 }

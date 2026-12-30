@@ -1,7 +1,7 @@
 # Vertex.Agent
 
 The build agent (assembly `VertexAgent`): a machine-wide service that stays connected to the server and takes jobs
-from it: the built-in `test` job and build jobs (see the wiki's `Builds.md`). Live logs and artifacts come later. User docs: the wiki's `Build-Agents.md`. See the root AGENTS.md for project-wide rules.
+from it: the built-in `test` job and build jobs (see the wiki's `Builds.md`). Artifacts come later. User docs: the wiki's `Build-Agents.md`. See the root AGENTS.md for project-wide rules.
 
 - `AgentApp.cs`: argument parsing, enrollment (`--server` and `--token` check the token with one `Listen`, then save
   `agent.json`), Serilog, and the host (Windows Service, systemd).
@@ -14,8 +14,12 @@ from it: the built-in `test` job and build jobs (see the wiki's `Builds.md`). Li
   token through `Vertex.Workspaces.WorkspaceSync` with `clean` (tracked files match the revision, ignored build outputs
   stay; `workspace: clean` deletes the folder first), then runs each step as a script file in its shell (GitHub's
   conventions per shell), with `VX_*` variables, step `if:` evaluated by `Vertex.Core.Builds.BuildExpression`, step and
-  job timeouts, and the whole process tree killed on cancel. Output goes to the agent's log for now; a failed step's last
-  20 lines go in the job's message. Never give steps the job token.
+  job timeouts, and the whole process tree killed on cancel. Output goes to the job's log on the server, not the agent's
+  own; a failed step's last 20 lines also go in the job's message. Never give steps the job token.
+- `Services/JobLog.cs`: sends a job's output (`AppendJobLog`) in compressed batches about once a second, one call at a
+  time, numbered by line so repeats are harmless. Writing never waits and never fails the build: keep it that way. It's
+  flushed before the job is reported finished. `Services/OutputEncoding.cs` decodes output per line (UTF-8, else the
+  console's code page).
 - `Services/AgentConnection.cs`: the `AgentHub.Listen` loop (contract in `Vertex.Server/Protos/Agents.proto`, client in
   `Vertex.Core/Net/Interfaces/AgentHubInterface.cs`) and the job worker, one job at a time. A build job is reported `running` every 30 s; an answer that it's no longer
   this agent's (cancelled, requeued) cancels the runner.

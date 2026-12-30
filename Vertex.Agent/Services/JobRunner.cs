@@ -26,7 +26,8 @@ namespace Vertex.Agent.Services
     /// ignored files (Binaries/, Intermediate/ and the like in a .vxignore) stay, so builds are incremental. A clean
     /// workspace is deleted first.</para>
     /// <para>Steps run on the machine itself, with the agent's environment plus the definition's <c>env</c> and the
-    /// <c>VX_*</c> variables. Output goes to the agent's log; the last lines of a failed step go in the job's message.</para>
+    /// <c>VX_*</c> variables. Output goes to the job's log on the server (<see cref="JobLog"/>), not the agent's own; the last
+    /// lines of a failed step also go in the job's message.</para>
     /// </remarks>
     public sealed class JobRunner
     {
@@ -38,11 +39,22 @@ namespace Vertex.Agent.Services
 
         private readonly ILogger _logger;
         private readonly AgentConfig _config;
+        private readonly JobLog _log;
 
-        public JobRunner(ILogger logger, AgentConfig config)
+        public JobRunner(ILogger logger, AgentConfig config, JobLog log)
         {
             _logger = logger;
             _config = config;
+            _log = log;
+        }
+
+        /// <summary>
+        /// Something about the job itself, for both its log and the agent's.
+        /// </summary>
+        private void Say(JobAssigned job, string? step, string message, LogLevel level = LogLevel.Information)
+        {
+            _logger.Log(level, "Job #{Number}: {Message}", job.Number, message);
+            _log.Write(JobLogSource.Agent, step, message);
         }
 
         /// <summary>
@@ -95,12 +107,13 @@ namespace Vertex.Agent.Services
                 {
                     failed = true;
                     failure ??= $"Step '{step.Name}': {ex.Message}";
+                    Say(job, step.Name, $"Step '{step.Name}' can't run, its 'if:' is wrong: {ex.Message}", LogLevel.Warning);
                     continue;
                 }
 
                 if (!run)
                 {
-                    _logger.LogInformation("Job #{Number}: skipping step '{Step}'", job.Number, step.Name);
+                    Say(job, step.Name, $"Skipping step '{step.Name}'.");
                     continue;
                 }
 
@@ -118,7 +131,7 @@ namespace Vertex.Agent.Services
                 if (result.Error is null) continue;
                 if (step.ContinueOnError)
                 {
-                    _logger.LogWarning("Job #{Number}: step '{Step}' failed, carrying on (continue-on-error): {Error}", job.Number, step.Name, result.Error);
+                    Say(job, step.Name, $"Step '{step.Name}' failed; carrying on (continue-on-error).", LogLevel.Warning);
                     continue;
                 }
 
@@ -168,13 +181,13 @@ namespace Vertex.Agent.Services
             LinkedWorkspace linked = LinkedWorkspace.TryFrom(workspace) ?? throw new InvalidOperationException($"{folder} isn't linked to {job.Project}.");
             WorkspaceConnection connection = new(_config.Server, job.Token, job.RequestedBy, Environment.ProcessorCount);
             Stopwatch elapsed = Stopwatch.StartNew();
-            _logger.LogInformation("Job #{Number}: syncing {Folder} to {Project}/{Branch} #{Revision}", job.Number, folder, job.Project, job.Branch, job.Revision);
+            Say(job, null, $"Syncing {folder} to {job.Project}/{job.Branch} #{job.Revision} on {Environment.MachineName}.");
             SyncOutcome outcome = await WorkspaceSync.RunAsync(linked, connection, job.Revision, clean: true, SilentReporter.Instance, ct);
             if (outcome.Conflicts.Count > 0)
                 throw new InvalidOperationException($"{outcome.Conflicts.Count} file(s) couldn't be synced, e.g. {outcome.Conflicts[0]}. Delete the workspace folder to start it over.");
 
-            _logger.LogInformation("Job #{Number}: synced in {Time} ({Updated} file(s) updated, {Deleted} deleted, {Bytes:N0} bytes downloaded{Cleaned})", job.Number,
-                Format(elapsed.Elapsed), outcome.Updated, outcome.Deleted, outcome.Bytes, outcome.Cleaned is { Total: > 0 } cleaned ? $", {cleaned.Total} local change(s) discarded" : "");
+            Say(job, null, $"Synced in {Format(elapsed.Elapsed)} ({outcome.Updated:N0} file(s) updated, {outcome.Deleted:N0} deleted, {outcome.Bytes:N0} bytes downloaded" +
+                           (outcome.Cleaned is { Total: > 0 } cleaned ? $", {cleaned.Total:N0} local change(s) discarded" : "") + ").");
             return workspace;
         }
 
@@ -193,6 +206,8 @@ namespace Vertex.Agent.Services
             start.WorkingDirectory = directory;
             start.RedirectStandardOutput = true;
             start.RedirectStandardError = true;
+            start.StandardOutputEncoding = OutputEncoding.Raw;
+            start.StandardErrorEncoding = OutputEncoding.Raw;
             start.UseShellExecute = false;
             start.CreateNoWindow = true;
             foreach ((string name, string value) in env) start.Environment[name] = value;
@@ -200,10 +215,11 @@ namespace Vertex.Agent.Services
 
             Queue<string> tail = new();
             object gate = new();
-            void Output(string? line)
+            void Output(JobLogSource source, string? line)
             {
                 if (line is null) return;
-                _logger.LogInformation("[#{Number} {Step}] {Line}", job.Number, step.Name, line);
+                line = OutputEncoding.Decode(line);
+                _log.Write(source, step.Name, line);
                 lock (gate)
                 {
                     tail.Enqueue(line);
@@ -214,12 +230,12 @@ namespace Vertex.Agent.Services
             using CancellationTokenSource stepTimeout = step.TimeoutMinutes > 0 ? new CancellationTokenSource(TimeSpan.FromMinutes(step.TimeoutMinutes)) : new CancellationTokenSource();
             using CancellationTokenSource linked = CancellationTokenSource.CreateLinkedTokenSource(ct, stepTimeout.Token);
             Stopwatch elapsed = Stopwatch.StartNew();
-            _logger.LogInformation("Job #{Number}: step '{Step}' ({Shell})", job.Number, step.Name, shell);
+            Say(job, step.Name, $"Step '{step.Name}' ({shell})");
             try
             {
                 using Process process = new() { StartInfo = start };
-                process.OutputDataReceived += (_, e) => Output(e.Data);
-                process.ErrorDataReceived += (_, e) => Output(e.Data);
+                process.OutputDataReceived += (_, e) => Output(JobLogSource.Output, e.Data);
+                process.ErrorDataReceived += (_, e) => Output(JobLogSource.Error, e.Data);
                 try
                 {
                     process.Start();
@@ -245,7 +261,7 @@ namespace Vertex.Agent.Services
 
                 // The output events can lag the exit; this waits for them.
                 process.WaitForExit();
-                _logger.LogInformation("Job #{Number}: step '{Step}' exited with {Code} after {Time}", job.Number, step.Name, process.ExitCode, Format(elapsed.Elapsed));
+                Say(job, step.Name, $"Step '{step.Name}' exited with {process.ExitCode} after {Format(elapsed.Elapsed)}.");
                 return process.ExitCode == 0 ? new StepResult(null) : new StepResult($"Step '{step.Name}' failed with exit code {process.ExitCode}.\n{Tail(tail, gate)}");
             }
             finally

@@ -41,11 +41,15 @@ namespace Vertex.Core.Web
 
         /// <summary>
         /// Runs <paramref name="produce"/> and writes what it sends to <paramref name="body"/> until it returns or
-        /// throws, or <paramref name="ct"/> (the request ending) fires.
+        /// throws, or <paramref name="ct"/> (the request ending) fires. When the page reads too slowly the oldest events are
+        /// dropped; with <paramref name="keepAll"/> the producer waits instead.
         /// </summary>
-        public static async Task WriteAsync<T>(Stream body, Func<T, string> type, Func<ChannelWriter<T>, CancellationToken, Task> produce, CancellationToken ct)
+        public static async Task WriteAsync<T>(Stream body, Func<T, string> type, Func<ChannelWriter<T>, CancellationToken, Task> produce, CancellationToken ct,
+            bool keepAll = false)
         {
-            Channel<T> channel = Channel.CreateBounded<T>(new BoundedChannelOptions(1024) { FullMode = BoundedChannelFullMode.DropOldest, SingleReader = true });
+            Channel<T> channel = Channel.CreateBounded<T>(keepAll
+                ? new BoundedChannelOptions(8) { FullMode = BoundedChannelFullMode.Wait, SingleReader = true }
+                : new BoundedChannelOptions(1024) { FullMode = BoundedChannelFullMode.DropOldest, SingleReader = true });
             using CancellationTokenSource stop = CancellationTokenSource.CreateLinkedTokenSource(ct);
             Task producer = Task.Run(async () =>
             {

@@ -665,3 +665,38 @@ CREATE UNIQUE INDEX IF NOT EXISTS uq_jobs_token_hash ON agents.jobs (token_hash)
 -- Build definitions and the scripts kept with them (.vertex/builds/), so listing a branch's definitions on every
 -- revision reads only those rows. The query repeats the predicate word for word.
 CREATE INDEX IF NOT EXISTS idx_head_build_files ON revisions.head (branch_id) WHERE starts_with(path_key, '.vertex/builds/');
+
+-- What jobs print (JobLogs). run_id is made by the agent each time it starts the job, so a requeued job's second try
+-- replaces the log of its first. next_line is how many lines are stored; a batch is only taken when it starts there, which
+-- makes appends safe to repeat. Lines come in blocks: small ones as the agent sends them, with their bytes in data (zstd),
+-- which are then merged into blocks of about 1 MB kept in the chunk store (chunk_id). size counts uncompressed bytes,
+-- inline_size those still in data. Garbage collection counts chunk_id as live.
+CREATE TABLE IF NOT EXISTS agents.job_logs
+(
+    job_id      UUID    PRIMARY KEY REFERENCES agents.jobs (id) ON DELETE CASCADE,
+    run_id      UUID    NOT NULL,
+    next_line   BIGINT  NOT NULL DEFAULT 0,
+    size        BIGINT  NOT NULL DEFAULT 0,
+    inline_size BIGINT  NOT NULL DEFAULT 0,
+    finished    BOOLEAN NOT NULL DEFAULT FALSE,
+    created_at  BIGINT  NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS agents.job_log_blocks
+(
+    job_id     UUID    NOT NULL REFERENCES agents.job_logs (job_id) ON DELETE CASCADE,
+    first_line BIGINT  NOT NULL,
+    lines      INTEGER NOT NULL,
+    size       INTEGER NOT NULL,
+    data       BYTEA   NULL,
+    chunk_id   BYTEA   NULL,
+
+    PRIMARY KEY (job_id, first_line),
+    CONSTRAINT chk_job_log_blocks_content CHECK ((data IS NULL) <> (chunk_id IS NULL))
+);
+
+-- The data is compressed already.
+ALTER TABLE agents.job_log_blocks ALTER COLUMN data SET STORAGE EXTERNAL;
+
+-- Logs with something left to merge (an agent that went away never does the last merge).
+CREATE INDEX IF NOT EXISTS idx_job_logs_inline ON agents.job_logs (created_at) WHERE inline_size > 0;

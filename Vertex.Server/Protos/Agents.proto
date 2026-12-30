@@ -13,6 +13,10 @@ package agents;
 service AgentHub {
   rpc Listen(ListenRequest) returns (stream AgentMessage);
   rpc UpdateJob(UpdateJobRequest) returns (UpdateJobResponse);
+
+  // Adds a job's output to its log, a batch of lines at a time and one call at a time. Safe to repeat: a batch the server
+  // already has is ignored. Read back with BuildLogs.Read (Builds.proto).
+  rpc AppendJobLog(AppendJobLogRequest) returns (AppendJobLogResponse);
 }
 
 message ListenRequest {
@@ -126,4 +130,19 @@ enum JobState {
 // A running job is reported again every 30 s (state running), which is how its agent learns it was cancelled.
 message UpdateJobResponse {
   bool cancelled = 1;              // The job is no longer this agent's (cancelled or requeued): stop working on it.
+}
+
+message AppendJobLogRequest {
+  string job_id = 1;
+  string run_id = 2;               // Made by the agent each time it starts the job; a new one replaces the log of an earlier try.
+  int64 first_line = 3;            // The number of the batch's first line in this run, from 0.
+  int32 lines = 4;
+  bytes data = 5;                  // The lines (JSON, one per line; see Vertex.Core JobLogLine), zstd-compressed. Empty with 0 lines.
+  int32 raw_size = 6;              // Its size uncompressed, at most 512 KB.
+  bool final = 7;                  // The job's output ends here.
+}
+
+message AppendJobLogResponse {
+  bool rejected = 1;               // The server won't take more of this run's log (the job isn't this agent's any more): stop sending.
+  bool cancelled = 2;              // The job was cancelled: stop working on it. What it printed until now is still taken.
 }

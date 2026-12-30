@@ -15,6 +15,7 @@ mono_crash.*
 [Bb]uilds*/
 # ...but not the projects' Builds/ source folders (build definitions and running builds).
 !/Vertex.*/Builds/
+!/Vertex.Web/src/features/builds/
 [Dd]ebug*/
 [Rr]elease*/
 bld/

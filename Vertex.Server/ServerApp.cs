@@ -196,6 +196,11 @@ namespace Vertex.Server
             builder.Services.AddSingleton<BuildDefinitions>();
             builder.Services.AddSingleton<BuildsRepository>();
             builder.Services.AddScoped<BuildService>();
+            builder.Services.AddSingleton<JobLogs>();
+            builder.Services.AddSingleton<JobLogReader>();
+            builder.Services.AddSingleton<JobLogSignals>();
+            builder.Services.AddHostedService(services => services.GetRequiredService<JobLogSignals>());
+            builder.Services.AddHostedService<JobLogMaintenance>();
             builder.Services.AddSingleton<IEventHandler, BuildTriggerHandler>();
 
             // Authentication: opaque bearer tokens from 'vx login'. Every endpoint requires a logged-in user unless it
@@ -402,6 +407,7 @@ namespace Vertex.Server
             app.MapGrpcService<ShelfService>();
             app.MapGrpcService<EventFeedService>();
             app.MapGrpcService<AgentHubService>();
+            app.MapGrpcService<BuildLogsService>();
             
             // The metrics port is plain HTTP on purpose (Prometheus scrapes it inside the network), so it must not be redirected to the TLS port.
             if (settings.MetricsPort is int scrapePort)
