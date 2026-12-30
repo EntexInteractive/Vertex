@@ -6,7 +6,7 @@ React + TypeScript + Tailwind CSS web UI, built with Vite. See the root AGENTS.m
   per area in `src/features/`, each with its own stylesheet imported from `src/styles/index.css` in cascade order.
 - The shell is an app-wide top bar (`app/layout/TopBar.tsx`: project with its workspaces, branch, Sync with server,
   then Refresh / Terminal / Explorer while a workspace of the project is open) and an icon rail of sections
-  (Workspace, History, Branches, Users, Agents) named in hover tooltips. Workspace is desktop only: it never shows in the browser,
+  (Workspace, History, Branches, Builds, Users, Agents) named in hover tooltips. Workspace is desktop only: it never shows in the browser,
   and everything about the local workspace (changes, files, locks) lives in its Changes and Files tabs. Its Stashes
   tab lists local stashes and its Shelves tab the project's shelves (server-side, read through the desktop host).
   Every branch switch goes through `useSwitchBranch()`, which asks what to do with local changes first. Users (`vx user`
@@ -14,7 +14,10 @@ React + TypeScript + Tailwind CSS web UI, built with Vite. See the root AGENTS.m
   (`GET /api/permissions`): its Users tab for server admins, its Access tab for manage access to the project. Gate any
   future admin-only screen the same way, and let the server's own check be the real one. Agents (`vx agent`,
   `features/agents/`) is for server admins only. It follows `/api/agents/events` (`useEventStream`, Server-Sent Events
-  both hosts answer, in the browser too) and reloads its list on each burst of agent events and on `resync`. Server
+  both hosts answer, in the browser too) and reloads its list on each burst of agent events and on `resync`. Builds
+  (`features/builds/`) does the same with `/api/projects/{id}/builds/events`, and streams a job's log from
+  `/api/builds/jobs/{number}/log`: `useJobLog` reconnects at the next line, keeps at most 200,000 lines in the page (earlier
+  ones load as parts) and `JobLogView` renders only the rows in view. Logs have no `vx` command on purpose. Server
   sections show the selected project (`useSession().project`) and the top bar's branch (`useShownBranch()`).
 - Detail panes use `DetailTabs` from `components/ui.tsx`, with **Diff** first where files are shown
   (`DiffPlaceholder` until diffs exist).

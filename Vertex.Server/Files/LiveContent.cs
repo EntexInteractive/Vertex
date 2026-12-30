@@ -21,7 +21,7 @@ namespace Vertex.Server.FileServices
     /// <summary>
     /// The mark phase shared by <see cref="GarbageCollector"/> and <see cref="ContentVerifier"/>: rebuilds
     /// <c>files.gc_live_files</c> (every file id a revision or a shelf references) and <c>files.gc_live_chunks</c> (every chunk their
-    /// manifests list, once per reference). Callers hold the collector's advisory lock, since the tables are shared.
+    /// manifests list and every chunk of a build log, once per reference). Callers hold the collector's advisory lock, since the tables are shared.
     /// </summary>
     public static class LiveContent
     {
@@ -85,6 +85,8 @@ namespace Vertex.Server.FileServices
                 await importer.CompleteAsync(ct);
             }
 
+            // Build logs are chunks without a file or manifest.
+            result.LiveChunks += await ExecuteAsync(connection, "INSERT INTO files.gc_live_chunks (id) SELECT chunk_id FROM agents.job_log_blocks WHERE chunk_id IS NOT NULL;", ct);
             await ExecuteAsync(connection, "ANALYZE files.gc_live_chunks;", ct);
             return result;
         }

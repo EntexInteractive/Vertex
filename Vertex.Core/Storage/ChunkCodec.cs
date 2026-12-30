@@ -28,12 +28,10 @@ namespace Vertex.Core.Storage
         }
 
         /// <summary>
-        /// Decompresses into <paramref name="destination"/> (sized to the declared raw length) and checks that the
-        /// result has exactly that length and hashes to <paramref name="id"/>. The fixed destination bounds the
-        /// output, so malicious input cannot expand without limit.
+        /// Decompresses into <paramref name="destination"/>, which must be exactly the raw size.
         /// </summary>
-        /// <exception cref="InvalidDataException">The data is corrupt or does not match its id.</exception>
-        public static void DecompressAndVerify(ReadOnlySpan<byte> id, ReadOnlySpan<byte> compressed, Span<byte> destination)
+        /// <exception cref="InvalidDataException">The data is corrupt or has another size.</exception>
+        public static void Decompress(ReadOnlySpan<byte> compressed, Span<byte> destination)
         {
             _decompressor ??= new Decompressor();
             int written;
@@ -47,6 +45,17 @@ namespace Vertex.Core.Storage
             }
 
             if (written != destination.Length) throw new InvalidDataException("Chunk size does not match its declared size.");
+        }
+
+        /// <summary>
+        /// Decompresses into <paramref name="destination"/> (sized to the declared raw length) and checks that the
+        /// result has exactly that length and hashes to <paramref name="id"/>. The fixed destination bounds the
+        /// output, so malicious input cannot expand without limit.
+        /// </summary>
+        /// <exception cref="InvalidDataException">The data is corrupt or does not match its id.</exception>
+        public static void DecompressAndVerify(ReadOnlySpan<byte> id, ReadOnlySpan<byte> compressed, Span<byte> destination)
+        {
+            Decompress(compressed, destination);
 
             Span<byte> hash = stackalloc byte[ContentId.HashSize];
             SHA256.HashData(destination, hash);

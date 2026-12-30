@@ -130,20 +130,23 @@ export function subscribeHostEvents(onEvent: (event: HostEvent) => void, signal:
 /**
  * Calls `onEvent` for every event of a Server-Sent Events route both hosts answer, such as `/api/agents/events`, until
  * `signal` aborts. Reconnects on its own (1 s back-off, up to 30 s) and treats 45 s without the host's 15 s heartbeat
- * as a dead connection. Uses fetch instead of EventSource because EventSource can't send the token header.
+ * as a dead connection. Uses fetch instead of EventSource because EventSource can't send the token header. A `path`
+ * function is asked for every connection, so a stream can go on where it was; `onLost` is called when a connection
+ * failed or ended.
  */
-export function subscribeEvents(path: string, onEvent: (event: HostEvent) => void, signal: AbortSignal): void {
+export function subscribeEvents(path: string | (() => string), onEvent: (event: HostEvent) => void, signal: AbortSignal, onLost?: () => void): void {
     void (async () => {
         let delay = 1_000
         while (!signal.aborted) {
             try {
-                await readEventStream(path, onEvent, signal, () => {
+                await readEventStream(typeof path === 'string' ? path : path(), onEvent, signal, () => {
                     delay = 1_000
                 })
             } catch {
                 // Reconnect below.
             }
             if (signal.aborted) return
+            onLost?.()
             await new Promise(resolve => setTimeout(resolve, delay))
             delay = Math.min(delay * 2, 30_000)
         }
