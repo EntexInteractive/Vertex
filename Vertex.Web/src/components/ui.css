@@ -451,7 +451,7 @@ select:focus-visible {
 }
 .detail-facts dd {
   min-width: 0;
-  word-break: break-all;
+  overflow-wrap: anywhere;
 }
 .detail-facts code {
   font-size: var(--text-xs);

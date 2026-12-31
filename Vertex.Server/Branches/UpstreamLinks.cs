@@ -4,6 +4,7 @@ using System.Security.Claims;
 using Vertex.Core.Data;
 using Vertex.Core.Security;
 using Vertex.Server.Access;
+using Vertex.Server.Auth;
 using Vertex.Server.History;
 using Vertex.Server.Projects;
 
@@ -16,8 +17,9 @@ namespace Vertex.Server.Branches
     public sealed record ResolvedUpstream(VProject? Project, VBranch? Branch, int StatusCode = StatusCodes.Status200OK, string? Error = null);
 
     /// <summary>
-    /// What the REST endpoints that link a branch to an upstream share: finding the upstream by name (the caller must be
-    /// able to read it) and the first merge that copies its files onto the branch.
+    /// What the REST API and the web UI share for linking a branch to an upstream: finding the upstream by name (the
+    /// caller must be able to read it), changing and clearing the link, and the first merge that copies its files onto
+    /// the branch.
     /// </summary>
     public class UpstreamLinks
     {
@@ -27,10 +29,12 @@ namespace Vertex.Server.Branches
         private readonly MergesRepository _merges;
         private readonly AutoMerger _autoMerger;
         private readonly RevisionsRepository _revisions;
+        private readonly UpstreamsRepository _upstreams;
 
         public UpstreamLinks(ProjectsRepository projects, BranchesRepository branches, AccessService access, MergesRepository merges, AutoMerger autoMerger,
-            RevisionsRepository revisions)
+            RevisionsRepository revisions, UpstreamsRepository upstreams)
         {
+            _upstreams = upstreams;
             _revisions = revisions;
             _projects = projects;
             _branches = branches;
@@ -65,6 +69,47 @@ namespace Vertex.Server.Branches
             return branch is null
                 ? new ResolvedUpstream(project, null, StatusCodes.Status404NotFound, $"Project '{project.Name}' has no branch '{branchName}'.")
                 : new ResolvedUpstream(project, branch);
+        }
+
+        /// <summary>
+        /// Makes <paramref name="projectName"/>/<paramref name="branchName"/> the branch's upstream (replacing any other), or
+        /// changes the link's settings. Only the link is stored: the next merge takes the upstream's files in. Needs
+        /// manage access to the branch's project and read access to the upstream's.
+        /// </summary>
+        /// <param name="paths">What the upstream owns; null keeps what the link has, empty means its top-level entries.</param>
+        /// <param name="readOnly">Refuse submits to those paths on the branch; null keeps the link's setting.</param>
+        public async Task<AdminResult<VUpstream>> SetAsync(ClaimsPrincipal caller, Guid projectId, Guid branchId, string? projectName, string? branchName, string[]? paths,
+            bool? readOnly, CancellationToken cancellationToken)
+        {
+            AccessCheck check = await _access.CheckAsync(caller, projectId, AccessLevel.Manage, cancellationToken);
+            if (!check.Allowed) return AdminResult<VUpstream>.Fail(check.StatusCode, check.Message ?? "Changing a branch's upstream needs manage access to the project.");
+
+            ResolvedUpstream upstream = await ResolveAsync(caller, projectName ?? string.Empty, branchName ?? string.Empty, cancellationToken);
+            if (upstream.Branch is null) return AdminResult<VUpstream>.Fail(upstream.StatusCode, upstream.Error ?? "The upstream isn't available.");
+
+            try
+            {
+                VUpstream? link = await _upstreams.SetAsync(projectId, branchId, upstream.Branch.Id, paths, readOnly, cancellationToken);
+                return link is null
+                    ? AdminResult<VUpstream>.Fail(StatusCodes.Status404NotFound, "The branch no longer exists. Run 'vx branch list' to see the project's branches.")
+                    : AdminResult<VUpstream>.Ok(link);
+            }
+            catch (ArgumentException ex)
+            {
+                return AdminResult<VUpstream>.Fail(StatusCodes.Status400BadRequest, ex.Message);
+            }
+        }
+
+        /// <summary>
+        /// Unlinks a branch from its upstream; its files and history stay. Needs manage access.
+        /// </summary>
+        /// <returns>The links removed (empty when it had none).</returns>
+        public async Task<AdminResult<IReadOnlyList<VUpstream>>> ClearAsync(ClaimsPrincipal caller, Guid projectId, Guid branchId, CancellationToken cancellationToken)
+        {
+            AccessCheck check = await _access.CheckAsync(caller, projectId, AccessLevel.Manage, cancellationToken);
+            return check.Allowed
+                ? AdminResult<IReadOnlyList<VUpstream>>.Ok(await _upstreams.ClearAsync(projectId, branchId, cancellationToken))
+                : AdminResult<IReadOnlyList<VUpstream>>.Fail(check.StatusCode, check.Message ?? "Changing a branch's upstream needs manage access to the project.");
         }
 
         /// <summary>

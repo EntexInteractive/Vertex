@@ -1244,6 +1244,88 @@
         }
       }
     },
+    "/api/projects/{projectId}/branches/{branchId}/upstream": {
+      "put": {
+        "tags": [
+          "Projects"
+        ],
+        "parameters": [
+          {
+            "name": "projectId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "branchId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetUpstreamDto"
+              }
+            },
+            "text/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetUpstreamDto"
+              }
+            },
+            "application/*+json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetUpstreamDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "No Content"
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "Projects"
+        ],
+        "parameters": [
+          {
+            "name": "projectId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "branchId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          }
+        }
+      }
+    },
     "/api/projects/{projectId}/merges": {
       "post": {
         "tags": [
@@ -3828,6 +3910,40 @@
           }
         }
       },
+      "SetUpstreamDto": {
+        "required": [
+          "project",
+          "branch",
+          "paths",
+          "readOnly"
+        ],
+        "type": "object",
+        "properties": {
+          "project": {
+            "type": "string",
+            "description": "The upstream's project, by name."
+          },
+          "branch": {
+            "type": "string",
+            "description": "The upstream branch, by name."
+          },
+          "paths": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "type": "string"
+            },
+            "description": "The folders and files the upstream owns; empty for its top-level ones, null to keep the link's."
+          },
+          "readOnly": {
+            "type": "boolean",
+            "description": "Refuse submits to those paths on the branch."
+          }
+        },
+        "description": "A branch's upstream, like `vx upstream set &lt;project&gt;/&lt;branch&gt;`."
+      },
       "ShelfDetailsDto": {
         "required": [
           "shelf",
@@ -4317,6 +4433,7 @@
           "upstreamProject",
           "upstreamBranchId",
           "upstreamBranch",
+          "paths",
           "readOnly",
           "takenRevision",
           "upstreamHead",
@@ -4344,6 +4461,16 @@
           },
           "upstreamBranch": {
             "type": "string"
+          },
+          "paths": {
+            "type": [
+              "null",
+              "array"
+            ],
+            "items": {
+              "type": "string"
+            },
+            "description": "The folders and files the upstream owns, or null for its top-level ones."
           },
           "readOnly": {
             "type": "boolean"

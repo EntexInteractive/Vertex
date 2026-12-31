@@ -46,12 +46,13 @@ namespace Vertex.Core.Web
         string Username, long CreatedAt);
 
     /// <param name="BranchId">The downstream branch, in this project.</param>
+    /// <param name="Paths">The folders and files the upstream owns, or null for its top-level ones.</param>
     /// <param name="TakenRevision">The upstream revision the branch took in last, or null before the first merge.</param>
     /// <param name="Behind">Upstream revisions it hasn't taken in.</param>
     /// <param name="PullState">What taking the upstream's new revisions in would do now.</param>
     /// <param name="PushState">What sending the branch's changes up to the upstream would do now.</param>
-    public sealed record UpstreamLinkDto(Guid BranchId, Guid UpstreamProjectId, string UpstreamProject, Guid UpstreamBranchId, string UpstreamBranch, bool ReadOnly,
-        long? TakenRevision, long UpstreamHead, int Behind, VMergeState PullState, VMergeState PushState);
+    public sealed record UpstreamLinkDto(Guid BranchId, Guid UpstreamProjectId, string UpstreamProject, Guid UpstreamBranchId, string UpstreamBranch, string[]? Paths,
+        bool ReadOnly, long? TakenRevision, long UpstreamHead, int Behind, VMergeState PullState, VMergeState PushState);
 
     /// <summary>How a project's branches relate, for the Branches section's graph.</summary>
     public sealed record BranchGraphDto(IReadOnlyList<BranchNodeDto> Branches, IReadOnlyList<BranchFlowDto> Flows, IReadOnlyList<MergeRecordDto> Merges,
@@ -65,8 +66,8 @@ namespace Vertex.Core.Web
                 graph.Flows.Select(f => new BranchFlowDto(f.SourceId, f.TargetId, f.LastMergedRevision, f.Pending, f.State)).ToList(),
                 graph.Merges.Select(m => new MergeRecordDto(m.SourceBranchId, m.SourceProjectId, m.SourceBranch, m.TargetBranchId, m.SourceRevision, m.TargetRevision,
                     m.Username, m.CreatedAt)).ToList(),
-                graph.Upstreams.Select(u => new UpstreamLinkDto(u.BranchId, u.UpstreamProjectId, u.UpstreamProject, u.UpstreamBranchId, u.UpstreamBranch, u.ReadOnly,
-                    u.TakenRevision, u.UpstreamHead, u.Behind, u.PullState, u.PushState)).ToList());
+                graph.Upstreams.Select(u => new UpstreamLinkDto(u.BranchId, u.UpstreamProjectId, u.UpstreamProject, u.UpstreamBranchId, u.UpstreamBranch, u.Paths,
+                    u.ReadOnly, u.TakenRevision, u.UpstreamHead, u.Behind, u.PullState, u.PushState)).ToList());
         }
     }
 
@@ -185,6 +186,13 @@ namespace Vertex.Core.Web
 
     /// <param name="MergeToId">The branch to merge into automatically after every revision, or null to stop.</param>
     public sealed record SetMergeToDto(Guid? MergeToId);
+
+    /// <summary>A branch's upstream, like <c>vx upstream set &lt;project&gt;/&lt;branch&gt;</c>.</summary>
+    /// <param name="Project">The upstream's project, by name.</param>
+    /// <param name="Branch">The upstream branch, by name.</param>
+    /// <param name="Paths">The folders and files the upstream owns; empty for its top-level ones, null to keep the link's.</param>
+    /// <param name="ReadOnly">Refuse submits to those paths on the branch.</param>
+    public sealed record SetUpstreamDto(string Project, string Branch, string[]? Paths, bool ReadOnly);
 
     /// <param name="Id">The token's id, used to revoke it.</param>
     /// <param name="Name">What it's for, e.g. <c>github mirror</c>.</param>

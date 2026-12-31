@@ -115,22 +115,9 @@ namespace Vertex.Server.Projects
         public async Task<ActionResult<VUpstream>> SetUpstreamAsync([FromQuery] Guid projectId, [FromQuery] Guid branchId, [FromQuery] string upstreamProject,
             [FromQuery] string upstreamBranch, [FromQuery] string? paths = null, [FromQuery] bool? readOnly = null, CancellationToken cancellationToken = default)
         {
-            if (await DenyAsync(projectId, AccessLevel.Manage, cancellationToken) is ActionResult denied) return denied;
-
-            ResolvedUpstream upstream = await _links.ResolveAsync(User, upstreamProject ?? "", upstreamBranch ?? "", cancellationToken);
-            if (upstream.Branch is null) return StatusCode(upstream.StatusCode, upstream.Error);
-
-            try
-            {
-                string[]? entries = paths is null ? null : paths.Trim().Equals(AutoPaths, StringComparison.OrdinalIgnoreCase) ? [] : UpstreamsRepository.Normalize(paths.Split(','));
-                VUpstream? link = await _upstreams.SetAsync(projectId, branchId, upstream.Branch.Id, entries, readOnly, cancellationToken);
-                if (link is null) return NotFound("The branch no longer exists. Run 'vx branch list' to see the project's branches.");
-                return Ok(link);
-            }
-            catch (ArgumentException ex)
-            {
-                return BadRequest(ex.Message);
-            }
+            string[]? entries = paths is null ? null : paths.Trim().Equals(AutoPaths, StringComparison.OrdinalIgnoreCase) ? [] : paths.Split(',');
+            AdminResult<VUpstream> result = await _links.SetAsync(User, projectId, branchId, upstreamProject, upstreamBranch, entries, readOnly, cancellationToken);
+            return result.Succeeded ? Ok(result.Value) : StatusCode(result.StatusCode, result.Error);
         }
 
         /// <summary>
@@ -141,8 +128,8 @@ namespace Vertex.Server.Projects
         [ProducesResponseType(StatusCodes.Status200OK)]
         public async Task<ActionResult<IReadOnlyList<VUpstream>>> ClearUpstreamAsync([FromQuery] Guid projectId, [FromQuery] Guid branchId, CancellationToken cancellationToken)
         {
-            if (await DenyAsync(projectId, AccessLevel.Manage, cancellationToken) is ActionResult denied) return denied;
-            return Ok(await _upstreams.ClearAsync(projectId, branchId, cancellationToken));
+            AdminResult<IReadOnlyList<VUpstream>> result = await _links.ClearAsync(User, projectId, branchId, cancellationToken);
+            return result.Succeeded ? Ok(result.Value) : StatusCode(result.StatusCode, result.Error);
         }
 
         /// <summary>

@@ -1,6 +1,8 @@
 // Copyright 2026 Entex Interactive
 
 using System.Diagnostics;
+using System.Security.Cryptography;
+using System.Text;
 using Dapper;
 using Npgsql;
 using Vertex.Core.Data;
@@ -415,8 +417,8 @@ namespace Vertex.Server.History
 
         /// <summary>
         /// What <see cref="MergeAsync"/> would do now, without writing anything or checking locks: the same plan,
-        /// classified the same way. The answer depends only on both heads and the merges between the two, so it is
-        /// cached under those and costs one small query until either branch moves.
+        /// classified the same way. The answer depends only on both heads, the merges between the two and the paths an
+        /// upstream owns, so it is cached under those and costs one small query until either branch moves.
         /// </summary>
         /// <param name="projectId">The target's project.</param>
         /// <param name="sourceProjectId">The source's project when it's another one (a branch and its upstream).</param>
@@ -435,7 +437,7 @@ namespace Vertex.Server.History
             }
 
             string key = CacheKeys.MergePreview(sourceId, targetId, basis.State.SourceHead, basis.State.TargetHead, basis.State.LastMergeId, basis.Link?.Agreed,
-                basis.BaseRevision);
+                basis.BaseRevision, ScopeKey(basis));
             VMergeState? state = await _cache.GetOrSetAsync<VMergeState?>(key, async ct =>
             {
                 IReadOnlyList<MergeFileRow> files = await ReadFilesAsync(connection, sourceId, targetId, basis, ct);
@@ -444,6 +446,13 @@ namespace Vertex.Server.History
                 return IsUpToDate(plan, basis.State, basis.Link) ? VMergeState.UpToDate : VMergeState.Ready;
             }, PreviewLifetime, cancellationToken);
             return state ?? VMergeState.Unknown;
+        }
+
+        /// <summary>The paths a plan is limited to, for its cache key: changing what an upstream owns changes the answer.</summary>
+        private static string ScopeKey(PlanBasis basis)
+        {
+            if (basis.AutoScope) return "auto";
+            return basis.Paths is null ? string.Empty : Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(string.Join('\n', basis.Paths))));
         }
 
         /// <summary>How long a merge preview stays cached. Its key changes whenever either branch moves, so this only frees memory.</summary>

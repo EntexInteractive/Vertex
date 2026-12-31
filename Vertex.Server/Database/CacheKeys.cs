@@ -135,9 +135,10 @@ namespace Vertex.Server.Database
         /// What a merge from one branch into another would do (<see cref="History.MergesRepository.PreviewAsync"/>). Keyed by
         /// everything the answer depends on, so it never needs invalidating: a new revision or merge makes a new key.
         /// </summary>
-        public static string MergePreview(Guid sourceId, Guid targetId, long sourceHead, long targetHead, long? lastMergeId, long? agreed, long baseRevision)
+        /// <param name="scope">The paths the merge is limited to (what an upstream owns), or empty for all of them.</param>
+        public static string MergePreview(Guid sourceId, Guid targetId, long sourceHead, long targetHead, long? lastMergeId, long? agreed, long baseRevision, string scope)
         {
-            return $"merge-preview:{sourceId:N}:{targetId:N}:{sourceHead}:{targetHead}:{lastMergeId}:{agreed}:{baseRevision}";
+            return $"merge-preview:{sourceId:N}:{targetId:N}:{sourceHead}:{targetHead}:{lastMergeId}:{agreed}:{baseRevision}:{scope}";
         }
 
         /// <summary>
